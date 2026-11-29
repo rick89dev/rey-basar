@@ -48,7 +48,7 @@ def _version(nombre: str) -> str:
         return "0"
 
 
-ASSET_V = {"css": _version("rb.css"), "js": _version("rb.js"), "mg": _version("admin-mg.css")}
+ASSET_V = {"css": _version("rb.css"), "js": _version("rb.js"), "mg": _version("admin-mg.css"), "femenino": _version("temas/femenino.css")}
 
 templates.env.filters["pesos"] = pesos
 templates.env.globals.update(ASSET_V=ASSET_V, cfg=config, CATEGORIAS=CATEGORIAS, SUBCATEGORIAS=SUBCATEGORIAS, quote=quote,
@@ -81,6 +81,14 @@ def menu_categorias(db) -> list[tuple[str, str]]:
     return [(k, n) for k, n in CATEGORIAS if k != "demo" or hay_demo]
 
 
+def subcategorias_tienda(db) -> dict:
+    """Tienda con marca propia: solo las subcategorías donde tiene productos (dama incluye dama_*)."""
+    from . import catalogo
+    con = {sc or "" for sc in db.scalars(catalogo._base().with_only_columns(Producto.subcategoria).distinct())}
+    return {c: [(k, n) for k, n in subs if any(x == k or x.startswith(k + "_") for x in con)]
+            for c, subs in SUBCATEGORIAS.items()}
+
+
 def render(request: Request, nombre: str, status_code: int = 200, **ctx):
     db = SessionLocal()
     try:
@@ -89,6 +97,8 @@ def render(request: Request, nombre: str, status_code: int = 200, **ctx):
         ctx.setdefault("menu", menu_categorias(db))
         from .marca import marca_actual
         ctx.setdefault("M", marca_actual.get())
+        if not ctx["M"].es_rb:
+            ctx.setdefault("SUBCATEGORIAS", subcategorias_tienda(db))
         return templates.TemplateResponse(request, nombre, ctx, status_code=status_code)
     finally:
         db.close()

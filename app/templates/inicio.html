@@ -23,6 +23,17 @@
 </section>
 {% endif %}
 
+{% if M.tema == 'femenino' %}
+<section class="fem-hero">
+  <div class="fem-hero-txt">
+    <small>Nueva temporada</small>
+    <h1>Piezas que te<br><em>enamoran</em></h1>
+    <p>Bolsas, accesorios y moda elegidos uno a uno para ti.</p>
+    <a href="{{ '/categoria/ropa/dama' if tiles_ok and 'dama' in tiles_ok else '/nuevos' }}" class="fem-btn">Ver colección</a>
+  </div>
+  <div class="fem-hero-arte" aria-hidden="true"><span class="c1"></span><span class="c2"></span><span class="c3"></span><b>{{ M.nombre }}</b></div>
+</section>
+{% endif %}
 {% set tiles = [('juguetes','Juguetes','a'),('caballero','Caballero','b'),('dama','Dama','c'),('ninos','Niños','d'),('ninas','Niñas','e')] %}
 {% if tiles_ok is not none %}{% set tiles = tiles|selectattr(0, 'in', tiles_ok)|list %}
 <style>.mosaico.simple{grid-template-columns:repeat({{ [tiles|length, 1]|max }},1fr);grid-template-rows:260px;grid-template-areas:none}.mosaico.simple .tile{grid-area:auto}
@@ -49,12 +60,12 @@
 
 {{ fila('Destacados', destacados, 'corona', '/nuevos') }}
 
-<a class="banner-fijo" href="/quiero-vender">
+{% if M.es_rb %}<a class="banner-fijo" href="/quiero-vender">
   <picture>
     <source media="(max-width:760px)" srcset="/static/img/banners/vender-movil-480.webp 480w, /static/img/banners/vender-movil.webp 800w" sizes="100vw" width="800" height="1000">
     <img src="/static/img/banners/vender.webp" srcset="/static/img/banners/vender-1000.webp 1000w, /static/img/banners/vender.webp 1600w" sizes="(max-width:1280px) 100vw, 1280px" alt="¿Ya no lo usas? Véndelo con nosotros: consignación o compra directa" loading="lazy" width="1600" height="560">
   </picture>
-</a>
+</a>{% endif %}
 
 {% if not hay_productos %}
 <section class="pronto">

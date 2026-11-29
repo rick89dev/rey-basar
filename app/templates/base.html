@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" href="/static/img/favicon.png">
 <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="{{ '#fbf6f3' if M.tema == 'femenino' else '#000000' }}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="{{ M.nombre }}">
 <meta property="og:title" content="{% block og_titulo %}{{ M.nombre }} · Ropa y juguetes nuevos y seminuevos{% endblock %}">
@@ -22,11 +22,14 @@
 </script>{% endif %}
 {% block head %}{% endblock %}
 <link rel="stylesheet" href="/static/rb.css?v={{ ASSET_V.css }}">
+{% if M.tema %}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Jost:wght@300;400;500&display=swap">
+<link rel="stylesheet" href="/static/temas/{{ M.tema }}.css?v={{ ASSET_V.get(M.tema, '') }}">{% endif %}
 {% if not M.es_rb %}<style>{% if M.color %}:root{--oro:{{ M.color }};--oro2:{{ M.color }}}{% endif %}
 .hd-logo-texto{color:#fff;font-weight:800;font-size:26px;letter-spacing:.04em;white-space:nowrap}
 .hd-logo img{max-width:220px;object-fit:contain}</style>{% endif %}
 </head>
-<body>
+<body{% if M.tema %} class="tema-{{ M.tema }}"{% endif %}>
 <header class="hd" id="hd">
   <div class="hd-in">
     <div class="hd-left">

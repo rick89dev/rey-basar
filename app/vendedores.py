@@ -139,7 +139,8 @@ def lista(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db
 
 
 def _form(request, v=None, datos=None, error="", clave_nueva="", ok="", db=None, status_code=200):
-    return render(request, "admin/vendedor.html", v=v, datos=datos or {}, error=error, ok=ok,
+    from .marca import TEMAS
+    return render(request, "admin/vendedor.html", v=v, datos=datos or {}, error=error, ok=ok, temas=TEMAS,
                   clave_nueva=clave_nueva, comisiones=COMISIONES,
                   r=_resumen(db, v) if v and db else None, status_code=status_code)
 
@@ -217,7 +218,7 @@ def guardar(request: Request, vid: int, nombre: str = Form(...), telefono: str =
 
 @router_admin.post("/{vid}/marca", response_class=HTMLResponse)
 async def guardar_marca(request: Request, vid: int, dominio: str = Form(""), marca_nombre: str = Form(""),
-                        marca_color: str = Form(""), marca_whatsapp: str = Form(""), quitar_logo: str = Form(""),
+                        marca_color: str = Form(""), marca_whatsapp: str = Form(""), quitar_logo: str = Form(""), marca_tema: str = Form(""),
                         logo: UploadFile | None = File(None), yo: Usuario = Depends(solo_admin),
                         db=Depends(get_db)):
     """Tienda con marca propia: su dominio, nombre, logo, color y WhatsApp."""
@@ -237,6 +238,8 @@ async def guardar_marca(request: Request, vid: int, dominio: str = Form(""), mar
         error = "Ese dominio ya es de otro vendedor."
     elif color and not re.fullmatch(r"#[0-9a-f]{6}", color):
         error = "El color no es válido."
+    elif marca_tema not in marca.TEMAS:
+        error = "Estilo no válido."
     elif marca_whatsapp.strip() and len(wa) != 10:
         error = "El WhatsApp de la tienda debe tener 10 dígitos."
     datos_logo = await logo.read() if logo and logo.filename else b""
@@ -255,7 +258,10 @@ async def guardar_marca(request: Request, vid: int, dominio: str = Form(""), mar
         return _form(request, v=v, error=error, db=db, status_code=400)
     if quitar_logo and not datos_logo:
         v.marca_logo = ""
+    if color == "#c9a24a":  # el valor por defecto del selector: sin color propio
+        color = ""
     v.dominio, v.marca_nombre, v.marca_color, v.marca_whatsapp = dom, marca_nombre.strip()[:80], color, wa
+    v.marca_tema = marca_tema
     db.commit()
     marca.invalidar()
     return RedirectResponse(f"/admin/vendedores/{v.id}?ok=1#marca", 303)

@@ -377,6 +377,7 @@ class Vendedor(Base):
     marca_logo: Mapped[str] = mapped_column(String(200), default="")
     marca_color: Mapped[str] = mapped_column(String(7), default="")
     marca_whatsapp: Mapped[str] = mapped_column(String(20), default="")
+    marca_tema: Mapped[str] = mapped_column(String(20), default="")  # "" = diseño Rey Basar; "femenino"
 
     usuario: Mapped["Usuario"] = relationship()
     productos: Mapped[list["Producto"]] = relationship(back_populates="cuenta_vendedor")

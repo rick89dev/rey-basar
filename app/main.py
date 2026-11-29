@@ -92,6 +92,9 @@ def categoria(request: Request, clave: str, sub: str = "", condicion: str = "", 
     productos = catalogo.listar(db, categoria=clave, subcategoria=sub or None, condicion=condicion or None,
                                 orden=orden)
     titulo = CATEGORIA_NOMBRE[clave] + (f" · {dict(subs)[sub]}" if sub else "")
+    if not marca_actual.get().es_rb:  # tienda con marca propia: solo subcategorías con productos suyos
+        from .web import subcategorias_tienda
+        subs = subcategorias_tienda(db).get(clave, [])
     return render(request, "listado.html", titulo=titulo, clave=clave, sub=sub, subs=subs,
                   productos=productos, condicion=condicion, orden=orden)
 

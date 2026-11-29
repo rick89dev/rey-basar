@@ -1,0 +1,113 @@
+/* Tema "femenino" para tiendas con marca propia. Solo aplica con body.tema-femenino (nunca en reybasar.mx). */
+:root{--oro:#c2627f;--oro2:#a84d69;--fem-tinta:#3b2a30;--fem-crema:#fbf6f3;--fem-rosa:#f6e4e7;--fem-rosa2:#efd3d9;--fem-gris:#8a7a7f}
+.tema-femenino{font-family:"Jost",system-ui,sans-serif;color:var(--fem-tinta);background:#fff;font-weight:400}
+.tema-femenino h1,.tema-femenino h2,.tema-femenino h3{font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;letter-spacing:.01em}
+
+/* Encabezado claro */
+.tema-femenino .hd{background:var(--fem-crema);color:var(--fem-tinta);border-bottom:1px solid var(--fem-rosa2)}
+.tema-femenino .hd-cats-btn,.tema-femenino .hd-icons button,.tema-femenino .hd-burger{color:var(--fem-tinta)}
+.tema-femenino .hd-cats-btn{font-size:14px;letter-spacing:.25em;font-weight:500}
+.tema-femenino .hd-logo-texto{color:var(--fem-tinta);font-family:"Cormorant Garamond",Georgia,serif;font-style:italic;font-weight:500;font-size:40px;letter-spacing:.02em}
+.tema-femenino .hd-menu,.tema-femenino .hd-sub-menu{background:#fff;color:var(--fem-tinta);box-shadow:0 14px 30px #3b2a3018;border:1px solid var(--fem-rosa2)}
+.tema-femenino .hd-menu a:hover{background:var(--fem-rosa);color:var(--oro2)}
+.tema-femenino .hd-menu hr{border:0;border-top:1px solid var(--fem-rosa2)}
+.tema-femenino .hd-search input{border:1px solid var(--fem-rosa2);border-radius:30px;padding:10px 20px}
+.tema-femenino .hd-search button{background:var(--oro);color:#fff;border-radius:30px}
+.tema-femenino .cart-n{background:var(--oro);color:#fff;border-color:var(--fem-crema)}
+.tema-femenino .menu-movil{background:var(--fem-crema)!important;color:var(--fem-tinta)!important}
+.tema-femenino .menu-movil a,.tema-femenino .menu-movil summary{border-color:var(--fem-rosa2)!important;letter-spacing:.12em;font-size:16px}
+
+/* Portada */
+.fem-hero{display:grid;grid-template-columns:1.1fr 1fr;align-items:center;background:linear-gradient(120deg,var(--fem-crema),var(--fem-rosa) 70%);min-height:420px;overflow:hidden;margin-bottom:26px}
+.fem-hero-txt{padding:50px 8% 50px 10%}
+.fem-hero-txt small{text-transform:uppercase;letter-spacing:.35em;font-size:12px;color:var(--oro2)}
+.fem-hero-txt h1{font-size:64px;line-height:1.02;margin:14px 0 16px;font-weight:500}
+.fem-hero-txt h1 em{color:var(--oro);font-weight:500}
+.fem-hero-txt p{font-size:18px;font-weight:300;color:#5d4a50;margin:0 0 28px;max-width:420px}
+.fem-btn{display:inline-block;background:var(--fem-tinta);color:#fff;padding:14px 38px;border-radius:40px;letter-spacing:.2em;text-transform:uppercase;font-size:13px;transition:.2s}
+.fem-btn:hover{background:var(--oro)}
+.fem-hero-arte{position:relative;height:100%;min-height:420px}
+.fem-hero-arte span{position:absolute;border-radius:50%}
+.fem-hero-arte .c1{width:360px;height:360px;right:8%;top:30px;background:radial-gradient(circle at 30% 30%,#fff,var(--fem-rosa2))}
+.fem-hero-arte .c2{width:170px;height:170px;right:52%;bottom:30px;border:1px solid var(--oro);opacity:.6}
+.fem-hero-arte .c3{width:90px;height:90px;right:6%;bottom:40px;background:var(--oro);opacity:.85}
+.fem-hero-arte b{position:absolute;right:14%;top:44%;font-family:"Cormorant Garamond",serif;font-style:italic;font-weight:500;font-size:58px;color:var(--fem-tinta);opacity:.85}
+
+/* Mosaico de categorías: tarjetas suaves, sin íconos de Rey Basar */
+.tema-femenino .mosaico{padding:0 20px;gap:16px}
+.tema-femenino .mosaico.simple{grid-template-rows:200px}
+.tema-femenino .tile{border-radius:18px;background:linear-gradient(135deg,var(--fem-rosa),var(--fem-crema))}
+.tema-femenino .tile:nth-child(2n){background:linear-gradient(135deg,#f3e9e1,var(--fem-rosa2))}
+.tema-femenino .tile img,.tema-femenino .tile::after{display:none}
+.tema-femenino .tile .etq{inset:auto;left:50%!important;right:auto!important;top:50%!important;bottom:auto!important;transform:translate(-50%,-50%)!important;background:none;box-shadow:none;color:var(--fem-tinta);font-family:"Cormorant Garamond",serif;font-size:38px;font-weight:500;letter-spacing:.04em;text-transform:none;padding:0;white-space:nowrap}
+.tema-femenino .tile .etq::after{content:"Ver más";display:block;text-align:center;font-family:"Jost",sans-serif;font-size:12px;letter-spacing:.3em;text-transform:uppercase;color:var(--oro2);margin-top:6px}
+.tema-femenino .tile:hover{box-shadow:0 10px 26px #c2627f26}
+
+/* Beneficios */
+.tema-femenino .beneficios{background:#fff;border-top:1px solid var(--fem-rosa2);border-bottom:1px solid var(--fem-rosa2);margin:0 20px 10px}
+.tema-femenino .beneficios svg{background:var(--fem-rosa);padding:12px;width:58px;height:58px}
+.tema-femenino .beneficios svg *{stroke:var(--oro2)}
+.tema-femenino .beneficios svg text{fill:var(--oro2);stroke:none}
+.tema-femenino .beneficios b{color:var(--fem-tinta);letter-spacing:.18em;font-weight:500;font-size:13px}
+.tema-femenino .beneficios p{color:var(--fem-gris);font-weight:300}
+
+/* Títulos de sección y tarjetas de producto */
+.tema-femenino .fila-t{justify-content:center;text-transform:none;font-family:"Cormorant Garamond",serif;font-size:36px;font-weight:500;letter-spacing:.02em}
+.tema-femenino .fila-t::after,.tema-femenino .fila-t.centro::before{display:none}
+.tema-femenino .fila-t a{position:absolute;right:20px;font-family:"Jost",sans-serif;font-size:12px;letter-spacing:.25em;text-transform:uppercase;text-decoration:none;color:var(--oro2);border-bottom:1px solid currentColor}
+.tema-femenino .fila{position:relative}
+.tema-femenino .card-img{border-radius:14px;background:var(--fem-crema)}
+.tema-femenino .card-img img.sin-foto{opacity:0}
+.tema-femenino .card-nombre{font-weight:400;letter-spacing:.02em;font-size:15px}
+.tema-femenino .card-precio{color:var(--oro2);font-weight:500}
+.tema-femenino .sello-apartado{background:#3b2a30d9;color:#fff;letter-spacing:.3em;font-size:12px}
+.tema-femenino .sello-cond{border-radius:20px}
+.tema-femenino .sello-corona svg path{stroke:var(--oro)}
+.tema-femenino .desc-caja{background:var(--fem-rosa);border-radius:14px}
+
+/* Botones y filtros */
+.tema-femenino .btn-negro,.tema-femenino .btn-negro-borde,.tema-femenino .btn-blanco,.tema-femenino .btn-wa{border-radius:40px;letter-spacing:.18em;font-weight:500;font-size:14px}
+.tema-femenino .btn-negro{background:var(--fem-tinta);border-color:var(--fem-tinta);box-shadow:none}
+.tema-femenino .btn-negro:hover{background:var(--oro);border-color:var(--oro);color:#fff}
+.tema-femenino .btn-negro-borde{border-color:var(--fem-tinta);color:var(--fem-tinta)}
+.tema-femenino .subcats a{border:1px solid var(--fem-rosa2);border-radius:30px;font-weight:400;letter-spacing:.15em;font-size:12px;padding:8px 20px;color:var(--fem-tinta)}
+.tema-femenino .subcats a.on,.tema-femenino .subcats a:hover{background:var(--fem-tinta);border-color:var(--fem-tinta);color:#fff}
+.tema-femenino .filtros select{border-color:var(--fem-rosa2);border-radius:30px;padding:6px 14px}
+.tema-femenino .migas{color:var(--fem-gris);font-size:14px}
+.tema-femenino .filtros a{border-radius:30px;border-color:var(--fem-rosa2)}
+.tema-femenino .filtros a.on{background:var(--oro);border-color:var(--oro);color:#fff}
+.tema-femenino .listado-cab h1,.tema-femenino .carrito h1,.tema-femenino .faq h1,.tema-femenino .entrar h1{text-transform:none;font-size:40px;font-weight:500}
+.tema-femenino .pdp-info h1{font-weight:500;font-size:40px}
+.tema-femenino .galeria-principal{border-radius:16px;overflow:hidden}
+.tema-femenino .gal-flecha{background:var(--fem-tinta)}
+.tema-femenino .pill-desc{background:var(--oro);color:#fff;border-radius:20px}
+
+/* Pie de página */
+.tema-femenino .ft{background:var(--fem-rosa);color:var(--fem-tinta);border-top:0}
+.tema-femenino .ft-contacto,.tema-femenino .ft-redes{border-color:var(--fem-rosa2)}
+.tema-femenino .ft-redes svg circle{fill:var(--fem-tinta)}
+.tema-femenino .ft-redes svg path{fill:#fff}
+.tema-femenino .ft-cols a{color:#6b5560}
+.tema-femenino .ft-cols a:hover{color:var(--oro2)}
+.tema-femenino .ft-cols b{font-family:"Cormorant Garamond",serif;font-size:22px;font-weight:600}
+.tema-femenino .ft-copy{color:var(--fem-gris)}
+
+@media (max-width:760px){
+  .fem-hero{grid-template-columns:1fr;min-height:0}
+  .fem-hero-txt{padding:36px 24px 10px;text-align:center}
+  .fem-hero-txt h1{font-size:44px}
+  .fem-hero-txt p{margin:0 auto 22px}
+  .fem-hero{position:relative;padding-bottom:30px}
+  .fem-hero-arte{position:absolute;inset:0;min-height:0;pointer-events:none;opacity:.55}
+  .fem-hero-arte .c1{width:160px;height:160px;right:-40px;top:-30px}
+  .fem-hero-arte .c2{width:80px;height:80px;right:auto;left:-20px;bottom:20px}
+  .fem-hero-arte .c3{width:36px;height:36px;right:18px;bottom:24px}
+  .fem-hero-arte b{display:none}
+  .fem-hero-txt{position:relative}
+  .tema-femenino .hd-logo-texto{font-size:24px;display:block;max-width:52vw;overflow:hidden;text-overflow:ellipsis}
+  .tema-femenino .mosaico{padding:0 12px}
+  .tema-femenino .tile .etq{font-size:28px}
+  .tema-femenino .beneficios{margin:0 12px 10px;padding:18px}
+  .tema-femenino .fila-t{font-size:28px}
+  .tema-femenino .fila-t a{position:static}
+}

@@ -23,6 +23,7 @@ class Marca:
     whatsapp: str          # con lada de país, solo dígitos
     color: str             # color de acento (#rrggbb) o vacío
     dominio: str = ""
+    tema: str = ""         # estilo de la tienda: "" (Rey Basar) o uno de TEMAS
 
     @property
     def es_rb(self) -> bool:
@@ -32,6 +33,7 @@ class Marca:
 REY_BASAR = Marca(None, "ReyBasar", "/static/img/logo-blanco-420.webp", config.WHATSAPP, "")
 marca_actual: contextvars.ContextVar[Marca] = contextvars.ContextVar("marca_actual", default=REY_BASAR)
 
+TEMAS = {"": "Rey Basar (clásico)", "femenino": "Femenino (boutique de mujer)"}
 _cache: dict = {"t": 0.0, "dominios": {}}
 DOMINIO_RE = re.compile(r"^(?=.{4,120}$)([a-z0-9-]+\.)+[a-z]{2,}$")
 
@@ -62,7 +64,8 @@ def _dominios() -> dict:
             for v in db.scalars(select(Vendedor).where(Vendedor.dominio != "", Vendedor.activo.is_(True))):
                 dom = normalizar(v.dominio)
                 d[dom] = Marca(v.id, (v.marca_nombre or v.nombre).strip(), v.marca_logo or "",
-                               whatsapp_de(v.marca_whatsapp or v.telefono), v.marca_color or "", dom)
+                               whatsapp_de(v.marca_whatsapp or v.telefono), v.marca_color or "", dom,
+                               v.marca_tema if v.marca_tema in TEMAS else "")
         _cache.update(t=time.time(), dominios=d)
     return _cache["dominios"]
 
