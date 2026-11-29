@@ -138,7 +138,7 @@ async function llenarIA(){
   const fd=new FormData(); [...fotos.files].slice(0,6).forEach(f=>fd.append('fotos',f)); fd.append('texto',$('iaTexto').value);
   boton.disabled=true; boton.textContent='✨ LEYENDO FOTOS…'; estado.textContent='La IA está viendo las fotos (unos segundos)…';
   try{
-    const r=await fetch('/admin/ia/ficha',{method:'POST',body:fd}); const d=await r.json();
+    const r=await fetch('/admin/ia/ficha',{method:'POST',body:fd}); const d=await rbJSON(r);
     if(!r.ok) throw new Error(d.error||'Error');
     poner('nombre',d.nombre); poner('descripcion',d.descripcion); poner('categoria',d.categoria); subcat(); poner('subcategoria',d.subcategoria);
     poner('condicion',d.condicion); poner('talla',d.talla); poner('marca',d.marca);

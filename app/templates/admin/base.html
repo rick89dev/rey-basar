@@ -40,6 +40,11 @@
   </nav>
 </aside>
 <script>
+// Lee la respuesta JSON de una petición del admin; si llega otra cosa (página vieja, sesión cerrada), da un mensaje claro.
+async function rbJSON(r){ const t=await r.text(); try{ return JSON.parse(t); }catch(e){
+  if(r.status===404) throw new Error('Esta página está desactualizada. Recárgala con Cmd + Shift + R e inténtalo de nuevo.');
+  if(r.redirected||r.status===401||r.status===403) throw new Error('Tu sesión de administrador se cerró. Recarga la página y vuelve a entrar.');
+  throw new Error('Error del servidor ('+r.status+'). Inténtalo de nuevo en un momento.'); } }
 function mgGrupo(b){document.querySelectorAll('.mg-grupo.abierto').forEach(g=>{if(!b||g!==b.parentNode)g.classList.remove('abierto')});if(b)b.parentNode.classList.toggle('abierto');}
 document.addEventListener('click',e=>{if(!e.target.closest('.mg-grupo'))mgGrupo(null)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')mgGrupo(null)});
