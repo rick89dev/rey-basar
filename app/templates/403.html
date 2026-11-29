@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block titulo %}Sin permiso · ReyBasar{% endblock %}
+{% block titulo %}Sin permiso · {{ M.nombre }}{% endblock %}
 {% block contenido %}
 {% set quien = staff if back else usuario %}
 <section class="entrar" style="text-align:center">

@@ -12,7 +12,7 @@
   <tbody>
   {% for p in pedidos %}
   <tr onclick="location='/admin/pedidos/{{ p.id }}'" style="cursor:pointer">
-    <td><a href="/admin/pedidos/{{ p.id }}"><b>{{ p.folio }}</b></a></td>
+    <td><a href="/admin/pedidos/{{ p.id }}"><b>{{ p.folio }}</b></a>{% if p.tienda_id %}<br><small class="estado" title="Pedido hecho en la tienda con marca propia">{{ tiendas.get(p.tienda_id, "Tienda") }}</small>{% endif %}</td>
     <td>{{ p.creado.strftime('%d/%m %H:%M') }}</td>
     <td>{{ p.nombre }}<br><small>{{ p.telefono }}</small></td>
     <td>{{ p.direccion or 'Por acordar' }}</td>

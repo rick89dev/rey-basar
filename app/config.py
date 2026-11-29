@@ -80,7 +80,9 @@ CATEGORIAS = [
 CATEGORIA_NOMBRE = dict(CATEGORIAS)
 # Categorías con submenú
 SUBCATEGORIAS = {
-    "ropa": [("dama", "Dama"), ("caballero", "Caballero"), ("ninas", "Niñas"), ("ninos", "Niños")],
+    # "dama_accesorios" (bolsas, carteras, cinturones…) también aparece al ver Dama.
+    "ropa": [("dama", "Dama"), ("dama_accesorios", "Dama · Accesorios"), ("caballero", "Caballero"),
+             ("ninas", "Niñas"), ("ninos", "Niños")],
 }
 # Categorías que antes eran principales (nov 2026): hoy son subcategorías de Ropa.
 CATEGORIAS_ANTERIORES = {"dama": "ropa", "caballero": "ropa", "ninas": "ropa", "ninos": "ropa"}

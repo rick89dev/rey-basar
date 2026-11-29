@@ -5,7 +5,7 @@ import uuid
 from pathlib import Path
 
 from PIL import Image, ImageOps
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .config import CATEGORIA_NOMBRE, MEDIA_DIR
@@ -124,13 +124,32 @@ def _borrar_archivo(nombre: str) -> None:
         Path(MEDIA_DIR / nombre).unlink(missing_ok=True)
 
 
+def en_catalogo_de(vid: int):
+    """Condición SQL: productos que muestra la tienda del vendedor (los suyos + los que incluyó para revender)."""
+    from .db import CatalogoVendedor
+    incluidos = select(CatalogoVendedor.producto_id).where(CatalogoVendedor.vendedor_id == vid)
+    return or_(Producto.vendedor_id == vid, and_(Producto.reventa.is_(True), Producto.id.in_(incluidos)))
+
+
 def _base():
     from .db import Vendedor
+    from .marca import marca_actual
     # Los productos de un vendedor suspendido no salen en la tienda.
     activos = select(Vendedor.id).where(Vendedor.activo.is_(True))
-    return (select(Producto).options(selectinload(Producto.fotos))
-            .where(Producto.visible.is_(True), Producto.vendido.is_(False),
-                   or_(Producto.vendedor_id.is_(None), Producto.vendedor_id.in_(activos))))
+    q = (select(Producto).options(selectinload(Producto.fotos))
+         .where(Producto.visible.is_(True), Producto.vendido.is_(False),
+                or_(Producto.vendedor_id.is_(None), Producto.vendedor_id.in_(activos))))
+    m = marca_actual.get()
+    if not m.es_rb:  # tienda con marca propia: solo su catálogo
+        q = q.where(en_catalogo_de(m.vid))
+    return q
+
+
+def en_tienda(db: Session, p: Producto) -> bool:
+    """¿Se puede ver/comprar este producto en la tienda (dominio) actual?"""
+    from .marca import marca_actual
+    m = marca_actual.get()
+    return m.es_rb or db.scalar(select(Producto.id).where(Producto.id == p.id, en_catalogo_de(m.vid))) is not None
 
 
 def listar(db: Session, *, categoria: str | None = None, subcategoria: str | None = None,
@@ -140,8 +159,8 @@ def listar(db: Session, *, categoria: str | None = None, subcategoria: str | Non
     q = _base()
     if categoria:
         q = q.where(Producto.categoria == categoria)
-    if subcategoria:
-        q = q.where(Producto.subcategoria == subcategoria)
+    if subcategoria:  # "dama" incluye "dama_accesorios"
+        q = q.where(or_(Producto.subcategoria == subcategoria, Producto.subcategoria.like(subcategoria + "\\_%", escape="\\")))
     if condicion:
         q = q.where(Producto.condicion == condicion)
     if destacados:

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block titulo %}Iniciar sesión · ReyBasar{% endblock %}
+{% block titulo %}Iniciar sesión · {{ M.nombre }}{% endblock %}
 {% block contenido %}
 <section class="acceso">
   <form method="post" action="/cuenta/entrar" class="acceso-caja">
@@ -11,7 +11,7 @@
     <label>Contraseña<input name="clave" type="password" required autocomplete="current-password"></label>
     <button class="btn-negro ancho">ENTRAR</button>
     <p class="acceso-pie">¿No tienes cuenta? <a href="/cuenta/registro?siguiente={{ siguiente|urlencode }}">Crea una aquí</a></p>
-    <p class="acceso-pie"><small>¿Olvidaste tu contraseña? <a href="https://wa.me/{{ cfg.WHATSAPP }}?text={{ quote('Hola ReyBasar, olvidé la contraseña de mi cuenta') }}" target="_blank" rel="noopener">Escríbenos por WhatsApp</a></small></p>
+    <p class="acceso-pie"><small>¿Olvidaste tu contraseña? <a href="https://wa.me/{{ M.whatsapp }}?text={{ quote('Hola ' ~ M.nombre ~ ', olvidé la contraseña de mi cuenta') }}" target="_blank" rel="noopener">Escríbenos por WhatsApp</a></small></p>
   </form>
   <aside class="acceso-lado">
     <h2>Con tu cuenta puedes</h2>

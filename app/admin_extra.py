@@ -36,8 +36,12 @@ def pedidos(request: Request, estado: str = "", yo: Usuario = Depends(solo_admin
     conteo = dict(db.execute(select(Pedido.estado, func.count()).group_by(Pedido.estado)).all())
     conteo["por_cobrar"] = db.scalar(select(func.count()).select_from(Pedido).where(
         Pedido.pagado.is_(False), Pedido.estado.in_(("confirmado", "entregado"))))
-    return render(request, "admin/pedidos.html", pedidos=list(db.scalars(q)), estado=estado,
-                  estados=ESTADOS_PEDIDO, conteo=conteo)
+    lista = list(db.scalars(q))
+    from .db import Vendedor
+    ids = {p.tienda_id for p in lista if p.tienda_id}
+    tiendas = {v.id: (v.marca_nombre or v.nombre) for v in db.scalars(select(Vendedor).where(Vendedor.id.in_(ids)))} if ids else {}
+    return render(request, "admin/pedidos.html", pedidos=lista, estado=estado,
+                  estados=ESTADOS_PEDIDO, conteo=conteo, tiendas=tiendas)
 
 
 @router.get("/pedidos/{pid}", response_class=HTMLResponse)

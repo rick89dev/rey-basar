@@ -215,6 +215,52 @@ def guardar(request: Request, vid: int, nombre: str = Form(...), telefono: str =
     return RedirectResponse(f"/admin/vendedores/{v.id}?ok=1", 303)
 
 
+@router_admin.post("/{vid}/marca", response_class=HTMLResponse)
+async def guardar_marca(request: Request, vid: int, dominio: str = Form(""), marca_nombre: str = Form(""),
+                        marca_color: str = Form(""), marca_whatsapp: str = Form(""), quitar_logo: str = Form(""),
+                        logo: UploadFile | None = File(None), yo: Usuario = Depends(solo_admin),
+                        db=Depends(get_db)):
+    """Tienda con marca propia: su dominio, nombre, logo, color y WhatsApp."""
+    from io import BytesIO
+    from PIL import Image, ImageOps
+    from . import config, marca
+    v = o404(db.get(Vendedor, vid))
+    dom = marca.normalizar(dominio)
+    color = marca_color.strip().lower()
+    wa = _telefono(marca_whatsapp)
+    error = ""
+    if dom and not marca.DOMINIO_RE.match(dom):
+        error = "El dominio no es válido. Escríbelo así: sylene.mx"
+    elif dom and marca.normalizar(config.SITIO_URL) == dom:
+        error = "Ese es el dominio de Rey Basar."
+    elif dom and db.scalar(select(Vendedor.id).where(Vendedor.dominio == dom, Vendedor.id != v.id)):
+        error = "Ese dominio ya es de otro vendedor."
+    elif color and not re.fullmatch(r"#[0-9a-f]{6}", color):
+        error = "El color no es válido."
+    elif marca_whatsapp.strip() and len(wa) != 10:
+        error = "El WhatsApp de la tienda debe tener 10 dígitos."
+    datos_logo = await logo.read() if logo and logo.filename else b""
+    if not error and datos_logo:
+        try:
+            img = ImageOps.exif_transpose(Image.open(BytesIO(datos_logo))).convert("RGBA")
+            img.thumbnail((600, 200))
+            carpeta = config.MEDIA_DIR / "marcas"
+            carpeta.mkdir(parents=True, exist_ok=True)
+            nombre = f"vendedor-{v.id}-{secrets.token_hex(4)}.png"
+            img.save(carpeta / nombre, "PNG", optimize=True)
+            v.marca_logo = f"/media/marcas/{nombre}"
+        except Exception:
+            error = "No pude leer el logo; sube una imagen PNG o JPG."
+    if error:
+        return _form(request, v=v, error=error, db=db, status_code=400)
+    if quitar_logo and not datos_logo:
+        v.marca_logo = ""
+    v.dominio, v.marca_nombre, v.marca_color, v.marca_whatsapp = dom, marca_nombre.strip()[:80], color, wa
+    db.commit()
+    marca.invalidar()
+    return RedirectResponse(f"/admin/vendedores/{v.id}?ok=1#marca", 303)
+
+
 @router_admin.post("/{vid}/activo")
 def cambiar_activo(vid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     """Suspender: no puede entrar a su panel y sus productos salen de la tienda (sin borrar nada)."""

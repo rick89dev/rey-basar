@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_tarjeta.html" import tarjeta %}
-{% block titulo %}{{ titulo }} · ReyBasar{% endblock %}
+{% block titulo %}{{ titulo }} · {{ M.nombre }}{% endblock %}
 {% block contenido %}
 <section class="listado">
   <div class="migas"><a href="/">Inicio</a> › {% if sub is defined and sub %}<a href="/categoria/{{ clave }}">{{ titulo.split(' · ')[0] }}</a> › {{ titulo.split(' · ')[1] }}{% else %}{{ titulo }}{% endif %}</div>

@@ -73,6 +73,11 @@ def menu_categorias(db) -> list[tuple[str, str]]:
     """Categorías del menú: todas, excepto 'demo' si no tiene productos visibles."""
     hay_demo = db.scalar(select(func.count()).select_from(Producto).where(
         Producto.categoria == "demo", Producto.visible.is_(True)))
+    from .marca import marca_actual
+    if not marca_actual.get().es_rb:  # tienda con marca propia: solo categorías con productos suyos
+        from . import catalogo
+        con = set(db.scalars(catalogo._base().with_only_columns(Producto.categoria).distinct()))
+        return [(k, n) for k, n in CATEGORIAS if k in con]
     return [(k, n) for k, n in CATEGORIAS if k != "demo" or hay_demo]
 
 
@@ -82,6 +87,8 @@ def render(request: Request, nombre: str, status_code: int = 200, **ctx):
         ctx.setdefault("usuario", usuario_actual(request, db))
         ctx.setdefault("staff", usuario_staff(request, db))
         ctx.setdefault("menu", menu_categorias(db))
+        from .marca import marca_actual
+        ctx.setdefault("M", marca_actual.get())
         return templates.TemplateResponse(request, nombre, ctx, status_code=status_code)
     finally:
         db.close()

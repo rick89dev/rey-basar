@@ -20,6 +20,8 @@ app.add_middleware(SessionMiddleware, secret_key=config.SECRET_KEY, max_age=60 *
 from .ruta_admin import RutaAdmin  # noqa: E402
 app.add_middleware(RutaAdmin)  # dentro de GZip: reescribe el HTML antes de comprimirlo
 app.add_middleware(GZipMiddleware, minimum_size=800)
+from .marca import MarcaPorDominio, marca_actual  # noqa: E402
+app.add_middleware(MarcaPorDominio)  # por fuera de todo: decide la marca y el catálogo según el dominio
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/media", StaticFiles(directory=MEDIA_DIR), name="media")
@@ -52,7 +54,7 @@ def favicon():
 @app.get("/manifest.webmanifest", include_in_schema=False)
 def manifest():
     return JSONResponse({
-        "name": "ReyBasar", "short_name": "ReyBasar", "start_url": "/", "display": "standalone",
+        "name": marca_actual.get().nombre, "short_name": marca_actual.get().nombre[:12], "start_url": "/", "display": "standalone",
         "background_color": "#000000", "theme_color": "#000000",
         "icons": [{"src": "/static/img/icon-192.png", "sizes": "192x192", "type": "image/png"},
                   {"src": "/static/img/icon-512.png", "sizes": "512x512", "type": "image/png"}],
@@ -62,7 +64,13 @@ def inicio(request: Request, db=Depends(get_db)):
     destacados = catalogo.listar(db, destacados=True, limite=12)
     nuevos = catalogo.listar(db, limite=12)
     hero = (destacados or nuevos)[:7]
-    return render(request, "inicio.html", hero=hero, banners=BANNERS, hay_productos=bool(nuevos),
+    tiles_ok = None  # Rey Basar: los 5 mosaicos de siempre
+    if not marca_actual.get().es_rb:  # tienda con marca propia: solo mosaicos con productos suyos
+        filas = db.execute(catalogo._base().with_only_columns(Producto.categoria, Producto.subcategoria).distinct()).all()
+        tiles_ok = {c for c, _ in filas} | {(sc or "").split("_")[0] for c, sc in filas if c == "ropa"}
+    return render(request, "inicio.html", hero=hero, banners=BANNERS if marca_actual.get().es_rb else [],
+                  tiles_ok=tiles_ok,
+                  hay_productos=bool(nuevos),
                   destacados=destacados[:6] or nuevos[:6],
                   descuentos=catalogo.listar(db, descuentos=True, limite=5),
                   nuevos=catalogo.listar(db, condicion="nuevo", limite=6),
@@ -113,7 +121,7 @@ def buscar(request: Request, q: str = "", db=Depends(get_db)):
 @app.get("/producto/{slug}", response_class=HTMLResponse)
 def producto(request: Request, slug: str, db=Depends(get_db)):
     p = catalogo.por_slug(db, slug)
-    if not p or not p.visible or p.vendedor_suspendido:
+    if not p or not p.visible or p.vendedor_suspendido or not catalogo.en_tienda(db, p):
         raise HTTPException(404)
     relacionados = [x for x in catalogo.listar(db, categoria=p.categoria, limite=7) if x.id != p.id][:6]
     return render(request, "producto.html", p=p, relacionados=relacionados)

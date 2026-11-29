@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block titulo %}Carrito · ReyBasar{% endblock %}
+{% block titulo %}Carrito · {{ M.nombre }}{% endblock %}
 {% block contenido %}
 <section class="carrito">
   <h1>Tu carrito</h1>
@@ -42,5 +42,5 @@
 </section>
 {% endblock %}
 {% block scripts %}
-<script>RB.pintarCarrito({costo: {{ cfg.ENTREGA_COSTO }}, gratisDesde: {{ cfg.ENTREGA_GRATIS_DESDE }}, wa: "{{ cfg.WHATSAPP }}"});</script>
+<script>RB.pintarCarrito({costo: {{ cfg.ENTREGA_COSTO }}, gratisDesde: {{ cfg.ENTREGA_GRATIS_DESDE }}, wa: "{{ M.whatsapp }}"});</script>
 {% endblock %}

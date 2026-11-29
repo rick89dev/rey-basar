@@ -371,6 +371,12 @@ class Vendedor(Base):
     slug: Mapped[str] = mapped_column(String(80), default="", index=True)  # /tienda/<slug>
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
     creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    # Tienda con marca propia (ver app/marca.py): su dominio muestra su marca y su catálogo.
+    dominio: Mapped[str] = mapped_column(String(120), default="")
+    marca_nombre: Mapped[str] = mapped_column(String(80), default="")
+    marca_logo: Mapped[str] = mapped_column(String(200), default="")
+    marca_color: Mapped[str] = mapped_column(String(7), default="")
+    marca_whatsapp: Mapped[str] = mapped_column(String(20), default="")
 
     usuario: Mapped["Usuario"] = relationship()
     productos: Mapped[list["Producto"]] = relationship(back_populates="cuenta_vendedor")
@@ -418,6 +424,8 @@ class Pedido(Base):
     envio: Mapped[int] = mapped_column(Integer, default=0)
     total: Mapped[int] = mapped_column(Integer, default=0)
     creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    # Tienda con marca propia donde se hizo el pedido (None = reybasar.mx)
+    tienda_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Pago (lo registra el admin a mano)
     pagado: Mapped[bool] = mapped_column(Boolean, default=False)
     metodo_pago: Mapped[str] = mapped_column(String(20), default="")

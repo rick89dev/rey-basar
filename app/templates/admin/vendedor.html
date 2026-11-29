@@ -28,6 +28,19 @@ Entra en <b>{{ request.base_url }}vendedor/entrar</b> · Correo: <b>{{ v.usuario
   <form method="post" action="/admin/vendedores/{{ v.id }}/clave" onsubmit="return confirm('¿Crear una contraseña nueva? La anterior deja de funcionar.')"><button class="mini">Nueva contraseña</button></form>
 </div>
 
+<h2 id="marca">Tienda con marca propia</h2>
+<p class="ad-ayuda">Si el vendedor tiene su propio dominio (que ya apunte a este servidor), ahí se ve su tienda con su marca: solo sus productos y los que incluyó en "Mi catálogo". Los pedidos llegan aquí mismo, a su nombre. Deja el dominio vacío para apagarla.</p>
+<form method="post" action="/admin/vendedores/{{ v.id }}/marca" enctype="multipart/form-data" class="ad-form">
+  <label>Dominio<input name="dominio" value="{{ v.dominio or '' }}" placeholder="sylene.mx"></label>
+  <label>Nombre de la tienda<input name="marca_nombre" value="{{ v.marca_nombre or '' }}" placeholder="{{ v.nombre }}"></label>
+  <label>WhatsApp de la tienda<input name="marca_whatsapp" value="{{ v.marca_whatsapp or '' }}" placeholder="{{ v.telefono or '10 dígitos' }}"></label>
+  <label>Color de acento<input name="marca_color" type="color" value="{{ v.marca_color or '#c9a24a' }}" style="height:44px;padding:4px;cursor:pointer"></label>
+  <label>Logo (PNG o JPG, de preferencia sin fondo)<input name="logo" type="file" accept="image/*"></label>
+  {% if v.marca_logo %}<div><small>Logo actual</small><div style="background:#111;padding:12px;border-radius:6px;margin:4px 0 6px"><img src="{{ v.marca_logo }}" alt="Logo" style="max-height:60px;max-width:220px;display:block"></div><span style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" name="quitar_logo" value="1" id="quitarLogo" style="width:auto"><label for="quitarLogo" style="display:inline">Quitar logo</label></span></div>{% endif %}
+  <button class="btn-negro">GUARDAR MARCA</button>
+</form>
+{% if v.dominio %}<p>Su tienda: <a href="https://{{ v.dominio }}" target="_blank" rel="noopener"><b>https://{{ v.dominio }}</b></a></p>{% endif %}
+
 <h2>Lo que ve el vendedor</h2>
 <section class="finanzas">
   <div class="fz-tarjeta"><small>Piezas en venta</small><b>{{ r.piezas_venta }}</b><span>{{ r.apartadas }} apartada(s)</span></div>

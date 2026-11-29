@@ -35,7 +35,8 @@ Devuelve:
   inflables, chalecos salvavidas, lentes de natación y artículos de playa o verano van en "alberca".
   Si no se puede saber, "otros".
 - subcategoria: si la categoría es "ropa": "dama", "caballero", "ninas" o "ninos" según para quién
-  es. En cualquier otra categoría, o si no se puede saber, null.
+  es. Bolsas, carteras, monederos, cinturones, bufandas, joyería, relojes y demás accesorios de mujer
+  van en "dama_accesorios" (no en "dama"). En cualquier otra categoría, o si no se puede saber, null.
 - condicion: "nuevo" si el dueño dice nuevo / con etiqueta / sin usar, o se ve la etiqueta de tienda
   colgando; si no, "usado".
 - talla: la que dijo el dueño o la que se lea en la etiqueta ("M", "10", "26 MX"). null si no se sabe.
@@ -57,7 +58,7 @@ ESQUEMA = {
         "nombre": {"type": "string"},
         "descripcion": {"type": "string"},
         "categoria": {"type": "string", "enum": [k for k, _ in CATEGORIAS if k != "demo"]},
-        "subcategoria": {"type": ["string", "null"], "enum": ["dama", "caballero", "ninos", "ninas", None]},
+        "subcategoria": {"type": ["string", "null"], "enum": ["dama", "dama_accesorios", "caballero", "ninos", "ninas", None]},
         "condicion": {"type": "string", "enum": ["nuevo", "usado"]},
         "talla": {"type": ["string", "null"]},
         "marca": {"type": ["string", "null"]},
