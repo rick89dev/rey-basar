@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mi tienda · ReyBasar</title>
+<link rel="icon" href="/static/img/favicon.png">
+<link rel="stylesheet" href="/static/rb.css?v={{ ASSET_V.css }}">
+<link rel="stylesheet" href="/static/admin-mg.css?v={{ ASSET_V.mg }}">
+<meta name="robots" content="noindex">
+</head>
+{% from "admin/_iconos.html" import icono %}
+{% set estado_q = request.query_params.get('estado', '') %}
+<body class="admin mg">
+<aside class="mg-side" id="mgSide">
+  <a href="/vendedor" class="mg-logo"><img src="/static/img/logo-blanco-420.webp" alt="ReyBasar" width="130" height="34"></a>
+  <nav>
+    {% set ruta = request.url.path %}
+    <a href="/vendedor" class="{{ 'activo' if ruta == '/vendedor' }}">{{ icono('panel') }}<span>Panel</span></a>
+    {% set en_catalogo = ruta.startswith('/vendedor/catalogo') or ruta.startswith('/vendedor/nuevo') or ruta.startswith('/vendedor/producto') %}
+    {% set tab_q = request.query_params.get('tab', '') %}
+    <div class="mg-grupo {{ 'activo' if en_catalogo }}">
+      <button type="button" class="mg-btn" onclick="mgGrupo(this)">{{ icono('productos') }}<span>Catálogo</span></button>
+      <div class="mg-sub">
+        <div class="mg-sub-cab"><strong>Catálogo</strong><button type="button" aria-label="Cerrar" onclick="mgGrupo(null)">×</button></div>
+        <a href="/vendedor/catalogo" class="{{ 'activo' if ruta == '/vendedor/catalogo' and tab_q != 'otros' }}">Mis productos</a>
+        <a href="/vendedor/nuevo" class="{{ 'activo' if ruta == '/vendedor/nuevo' }}">Nuevo producto</a>
+        <a href="/vendedor/catalogo?tab=otros" class="{{ 'activo' if ruta == '/vendedor/catalogo' and tab_q == 'otros' }}">Productos que revendo</a>
+      </div>
+    </div>
+    {% set en_otros = ruta.startswith('/vendedor/otros') %}
+    <div class="mg-grupo {{ 'activo' if en_otros }}">
+      <button type="button" class="mg-btn" onclick="mgGrupo(this)">{{ icono('vendedores') }}<span>Otros vendedores</span></button>
+      <div class="mg-sub">
+        <div class="mg-sub-cab"><strong>Otros vendedores</strong><button type="button" aria-label="Cerrar" onclick="mgGrupo(null)">×</button></div>
+        <a href="/vendedor/otros" class="{{ 'activo' if ruta == '/vendedor/otros' or ruta.startswith('/vendedor/otros/vendedor') }}">Vendedores</a>
+        <a href="/vendedor/otros/comision" class="{{ 'activo' if ruta == '/vendedor/otros/comision' }}">Mayor comisión</a>
+      </div>
+    </div>
+    <a href="/vendedor/gastos" class="{{ 'activo' if ruta.startswith('/vendedor/gastos') }}">{{ icono('gastos') }}<span>Mis gastos</span></a>
+  </nav>
+</aside>
+<script>
+function mgGrupo(b){document.querySelectorAll('.mg-grupo.abierto').forEach(g=>{if(!b||g!==b.parentNode)g.classList.remove('abierto')});if(b)b.parentNode.classList.toggle('abierto');}
+document.addEventListener('click',e=>{if(!e.target.closest('.mg-grupo'))mgGrupo(null)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')mgGrupo(null)});
+</script>
+<div class="mg-wrap">
+  <header class="mg-top">
+    <button class="mg-burger" aria-label="Menú" onclick="document.body.classList.toggle('mg-menu')"><span></span><span></span><span></span></button>
+    <a href="/vendedor" class="mg-logo-movil"><img src="/static/img/logo-blanco-420.webp" alt="ReyBasar" width="110" height="29"></a>
+    <div class="mg-top-der">
+      <a href="/" target="_blank">{{ icono('tienda') }}<span>Ver tienda</span></a>
+      {% if staff %}<span class="mg-yo">{{ icono('usuarios') }}<span>{{ staff.primer_nombre }}</span></span>{% endif %}
+      <a href="/vendedor/salir">{{ icono('salir') }}<span>Salir</span></a>
+    </div>
+  </header>
+  <main class="ad-main">{% block contenido %}{% endblock %}</main>
+</div>
+</body>
+</html>

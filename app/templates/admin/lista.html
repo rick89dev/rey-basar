@@ -13,6 +13,8 @@
     <option value="vendidos" {{ 'selected' if estado == 'vendidos' }}>Agotados (vendidos)</option>
     <option value="ocultos" {{ 'selected' if estado == 'ocultos' }}>Ocultos</option>
     <option value="consigna" {{ 'selected' if estado == 'consigna' }}>Consignación</option>
+    <option value="vendedores" {{ 'selected' if estado == 'vendedores' }}>De vendedores externos</option>
+    <option value="revision" {{ 'selected' if estado == 'revision' }}>En revisión</option>
     <option value="sin_costo" {{ 'selected' if estado == 'sin_costo' }}>Sin costo capturado</option>
   </select>
   <button class="btn-negro">Buscar</button>
@@ -26,12 +28,13 @@
   <tr class="{{ 'vendido' if p.vendido }} {{ 'oculto' if not p.visible }}">
     <td><a href="/admin/producto/{{ p.id }}"><img src="{{ p.foto or '/static/img/conejo-300.webp' }}" alt=""></a></td>
     <td><a href="/admin/producto/{{ p.id }}"><b>{{ p.nombre }}</b></a><br><small>{{ p.sku }} · {{ p.categoria_nombre }}{% if p.subcategoria_nombre %} {{ p.subcategoria_nombre }}{% endif %} · {{ 'Nuevo' if p.condicion == 'nuevo' else 'Seminuevo' }}{% if p.talla %} · T. {{ p.talla }}{% endif %}</small>
-      {% if p.vendido %}<br><small class="tag">AGOTADO</small>{% elif p.apartado %}<br><small class="tag">APARTADO</small>{% elif not p.visible %}<br><small class="tag gris">OCULTO</small>{% endif %}
+      {% if p.en_revision %}<br><small class="tag" style="background:#e6ac00">EN REVISIÓN</small>{% elif p.vendido %}<br><small class="tag">AGOTADO</small>{% elif p.apartado %}<br><small class="tag">APARTADO</small>{% elif not p.visible %}<br><small class="tag gris">OCULTO</small>{% endif %}
       {% if p.origen == 'consigna' %}<br><small class="tag gris">CONSIGNACIÓN{% if p.vendedor %}: {{ p.vendedor }}{% endif %}</small>{% endif %}
+      {% if p.cuenta_vendedor %}<br><small class="tag gris">VENDEDOR: {{ p.cuenta_vendedor.nombre }}{% if not p.cuenta_vendedor.activo %} (SUSPENDIDO){% endif %}</small>{% endif %}
       {% if p.creado_por and p.creado_por not in ('admin', 'demo') %}<br><small>📱 {{ p.creado_por }}</small>{% endif %}</td>
-    <td>{% if p.origen == 'consigna' %}<small>—</small>{% elif p.costo is none %}<a href="/admin/producto/{{ p.id }}" class="falta">capturar</a>{% else %}{{ p.costo|pesos }}{% endif %}</td>
+    <td>{% if p.origen in ('consigna', 'vendedor') %}<small>—</small>{% elif p.costo is none %}<a href="/admin/producto/{{ p.id }}" class="falta">capturar</a>{% else %}{{ p.costo|pesos }}{% endif %}</td>
     <td>{{ p.precio|pesos }}</td>
-    <td>{% if p.margen is not none and p.origen != 'consigna' %}<span class="{{ 'neg' if p.margen < 0 }}">{{ p.margen|pesos }}</span><br><small>{% if p.margen_pct is not none %}{{ p.margen_pct }}%{% else %}pieza sin costo{% endif %}</small>{% else %}<small>—</small>{% endif %}</td>
+    <td>{% if p.margen is not none and p.origen not in ('consigna', 'vendedor') %}<span class="{{ 'neg' if p.margen < 0 }}">{{ p.margen|pesos }}</span><br><small>{% if p.margen_pct is not none %}{{ p.margen_pct }}%{% else %}pieza sin costo{% endif %}</small>{% else %}<small>—</small>{% endif %}</td>
     <td><b>{{ p.disponibles }}</b> de {{ p.piezas }}<br><small>{{ p.vendidas }} vendida(s){% if p.apartadas %} · {{ p.apartadas }} apartada(s){% endif %}</small></td>
     <td>{{ p.invertido|pesos if p.invertido else '—' }}</td>
     <td>{% if p.disponibles %}<form method="post" action="/admin/producto/{{ p.id }}/venta"><input type="hidden" name="volver" value="lista"><button class="mini" title="Registra 1 pieza vendida a {{ p.precio|pesos }}">Vender 1</button></form>

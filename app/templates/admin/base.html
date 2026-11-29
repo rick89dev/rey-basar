@@ -5,14 +5,56 @@
 <title>Admin · ReyBasar</title>
 <link rel="icon" href="/static/img/favicon.png">
 <link rel="stylesheet" href="/static/rb.css?v={{ ASSET_V.css }}">
+<link rel="stylesheet" href="/static/admin-mg.css?v={{ ASSET_V.mg }}">
 <meta name="robots" content="noindex">
 </head>
-<body class="admin">
-<header class="ad-hd">
-  <a href="/admin"><img src="/static/img/logo-blanco-420.webp" alt="ReyBasar" height="34" width="130"></a>
-  <button class="ad-burger" aria-label="Menú" onclick="this.parentNode.classList.toggle('abierto')"><span></span><span></span><span></span></button>
-  <nav><a href="/admin">Resumen</a><a href="/admin/productos">Productos</a><a href="/admin/nuevo">+ Nuevo</a><a href="/admin/pedidos">Pedidos</a><a href="/admin/gastos">Gastos</a><a href="/admin/contratos">Contratos</a><a href="/admin/marketing">Marketing</a><a href="/admin/usuarios">Usuarios</a><a href="/" target="_blank">Ver tienda</a><a href="/cuenta/salir">Salir{% if usuario %} ({{ usuario.primer_nombre }}){% endif %}</a></nav>
-</header>
-<main class="ad-main">{% block contenido %}{% endblock %}</main>
+{% from "admin/_iconos.html" import icono %}
+{% set ruta = request.url.path %}
+{% macro item(url, nombre, ic, exacto=false) -%}
+<a href="{{ url }}" class="{{ 'activo' if (ruta == url if exacto else ruta.startswith(url)) }}">{{ icono(ic) }}<span>{{ nombre }}</span></a>
+{%- endmacro %}
+<body class="admin mg">
+<aside class="mg-side" id="mgSide">
+  <a href="/admin" class="mg-logo"><img src="/static/img/logo-blanco-420.webp" alt="ReyBasar" width="130" height="34"></a>
+  <nav>
+    {{ item('/admin', 'Panel', 'panel', true) }}
+    {% set en_catalogo = ruta.startswith('/admin/producto') or ruta.startswith('/admin/nuevo') %}
+    <div class="mg-grupo {{ 'activo' if en_catalogo }}">
+      <button type="button" class="mg-btn" onclick="mgGrupo(this)">{{ icono('productos') }}<span>Catálogo</span></button>
+      <div class="mg-sub">
+        <div class="mg-sub-cab"><strong>Catálogo</strong><button type="button" aria-label="Cerrar" onclick="mgGrupo(null)">×</button></div>
+        <a href="/admin/productos" class="{{ 'activo' if ruta == '/admin/productos' and not request.query_params.get('estado') }}">Productos</a>
+        <a href="/admin/nuevo" class="{{ 'activo' if ruta == '/admin/nuevo' }}">Nuevo producto</a>
+        <a href="/admin/productos?estado=revision" class="{{ 'activo' if request.query_params.get('estado') == 'revision' }}">En revisión</a>
+        <a href="/admin/productos?estado=vendedores" class="{{ 'activo' if request.query_params.get('estado') == 'vendedores' }}">Productos de vendedores</a>
+        <a href="/admin/productos?estado=consigna" class="{{ 'activo' if request.query_params.get('estado') == 'consigna' }}">Productos a consignación</a>
+        <a href="/admin/productos?estado=sin_costo" class="{{ 'activo' if request.query_params.get('estado') == 'sin_costo' }}">Sin costo capturado</a>
+      </div>
+    </div>
+    {{ item('/admin/pedidos', 'Pedidos', 'pedidos') }}
+    {{ item('/admin/vendedores', 'Vendedores', 'vendedores') }}
+    {{ item('/admin/contratos', 'Contratos', 'contratos') }}
+    {{ item('/admin/gastos', 'Gastos', 'gastos') }}
+    {{ item('/admin/marketing', 'Marketing', 'marketing') }}
+    {{ item('/admin/usuarios', 'Usuarios', 'usuarios') }}
+  </nav>
+</aside>
+<script>
+function mgGrupo(b){document.querySelectorAll('.mg-grupo.abierto').forEach(g=>{if(!b||g!==b.parentNode)g.classList.remove('abierto')});if(b)b.parentNode.classList.toggle('abierto');}
+document.addEventListener('click',e=>{if(!e.target.closest('.mg-grupo'))mgGrupo(null)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')mgGrupo(null)});
+</script>
+<div class="mg-wrap">
+  <header class="mg-top">
+    <button class="mg-burger" aria-label="Menú" onclick="document.body.classList.toggle('mg-menu')"><span></span><span></span><span></span></button>
+    <a href="/admin" class="mg-logo-movil"><img src="/static/img/logo-blanco-420.webp" alt="ReyBasar" width="110" height="29"></a>
+    <div class="mg-top-der">
+      <a href="/" target="_blank">{{ icono('tienda') }}<span>Ver tienda</span></a>
+      {% if staff %}<span class="mg-yo">{{ icono('usuarios') }}<span>{{ staff.primer_nombre }}</span></span>{% endif %}
+      <a href="/admin/salir">{{ icono('salir') }}<span>Salir</span></a>
+    </div>
+  </header>
+  <main class="ad-main">{% block contenido %}{% endblock %}</main>
+</div>
 </body>
 </html>

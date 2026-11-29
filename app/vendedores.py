@@ -1,0 +1,557 @@
+"""Marketplace, fase 1: vendedores externos.
+
+- Admin › Vendedores: alta, comisión (por venta o cuota mensual), suspender, nueva contraseña.
+- /vendedor: panel del vendedor. Solo ve SUS productos y SU inversión; nunca clientes,
+  otros vendedores ni las cuentas de Rey Basar.
+"""
+import re
+import secrets
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
+
+from urllib.parse import quote
+
+from .auth import hashear, usuario_staff
+from datetime import datetime
+
+from .db import (CATEGORIAS_GASTO_VENDEDOR, COMISIONES, CatalogoVendedor, Gasto, Producto, Usuario, Vendedor,
+                 Venta)
+from .web import get_db, o404, render
+
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+router_admin = APIRouter(prefix="/admin/vendedores")
+router_panel = APIRouter(prefix="/vendedor")
+router_publico = APIRouter()
+
+
+def asegurar_slug(db, v: Vendedor) -> str:
+    """Dirección pública de su tienda: /tienda/<slug>, única."""
+    if not v.slug:
+        from .catalogo import slugify
+        base = slugify(v.nombre) or f"vendedor-{v.id}"
+        slug, n = base, 2
+        while db.scalar(select(Vendedor.id).where(Vendedor.slug == slug, Vendedor.id != v.id)):
+            slug, n = f"{base}-{n}", n + 1
+        v.slug = slug
+        db.commit()
+    return v.slug
+
+
+def solo_admin(request: Request, db=Depends(get_db)) -> Usuario:
+    u = usuario_staff(request, db)
+    if not u:
+        raise HTTPException(303, headers={"Location": f"/admin/entrar?siguiente={quote(request.url.path)}"})
+    if not u.es_admin:
+        raise HTTPException(403, "Solo administradores")
+    return u
+
+
+def _entero(v) -> int | None:
+    v = str(v or "").replace("$", "").replace("%", "").replace(",", "").strip()
+    try:
+        return max(int(round(float(v))), 0) if v else None
+    except ValueError:
+        return None
+
+
+def _telefono(v: str) -> str:
+    return re.sub(r"\D", "", v or "")[-10:]
+
+
+def _clave_temporal() -> str:
+    # Fácil de dictar por WhatsApp: sin 0/O ni 1/l.
+    letras = "abcdefghjkmnpqrstuvwxyz23456789"
+    return "".join(secrets.choice(letras) for _ in range(10))
+
+
+def _comision(tipo: str, pct: str, cuota: str) -> tuple[str, int | None, int | None, str]:
+    tipo = tipo if tipo in dict(COMISIONES) else "venta"
+    pct_n, cuota_n = _entero(pct), _entero(cuota)
+    if tipo == "venta" and (pct_n is None or pct_n > 100):
+        return tipo, pct_n, cuota_n, "Escribe el porcentaje de comisión (0 a 100)."
+    if tipo == "mensual" and cuota_n is None:
+        return tipo, pct_n, cuota_n, "Escribe la cuota mensual."
+    return tipo, pct_n, cuota_n, ""
+
+
+def _resumen(db, v: Vendedor) -> dict:
+    """Números de UN vendedor, calculados solo con sus productos."""
+    productos = list(db.scalars(select(Producto).options(selectinload(Producto.fotos))
+                                .where(Producto.vendedor_id == v.id).order_by(Producto.id.desc())))
+    ids = [p.id for p in productos]
+    ventas = list(db.scalars(select(Venta).where(Venta.producto_id.in_(ids)))) if ids else []
+    en_venta = [p for p in productos if p.visible and not p.vendido]
+    # Sus cuentas, igual que el resumen del admin pero solo con lo suyo:
+    mercancia = sum(p.inversion_vendedor for p in productos)
+    gastos = db.scalar(select(func.coalesce(func.sum(Gasto.monto), 0)).where(Gasto.vendedor_id == v.id)) or 0
+    inversion = mercancia + gastos
+    cobrado = sum(x.total for x in ventas)
+    recuperado = sum((x.costo_unitario or 0) * x.cantidad for x in ventas)
+    ganancia = sum((x.precio_unitario - x.costo_unitario) * x.cantidad for x in ventas if x.costo_unitario is not None)
+    devoluciones = [x for x in ventas if x.cantidad < 0]
+    # Reventa: lo que este vendedor debe a otros por vender sus productos, y lo que ganó vendiendo los de otros.
+    com_pagar = sum(x.comision_reventa * x.cantidad for x in ventas if x.revendedor_id)
+    ganadas = list(db.scalars(select(Venta).where(Venta.revendedor_id == v.id)))
+    com_ganadas = sum(x.comision_reventa * x.cantidad for x in ganadas)
+    ganancia = ganancia - com_pagar + com_ganadas
+    cobrado = cobrado - com_pagar + com_ganadas
+    return {
+        "comisiones_pagar": com_pagar,
+        "comisiones_ganadas": com_ganadas,
+        "piezas_revendidas": sum(x.cantidad for x in ganadas),
+        "mercancia": mercancia,
+        "gastos": gastos,
+        "inversion_total": inversion,
+        "recuperado": recuperado,
+        "por_recuperar": mercancia - recuperado,
+        "ganancia": ganancia,
+        "ganancia_neta": ganancia - gastos,
+        "balance": cobrado - inversion,
+        "recuperado_pct": round(100 * cobrado / inversion) if inversion else 0,
+        "devoluciones": -sum(x.total for x in devoluciones),
+        "piezas_existencia": sum(p.en_existencia for p in productos if p.visible),
+        "productos": productos,
+        "piezas_venta": sum(p.disponibles for p in en_venta),
+        "apartadas": sum(p.apartadas or 0 for p in productos),
+        "inversion": sum(p.inversion_vendedor for p in productos),
+        "inversion_en_venta": sum((p.costo or 0) * p.en_existencia for p in productos),
+        "valor_en_venta": sum(p.precio * p.en_existencia for p in productos),
+        "vendido": sum(x.total for x in ventas),
+        "piezas_vendidas": sum(x.cantidad for x in ventas),
+        "sin_costo": sum(1 for p in productos if p.costo is None),
+        "ocultos": sum(1 for p in productos if not p.visible),
+    }
+
+
+# ---------------------------------------------------------------- admin
+@router_admin.get("", response_class=HTMLResponse)
+def lista(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    vendedores = list(db.scalars(select(Vendedor).options(selectinload(Vendedor.usuario))
+                                 .order_by(Vendedor.activo.desc(), Vendedor.nombre)))
+    conteo = dict(db.execute(select(Producto.vendedor_id, func.count())
+                             .where(Producto.vendedor_id.is_not(None)).group_by(Producto.vendedor_id)).all())
+    return render(request, "admin/vendedores.html", vendedores=vendedores, conteo=conteo)
+
+
+def _form(request, v=None, datos=None, error="", clave_nueva="", ok="", db=None, status_code=200):
+    return render(request, "admin/vendedor.html", v=v, datos=datos or {}, error=error, ok=ok,
+                  clave_nueva=clave_nueva, comisiones=COMISIONES,
+                  r=_resumen(db, v) if v and db else None, status_code=status_code)
+
+
+@router_admin.get("/nuevo", response_class=HTMLResponse)
+def nuevo_form(request: Request, yo: Usuario = Depends(solo_admin)):
+    return _form(request, datos={"comision_tipo": "venta"})
+
+
+@router_admin.post("/nuevo", response_class=HTMLResponse)
+def nuevo(request: Request, nombre: str = Form(...), email: str = Form(...), telefono: str = Form(""),
+          comision_tipo: str = Form("venta"), comision_pct: str = Form(""), cuota_mensual: str = Form(""),
+          notas: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    email = email.strip().lower()
+    datos = dict(nombre=nombre, email=email, telefono=telefono, comision_tipo=comision_tipo,
+                 comision_pct=comision_pct, cuota_mensual=cuota_mensual, notas=notas)
+    tipo, pct, cuota, error = _comision(comision_tipo, comision_pct, cuota_mensual)
+    existente = db.scalar(select(Usuario).where(Usuario.email == email)) if EMAIL.match(email) else None
+    if len(nombre.strip()) < 3:
+        error = "Escribe el nombre del vendedor."
+    elif not EMAIL.match(email):
+        error = "El correo no es válido."
+    elif telefono and len(_telefono(telefono)) != 10:
+        error = "El teléfono debe tener 10 dígitos."
+    elif existente and existente.es_admin:
+        error = "Ese correo es de un administrador; usa otro correo para la cuenta de vendedor."
+    elif existente and db.scalar(select(Vendedor.id).where(Vendedor.usuario_id == existente.id)):
+        error = "Ese correo ya es de un vendedor."
+    if error:
+        return _form(request, datos=datos, error=error, status_code=400)
+
+    clave = ""
+    if existente:
+        # Un cliente que ya tenía cuenta: se vuelve vendedor y conserva su contraseña.
+        u = existente
+        u.rol = "vendedor"
+        u.activo = True
+    else:
+        clave = _clave_temporal()
+        u = Usuario(nombre=nombre.strip(), email=email, telefono=_telefono(telefono),
+                    password=hashear(clave), rol="vendedor")
+        db.add(u)
+        db.flush()
+    v = Vendedor(usuario_id=u.id, nombre=nombre.strip(), telefono=_telefono(telefono), comision_tipo=tipo,
+                 comision_pct=pct, cuota_mensual=cuota, notas=notas.strip())
+    db.add(v)
+    db.commit()
+    ok = "Vendedor dado de alta ✓" + ("" if clave else " Ya tenía cuenta: entra con su contraseña de siempre.")
+    return _form(request, v=v, clave_nueva=clave, ok=ok, db=db)
+
+
+@router_admin.get("/{vid}", response_class=HTMLResponse)
+def ver(request: Request, vid: int, ok: str = "", yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    v = o404(db.get(Vendedor, vid))
+    return _form(request, v=v, ok="Cambios guardados ✓" if ok else "", db=db)
+
+
+@router_admin.post("/{vid}", response_class=HTMLResponse)
+def guardar(request: Request, vid: int, nombre: str = Form(...), telefono: str = Form(""),
+            comision_tipo: str = Form("venta"), comision_pct: str = Form(""), cuota_mensual: str = Form(""),
+            notas: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    v = o404(db.get(Vendedor, vid))
+    tipo, pct, cuota, error = _comision(comision_tipo, comision_pct, cuota_mensual)
+    if len(nombre.strip()) < 3:
+        error = "Escribe el nombre del vendedor."
+    elif telefono and len(_telefono(telefono)) != 10:
+        error = "El teléfono debe tener 10 dígitos."
+    if error:
+        return _form(request, v=v, error=error, db=db, status_code=400)
+    v.nombre, v.telefono, v.notas = nombre.strip(), _telefono(telefono), notas.strip()
+    v.comision_tipo, v.comision_pct, v.cuota_mensual = tipo, pct, cuota
+    db.commit()
+    return RedirectResponse(f"/admin/vendedores/{v.id}?ok=1", 303)
+
+
+@router_admin.post("/{vid}/activo")
+def cambiar_activo(vid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    """Suspender: no puede entrar a su panel y sus productos salen de la tienda (sin borrar nada)."""
+    v = o404(db.get(Vendedor, vid))
+    v.activo = not v.activo
+    db.commit()
+    return RedirectResponse(f"/admin/vendedores/{v.id}", 303)
+
+
+@router_admin.post("/{vid}/clave", response_class=HTMLResponse)
+def nueva_clave(request: Request, vid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    v = o404(db.get(Vendedor, vid))
+    clave = _clave_temporal()
+    v.usuario.password = hashear(clave)
+    db.commit()
+    return _form(request, v=v, clave_nueva=clave, ok="Nueva contraseña creada ✓", db=db)
+
+
+# ---------------------------------------------------------------- panel del vendedor
+def vendedor_requerido(request: Request, db=Depends(get_db)) -> Vendedor:
+    u = usuario_staff(request, db)
+    if not u:
+        raise HTTPException(303, headers={"Location": "/vendedor/entrar"})
+    v = db.scalar(select(Vendedor).where(Vendedor.usuario_id == u.id)) if u.es_vendedor else None
+    if not v:
+        raise HTTPException(403, "Esta sección es solo para vendedores de Rey Basar.")
+    if not v.activo:
+        raise HTTPException(403, "Tu cuenta de vendedor está suspendida. Escríbenos por WhatsApp.")
+    return v
+
+
+@router_panel.get("", response_class=HTMLResponse)
+def panel(request: Request, estado: str = "", v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    if estado:  # enlaces viejos: el listado de productos ahora vive en Catálogo
+        return RedirectResponse(f"/vendedor/catalogo?estado={estado}", 303)
+    r = _resumen(db, v)
+    return render(request, "vendedor/panel.html", v=v, r=r,
+                  cats=CATEGORIAS_GASTO_VENDEDOR, hoy=datetime.now().strftime("%Y-%m-%d"))
+
+
+# ---------------------------------------------------------------- gastos del vendedor
+def _monto(v: str) -> int:
+    v = (v or "").replace("$", "").replace(",", "").strip()
+    try:
+        return max(int(round(float(v))), 0) if v else 0
+    except ValueError:
+        return 0
+
+
+def _gasto_mio(db, v: Vendedor, gid: int) -> Gasto:
+    g = db.get(Gasto, gid)
+    if not g or g.vendedor_id != v.id:  # nunca el de otro vendedor ni los de Rey Basar
+        raise HTTPException(404)
+    return g
+
+
+@router_panel.get("/gastos", response_class=HTMLResponse)
+def mis_gastos(request: Request, editar: int = 0, ok: str = "", error: str = "",
+               v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    lista = list(db.scalars(select(Gasto).where(Gasto.vendedor_id == v.id)
+                            .order_by(Gasto.fecha.desc(), Gasto.id.desc())))
+    por_cat = {}
+    for g in lista:
+        por_cat[g.categoria] = por_cat.get(g.categoria, 0) + g.monto
+    return render(request, "vendedor/gastos.html", v=v, gastos=lista, por_cat=por_cat, total=sum(por_cat.values()),
+                  cats=CATEGORIAS_GASTO_VENDEDOR, editar=_gasto_mio(db, v, editar) if editar else None,
+                  ok=ok, error=error, hoy=datetime.now().strftime("%Y-%m-%d"))
+
+
+@router_panel.post("/gastos")
+def guardar_gasto(concepto: str = Form(...), monto: str = Form(...), categoria: str = Form("otros"),
+                  fecha: str = Form(""), nota: str = Form(""), gid: int = Form(0), volver: str = Form(""),
+                  v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    cantidad = _monto(monto)
+    if not concepto.strip() or cantidad <= 0:
+        return RedirectResponse("/vendedor/gastos?error=Escribe+el+concepto+y+un+monto+mayor+a+0", 303)
+    g = _gasto_mio(db, v, gid) if gid else Gasto(vendedor_id=v.id)
+    g.concepto, g.monto, g.nota = concepto.strip()[:160], cantidad, nota.strip()[:250]
+    g.categoria = categoria if categoria in dict(CATEGORIAS_GASTO_VENDEDOR) else "otros"
+    try:
+        g.fecha = datetime.strptime(fecha, "%Y-%m-%d")
+    except (TypeError, ValueError):
+        g.fecha = datetime.now()
+    if not gid:
+        db.add(g)
+    db.commit()
+    return RedirectResponse("/vendedor?ok=gasto" if volver == "resumen" else "/vendedor/gastos?ok=1", 303)
+
+
+@router_panel.post("/gastos/{gid}/borrar")
+def borrar_gasto(gid: int, v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    db.delete(_gasto_mio(db, v, gid))
+    db.commit()
+    return RedirectResponse("/vendedor/gastos?ok=borrado", 303)
+
+
+# ---------------------------------------------------------------- productos del vendedor (alta y edición)
+def _producto_mio(db, v: Vendedor, pid: int) -> Producto:
+    p = db.get(Producto, pid)
+    if not p or p.vendedor_id != v.id:  # el de otro vendedor o de Rey Basar: como si no existiera
+        raise HTTPException(404)
+    return p
+
+
+def _campos_vendedor(f: dict) -> tuple[dict, str]:
+    """Valida el formulario del vendedor. Devuelve (campos, error)."""
+    from . import catalogo
+    categoria, sub = catalogo.normalizar_categoria(f.get("categoria", ""), f.get("subcategoria", ""))
+    precio, costo, piezas = _entero(f.get("precio")), _entero(f.get("costo")), _entero(f.get("piezas")) or 1
+    reventa = bool(f.get("reventa"))
+    tipo = "fijo" if f.get("reventa_tipo") == "fijo" else "pct"
+    monto = _entero(f.get("reventa_monto"))
+    error = ""
+    if len((f.get("nombre") or "").strip()) < 3:
+        error = "Escribe el nombre del producto."
+    elif not precio:
+        error = "Escribe el precio al público."
+    elif costo is not None and costo > precio:
+        error = "El precio original no puede ser mayor que el precio al público."
+    elif reventa and not monto:
+        error = "Escribe la comisión que ofreces a otros vendedores."
+    elif reventa and tipo == "pct" and monto > 90:
+        error = "La comisión en porcentaje debe ser de 1 a 90."
+    elif reventa and tipo == "fijo" and monto >= precio:
+        error = "La comisión fija debe ser menor que el precio al público."
+    campos = dict(nombre=(f.get("nombre") or "").strip()[:160], categoria=categoria,
+                  subcategoria=catalogo.subcategoria_valida(categoria, sub),
+                  condicion="nuevo" if f.get("condicion") == "nuevo" else "usado",
+                  talla=(f.get("talla") or "").strip()[:30], marca=(f.get("marca") or "").strip()[:60],
+                  descripcion=(f.get("descripcion") or "").strip(), precio=precio or 0, costo=costo,
+                  piezas=piezas, reventa=reventa, reventa_tipo=tipo, reventa_monto=monto if reventa else None)
+    return campos, error
+
+
+@router_panel.get("/nuevo", response_class=HTMLResponse)
+def producto_nuevo_form(request: Request, v: Vendedor = Depends(vendedor_requerido)):
+    return render(request, "vendedor/editar.html", v=v, p=None, f={"piezas": 1, "reventa": True, "reventa_tipo": "pct", "reventa_monto": 10}, error="")
+
+
+@router_panel.post("/nuevo", response_class=HTMLResponse)
+async def producto_nuevo(request: Request, v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    from . import catalogo
+    form = await request.form()
+    f = {k: form.get(k) for k in form.keys() if k != "fotos"}
+    campos, error = _campos_vendedor(f)
+    if error:
+        return render(request, "vendedor/editar.html", v=v, p=None, f=f, error=error, status_code=400)
+    datos = [await x.read() for x in form.getlist("fotos") if getattr(x, "filename", "")]
+    p = catalogo.crear(db, fotos=datos, creado_por=f"vendedor:{v.id}", origen="vendedor", vendedor_id=v.id,
+                       visible=False, en_revision=True, **campos)
+    return RedirectResponse(f"/vendedor/producto/{p.id}?ok=nuevo", 303)
+
+
+@router_panel.get("/producto/{pid}", response_class=HTMLResponse)
+def producto_editar_form(request: Request, pid: int, ok: str = "", v: Vendedor = Depends(vendedor_requerido),
+                         db=Depends(get_db)):
+    p = _producto_mio(db, v, pid)
+    f = dict(nombre=p.nombre, categoria=p.categoria, subcategoria=p.subcategoria, condicion=p.condicion,
+             talla=p.talla, marca=p.marca, descripcion=p.descripcion, precio=p.precio,
+             costo="" if p.costo is None else p.costo, piezas=p.piezas, reventa=p.reventa,
+             reventa_tipo=p.reventa_tipo, reventa_monto=p.reventa_monto or "")
+    return render(request, "vendedor/editar.html", v=v, p=p, f=f, ok=ok, error="")
+
+
+@router_panel.post("/producto/{pid}", response_class=HTMLResponse)
+async def producto_editar(request: Request, pid: int, v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    from . import catalogo
+    p = _producto_mio(db, v, pid)
+    form = await request.form()
+    f = {k: form.get(k) for k in form.keys() if k != "fotos"}
+    campos, error = _campos_vendedor(f)
+    comprometidas = (p.vendidas or 0) + (p.apartadas or 0)
+    if not error and campos["piezas"] < comprometidas:
+        error = f"No puedes dejar {campos['piezas']} piezas: ya hay {comprometidas} vendidas o apartadas."
+    if error:
+        return render(request, "vendedor/editar.html", v=v, p=p, f=f, error=error, status_code=400)
+    catalogo.actualizar(db, p, **campos)
+    catalogo.recalcular(db, p)
+    db.commit()
+    datos = [await x.read() for x in form.getlist("fotos") if getattr(x, "filename", "")]
+    if datos:
+        catalogo.agregar_fotos(db, p, datos)
+        db.commit()
+    return RedirectResponse(f"/vendedor/producto/{p.id}?ok=1", 303)
+
+
+# ---------------------------------------------------------------- reventa: productos de otros vendedores
+def _revendibles(db, v: Vendedor):
+    """Productos de OTROS vendedores activos que permiten reventa y siguen a la venta."""
+    activos = select(Vendedor.id).where(Vendedor.activo.is_(True), Vendedor.id != v.id)
+    return (select(Producto).options(selectinload(Producto.fotos), selectinload(Producto.cuenta_vendedor))
+            .where(Producto.reventa.is_(True), Producto.vendedor_id.in_(activos), Producto.visible.is_(True),
+                   Producto.vendido.is_(False), Producto.en_revision.is_(False)))
+
+
+def _incluidos(db, v: Vendedor) -> set[int]:
+    return set(db.scalars(select(CatalogoVendedor.producto_id).where(CatalogoVendedor.vendedor_id == v.id)))
+
+
+@router_panel.get("/otros", response_class=HTMLResponse)
+def otros_vendedores(request: Request, ok: str = "", v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    """Lista de vendedores que dejan revender sus productos."""
+    incl = _incluidos(db, v)
+    grupos: dict[int, dict] = {}
+    for p in db.scalars(_revendibles(db, v)):
+        g = grupos.setdefault(p.vendedor_id, {"vendedor": p.cuenta_vendedor, "productos": 0, "incluidos": 0,
+                                              "max_comision": 0, "categorias": set()})
+        g["productos"] += 1
+        g["incluidos"] += p.id in incl
+        g["max_comision"] = max(g["max_comision"], p.comision_reventa)
+        g["categorias"].add(p.categoria_nombre)
+    vendedores = sorted(grupos.values(), key=lambda g: (-g["productos"], g["vendedor"].nombre))
+    return render(request, "vendedor/otros.html", v=v, vendedores=vendedores, ok=ok)
+
+
+@router_panel.get("/otros/vendedor/{vid}", response_class=HTMLResponse)
+def otros_de_vendedor(request: Request, vid: int, categoria: str = "", ok: str = "",
+                      v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    otro = db.get(Vendedor, vid)
+    if not otro or not otro.activo or otro.id == v.id:
+        raise HTTPException(404)
+    consulta = _revendibles(db, v).where(Producto.vendedor_id == vid).order_by(Producto.id.desc())
+    todos = list(db.scalars(consulta))
+    productos = [p for p in todos if not categoria or p.categoria == categoria]
+    cats = sorted({(p.categoria, p.categoria_nombre) for p in todos}, key=lambda c: c[1])
+    return render(request, "vendedor/otros_productos.html", v=v, otro=otro, productos=productos, cats=cats,
+                  categoria=categoria, incluidos=_incluidos(db, v), ok=ok, modo="vendedor",
+                  volver=str(request.url.path) + (f"?categoria={categoria}" if categoria else ""))
+
+
+@router_panel.get("/otros/comision", response_class=HTMLResponse)
+def otros_mayor_comision(request: Request, categoria: str = "", ok: str = "",
+                         v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    """Productos de otros vendedores ordenados por la comisión que dejan (en pesos)."""
+    todos = list(db.scalars(_revendibles(db, v)))
+    cats = sorted({(p.categoria, p.categoria_nombre) for p in todos}, key=lambda c: c[1])
+    productos = sorted((p for p in todos if not categoria or p.categoria == categoria),
+                       key=lambda p: (-p.comision_reventa, -p.id))[:100]
+    return render(request, "vendedor/otros_productos.html", v=v, otro=None, productos=productos, cats=cats,
+                  categoria=categoria, incluidos=_incluidos(db, v), ok=ok, modo="comision",
+                  volver=str(request.url.path) + (f"?categoria={categoria}" if categoria else ""))
+
+
+@router_panel.post("/otros/seleccion")
+async def otros_seleccion(request: Request, v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    """Incluye o quita de golpe los productos marcados con checkbox."""
+    form = await request.form()
+    accion = form.get("accion", "incluir")
+    volver = str(form.get("volver") or "/vendedor/otros")
+    if not volver.startswith("/vendedor/") or "//" in volver:
+        volver = "/vendedor/otros"
+    ids = {n for n in (_entero(x) for x in form.getlist("pid")) if n}
+    incl = _incluidos(db, v)
+    n = 0
+    if ids and accion == "incluir":
+        validos = set(db.scalars(_revendibles(db, v).with_only_columns(Producto.id).where(Producto.id.in_(ids))))
+        for pid in validos - incl:
+            db.add(CatalogoVendedor(vendedor_id=v.id, producto_id=pid))
+            n += 1
+    elif ids and accion == "quitar":
+        for c in db.scalars(select(CatalogoVendedor).where(CatalogoVendedor.vendedor_id == v.id,
+                                                           CatalogoVendedor.producto_id.in_(ids))):
+            db.delete(c)
+            n += 1
+    db.commit()
+    sep = "&" if "?" in volver else "?"
+    return RedirectResponse(f"{volver}{sep}ok={'incluidos' if accion == 'incluir' else 'quitados'}-{n}", 303)
+
+
+@router_panel.post("/otros/{pid}/incluir")
+def incluir(pid: int, volver: str = Form("otros"), v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    p = db.scalar(_revendibles(db, v).where(Producto.id == pid))
+    if not p:
+        raise HTTPException(404)
+    if pid not in _incluidos(db, v):
+        db.add(CatalogoVendedor(vendedor_id=v.id, producto_id=pid))
+        db.commit()
+    return RedirectResponse("/vendedor/catalogo?ok=incluido" if volver == "catalogo" else "/vendedor/otros?ok=incluido", 303)
+
+
+@router_panel.post("/otros/{pid}/quitar")
+def quitar(pid: int, volver: str = Form("otros"), v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    for c in db.scalars(select(CatalogoVendedor).where(CatalogoVendedor.vendedor_id == v.id,
+                                                       CatalogoVendedor.producto_id == pid)):
+        db.delete(c)
+    db.commit()
+    return RedirectResponse("/vendedor/catalogo?tab=otros&ok=quitado" if volver == "catalogo" else "/vendedor/otros?ok=quitado", 303)
+
+
+def catalogo_de(db, v: Vendedor) -> tuple[list, list]:
+    """(sus productos publicados, productos ajenos que incluyó y siguen disponibles para reventa)."""
+    propios = list(db.scalars(select(Producto).options(selectinload(Producto.fotos))
+                              .where(Producto.vendedor_id == v.id, Producto.visible.is_(True),
+                                     Producto.vendido.is_(False), Producto.en_revision.is_(False))
+                              .order_by(Producto.id.desc())))
+    ids = _incluidos(db, v)
+    ajenos = list(db.scalars(_revendibles(db, v).where(Producto.id.in_(ids)).order_by(Producto.id.desc()))) if ids else []
+    return propios, ajenos
+
+
+@router_panel.get("/catalogo", response_class=HTMLResponse)
+def mi_catalogo(request: Request, tab: str = "", estado: str = "", q: str = "", ok: str = "",
+                v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    """Catálogo del vendedor estilo Magento: listado de sus productos (con botón Nuevo producto)
+    y, en otra pestaña, los productos de otros vendedores que revende."""
+    r = _resumen(db, v)
+    mios = r["productos"]
+    conteo = {"todos": len(mios),
+              "venta": sum(1 for p in mios if p.visible and not p.vendido),
+              "revision": sum(1 for p in mios if p.en_revision),
+              "vendidos": sum(1 for p in mios if p.vendidas),
+              "ocultos": sum(1 for p in mios if not p.visible and not p.en_revision)}
+    productos = mios
+    if estado == "venta":
+        productos = [p for p in mios if p.visible and not p.vendido]
+    elif estado == "revision":
+        productos = [p for p in mios if p.en_revision]
+    elif estado == "vendidos":
+        productos = [p for p in mios if p.vendidas]
+    elif estado == "ocultos":
+        productos = [p for p in mios if not p.visible and not p.en_revision]
+    if q:
+        ql = q.lower()
+        productos = [p for p in productos if ql in p.nombre.lower() or ql in (p.sku or "").lower()]
+    _, ajenos = catalogo_de(db, v)
+    return render(request, "vendedor/catalogo.html", v=v, r=r, productos=productos, ajenos=ajenos, ok=ok,
+                  tab="otros" if tab == "otros" else "mios", estado=estado, q=q, conteo=conteo,
+                  url_tienda=f"{str(request.base_url).rstrip('/')}/tienda/{asegurar_slug(db, v)}")
+
+
+@router_publico.get("/tienda/{slug}", response_class=HTMLResponse)
+def tienda_vendedor(request: Request, slug: str, db=Depends(get_db)):
+    """Catálogo público de un vendedor: sus productos y los que revende. Quien compre desde aquí
+    queda ligado a este vendedor (la comisión de reventa es para él)."""
+    v = db.scalar(select(Vendedor).where(Vendedor.slug == slug, Vendedor.activo.is_(True)))
+    if not v:
+        raise HTTPException(404)
+    propios, ajenos = catalogo_de(db, v)
+    request.session["ref_vendedor"] = v.id
+    return render(request, "listado.html", titulo=f"Tienda de {v.nombre}", clave="", productos=propios + ajenos,
+                  condicion="", orden="nuevos")

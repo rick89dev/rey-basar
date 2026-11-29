@@ -125,8 +125,12 @@ def _borrar_archivo(nombre: str) -> None:
 
 
 def _base():
+    from .db import Vendedor
+    # Los productos de un vendedor suspendido no salen en la tienda.
+    activos = select(Vendedor.id).where(Vendedor.activo.is_(True))
     return (select(Producto).options(selectinload(Producto.fotos))
-            .where(Producto.visible.is_(True), Producto.vendido.is_(False)))
+            .where(Producto.visible.is_(True), Producto.vendido.is_(False),
+                   or_(Producto.vendedor_id.is_(None), Producto.vendedor_id.in_(activos))))
 
 
 def listar(db: Session, *, categoria: str | None = None, subcategoria: str | None = None,
@@ -176,6 +180,10 @@ def todos_admin(db: Session, texto: str = "", estado: str = "") -> list[Producto
         q = q.where(Producto.visible.is_(False))
     elif estado == "consigna":
         q = q.where(Producto.origen == "consigna")
+    elif estado == "vendedores":
+        q = q.where(Producto.vendedor_id.is_not(None))
+    elif estado == "revision":
+        q = q.where(Producto.en_revision.is_(True))
     elif estado == "disponibles":
         q = q.where(Producto.vendido.is_(False), Producto.apartado.is_(False))
     elif estado == "sin_costo":
@@ -203,10 +211,12 @@ def recalcular(db: Session, p: Producto) -> None:
 
 
 def registrar_venta(db: Session, p: Producto, cantidad: int, precio_unitario: int, *, canal: str = "tienda",
-                    pedido_id: int | None = None, nota: str = "") -> Venta:
+                    pedido_id: int | None = None, nota: str = "", revendedor_id: int | None = None,
+                    comision_reventa: int = 0) -> Venta:
     v = Venta(producto_id=p.id, pedido_id=pedido_id, nombre=p.nombre, sku=p.sku, cantidad=cantidad,
               precio_unitario=precio_unitario, costo_unitario=p.costo, origen_producto=p.origen,
-              canal=canal, nota=nota[:250])
+              canal=canal, nota=nota[:250], revendedor_id=revendedor_id,
+              comision_reventa=comision_reventa if revendedor_id else 0)
     db.add(v)
     db.flush()
     recalcular(db, p)
@@ -255,10 +265,13 @@ def resumen_finanzas(db: Session) -> dict:
     from .db import Gasto
     productos = db.scalars(select(Producto)).all()
     mercancia = sum(p.invertido for p in productos)
-    gastos = db.scalar(select(func.coalesce(func.sum(Gasto.monto), 0))) or 0
+    gastos = db.scalar(select(func.coalesce(func.sum(Gasto.monto), 0)).where(Gasto.vendedor_id.is_(None))) or 0
     inversion = mercancia + gastos
     sin_costo = sum(1 for p in productos if p.origen == "propio" and p.costo is None)
     ventas = db.scalars(select(Venta)).all()
+    # Las ventas de vendedores externos las cobra el vendedor: no son tu dinero ni tu inversión.
+    externas = [v for v in ventas if v.origen_producto == "vendedor"]
+    ventas = [v for v in ventas if v.origen_producto != "vendedor"]
     propias = [v for v in ventas if v.origen_producto != "consigna"]
     cobrado_propio = sum(v.total for v in propias)
     recuperado = sum((v.costo_unitario or 0) * v.cantidad for v in propias)
@@ -272,6 +285,7 @@ def resumen_finanzas(db: Session) -> dict:
         "ganancia_neta": ganancia - gastos,
         "ventas": sum(v.total for v in ventas),
         "ventas_consigna": consigna,
+        "ventas_vendedores": sum(v.total for v in externas),
         "recuperado": recuperado,
         "ganancia": ganancia,
         "por_recuperar": mercancia - recuperado,
@@ -279,7 +293,7 @@ def resumen_finanzas(db: Session) -> dict:
         "piezas_vendidas": sum(v.cantidad for v in ventas),
         "devoluciones": -sum(v.total for v in devoluciones),
         "piezas_devueltas": -sum(v.cantidad for v in devoluciones),
-        "piezas_existencia": sum(p.en_existencia for p in productos if p.visible),
+        "piezas_existencia": sum(p.en_existencia for p in productos if p.visible and p.origen != "vendedor"),
         "sin_costo": sin_costo,
         # cuánto de lo que has puesto (mercancía + gastos) ya regresó en ventas
         "recuperado_pct": round(100 * cobrado_propio / inversion) if inversion else 0,
@@ -293,7 +307,8 @@ def sincronizar(db: Session) -> None:
         if not db.scalar(select(Venta.id).where(Venta.pedido_id == ped.id).limit(1)):
             for it in ped.items:
                 if it.producto:
-                    registrar_venta(db, it.producto, it.cantidad or 1, it.precio, canal="web", pedido_id=ped.id)
+                    registrar_venta(db, it.producto, it.cantidad or 1, it.precio, canal="web", pedido_id=ped.id,
+                                    revendedor_id=it.revendedor_id, comision_reventa=it.comision_reventa or 0)
     for p in db.scalars(select(Producto)).all():
         recalcular(db, p)
     db.commit()

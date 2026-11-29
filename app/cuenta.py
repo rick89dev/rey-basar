@@ -51,8 +51,6 @@ def entrar(request: Request, email: str = Form(...), clave: str = Form(...),
                       error="Correo o contraseña incorrectos.", status_code=400)
     request.session["uid"] = u.id
     destino = _siguiente(siguiente)
-    if destino == "/cuenta" and u.es_admin:
-        destino = "/admin"
     return RedirectResponse(destino, 303)
 
 
@@ -91,15 +89,17 @@ def registro(request: Request, nombre: str = Form(...), email: str = Form(...), 
     db.commit()
     request.session["uid"] = u.id
     destino = _siguiente(siguiente)
-    if destino == "/cuenta" and u.es_admin:
-        destino = "/admin?bienvenida=1"
+    if u.es_admin:  # el primer usuario nace admin: le abrimos también el back-office
+        request.session["staff_uid"] = u.id
+        if destino == "/cuenta":
+            destino = "/admin?bienvenida=1"
     return RedirectResponse(destino, 303)
 
 
 @router.get("/cuenta/salir")
-def salir(request: Request):
-    request.session.clear()
-    return RedirectResponse("/", 303)
+def salir(request: Request, siguiente: str = "/"):
+    request.session.pop("uid", None)  # solo la sesión de cliente; la del admin es aparte
+    return RedirectResponse(_siguiente(siguiente), 303)
 
 
 # ---------------------------------------------------------------- mi cuenta
@@ -157,7 +157,8 @@ def disponibles(ids: str = "", db=Depends(get_db)):
     if not lista:
         return {"disponibles": {}, "no_disponibles": []}
     ps = {p.id: p for p in db.scalars(select(Producto).where(Producto.id.in_(lista))).all()}
-    disp = {str(i): (ps[i].disponibles if i in ps and ps[i].visible else 0) for i in lista}
+    disp = {str(i): (ps[i].disponibles if i in ps and ps[i].visible and not ps[i].vendedor_suspendido else 0)
+            for i in lista}
     return {"disponibles": disp, "no_disponibles": [i for i in lista if disp[str(i)] == 0]}
 
 
@@ -198,7 +199,7 @@ def crear_pedido(datos: PedidoIn, request: Request, db=Depends(get_db)):
     faltan = {}
     for pid, cant in pedidas.items():
         p = productos.get(pid)
-        disp = p.disponibles if p and p.visible else 0
+        disp = p.disponibles if p and p.visible and not p.vendedor_suspendido else 0
         if disp < cant:
             faltan[str(pid)] = disp
     if faltan:
@@ -211,9 +212,18 @@ def crear_pedido(datos: PedidoIn, request: Request, db=Depends(get_db)):
                     municipio=config.ENTREGA_CIUDAD, direccion=datos.direccion.strip()[:250],
                     referencias=datos.referencias.strip()[:250], notas=datos.notas.strip()[:1000],
                     subtotal=subtotal, envio=envio, total=subtotal + envio)
+    # Reventa: si el cliente llegó por la tienda de un vendedor que incluyó este producto ajeno,
+    # ese vendedor gana la comisión que ofrece el dueño.
+    from .db import CatalogoVendedor, Vendedor
+    ref = request.session.get("ref_vendedor")
+    revende = set()
+    if ref and db.scalar(select(Vendedor.id).where(Vendedor.id == ref, Vendedor.activo.is_(True))):
+        revende = set(db.scalars(select(CatalogoVendedor.producto_id).where(CatalogoVendedor.vendedor_id == ref)))
     for p in validos:
+        rev = ref if (p.id in revende and p.reventa and p.vendedor_id and p.vendedor_id != ref) else None
         pedido.items.append(PedidoItem(producto_id=p.id, nombre=p.nombre, sku=p.sku, precio=p.precio,
-                                       foto=p.foto or "", talla=p.talla, cantidad=pedidas[p.id]))
+                                       foto=p.foto or "", talla=p.talla, cantidad=pedidas[p.id],
+                                       revendedor_id=rev, comision_reventa=p.comision_reventa if rev else 0))
     db.add(pedido)
     db.flush()
     for p in validos:

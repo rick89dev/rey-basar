@@ -1,10 +1,12 @@
 """Admin: pedidos y usuarios."""
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import selectinload
 
-from .auth import usuario_actual
+from .auth import usuario_staff
 from . import catalogo
 from datetime import datetime
 
@@ -15,9 +17,9 @@ router = APIRouter(prefix="/admin")
 
 
 def solo_admin(request: Request, db=Depends(get_db)) -> Usuario:
-    u = usuario_actual(request, db)
+    u = usuario_staff(request, db)
     if not u:
-        raise HTTPException(303, headers={"Location": "/cuenta/entrar?siguiente=/admin"})
+        raise HTTPException(303, headers={"Location": f"/admin/entrar?siguiente={quote(request.url.path)}"})
     if not u.es_admin:
         raise HTTPException(403, "Solo administradores")
     return u
@@ -70,7 +72,8 @@ def cambiar_estado(pid: int, estado: str = Form(...), yo: Usuario = Depends(solo
     db.flush()
     for item in p.items:
         if item.producto and estado == "entregado":
-            catalogo.registrar_venta(db, item.producto, item.cantidad, item.precio, canal="web", pedido_id=p.id)
+            catalogo.registrar_venta(db, item.producto, item.cantidad, item.precio, canal="web", pedido_id=p.id,
+                                     revendedor_id=item.revendedor_id, comision_reventa=item.comision_reventa or 0)
         elif item.producto:
             catalogo.recalcular(db, item.producto)
     db.commit()
@@ -150,22 +153,29 @@ def _fecha(v: str) -> datetime:
         return datetime.now()
 
 
+def _gasto_admin(db, gid: int):
+    """Solo gastos de Rey Basar; los de los vendedores son suyos."""
+    g = db.get(Gasto, gid)
+    return g if g and g.vendedor_id is None else None
+
+
 @router.get("/gastos", response_class=HTMLResponse)
 def gastos(request: Request, categoria: str = "", editar: int = 0, ok: str = "", error: str = "",
            yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    q = select(Gasto).order_by(Gasto.fecha.desc(), Gasto.id.desc())
+    q = select(Gasto).where(Gasto.vendedor_id.is_(None)).order_by(Gasto.fecha.desc(), Gasto.id.desc())
     if categoria:
         q = q.where(Gasto.categoria == categoria)
     lista = list(db.scalars(q))
-    por_cat = dict(db.execute(select(Gasto.categoria, func.sum(Gasto.monto)).group_by(Gasto.categoria)).all())
+    por_cat = dict(db.execute(select(Gasto.categoria, func.sum(Gasto.monto)).where(Gasto.vendedor_id.is_(None))
+                              .group_by(Gasto.categoria)).all())
     total = sum(por_cat.values())
     por_mes = {}
-    for g in db.scalars(select(Gasto)).all():
+    for g in db.scalars(select(Gasto).where(Gasto.vendedor_id.is_(None))).all():
         k = g.fecha.strftime("%Y-%m")
         por_mes[k] = por_mes.get(k, 0) + g.monto
     return render(request, "admin/gastos.html", gastos=lista, categoria=categoria, cats=CATEGORIAS_GASTO,
                   por_cat=por_cat, total=total, por_mes=sorted(por_mes.items(), reverse=True)[:6],
-                  editar=db.get(Gasto, editar) if editar else None, ok=ok, error=error,
+                  editar=_gasto_admin(db, editar) if editar else None, ok=ok, error=error,
                   hoy=datetime.now().strftime("%Y-%m-%d"))
 
 
@@ -179,7 +189,7 @@ def guardar_gasto(concepto: str = Form(...), monto: str = Form(...), categoria: 
         cantidad = 0
     if not concepto.strip() or cantidad <= 0:
         return RedirectResponse("/admin/gastos?error=Escribe+el+concepto+y+un+monto+mayor+a+0", 303)
-    g = db.get(Gasto, gid) if gid else Gasto()
+    g = o404(_gasto_admin(db, gid)) if gid else Gasto()
     g.concepto = concepto.strip()[:160]
     g.monto = cantidad
     g.categoria = categoria if categoria in dict(CATEGORIAS_GASTO) else "otros"
@@ -193,7 +203,7 @@ def guardar_gasto(concepto: str = Form(...), monto: str = Form(...), categoria: 
 
 @router.post("/gastos/{gid}/borrar")
 def borrar_gasto(gid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    g = o404(db.get(Gasto, gid))
+    g = o404(_gasto_admin(db, gid))
     db.delete(g)
     db.commit()
     return RedirectResponse("/admin/gastos?ok=borrado", 303)

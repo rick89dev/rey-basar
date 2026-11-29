@@ -1,0 +1,44 @@
+{% extends "vendedor/base.html" %}
+{% block contenido %}
+{% if request.query_params.get('ok') == 'gasto' %}<p class="ok">Gasto registrado ✓ Ya cuenta en tu inversión.</p>{% endif %}
+<div class="res-cab">
+  <h1>Hola, {{ v.nombre }}</h1>
+  <div class="res-acciones"><a href="/vendedor/nuevo" class="btn-negro">+ NUEVO PRODUCTO</a><a href="#nuevo-gasto" class="btn-negro-borde" onclick="document.getElementById('nuevo-gasto').open=true">+ GASTO</a><a href="/vendedor/gastos" class="btn-negro-borde">MIS GASTOS</a></div>
+</div>
+<p class="ad-ayuda">Aquí ves <b>solo tus productos y tus cuentas</b> en Rey Basar. Tu comisión: <b>{{ v.comision_texto }}</b>. Sube tus productos con <b>+ PRODUCTO</b>: Rey Basar los revisa y los publica.</p>
+
+<section class="balance-grande {{ 'rojo' if r.balance < 0 else 'verde' }}">
+  <small>Balance</small>
+  <b>{{ '−' if r.balance < 0 }}{{ (r.balance|abs)|pesos }}</b>
+  <p>{% if not r.inversion_total and not r.vendido %}Avísanos cuánto pagaste por tus productos y registra tus gastos para ver tus cuentas.
+     {% elif r.balance < 0 %}Te falta vender <b>{{ (r.balance|abs)|pesos }}</b> para recuperar toda tu inversión (productos y gastos).
+     {% else %}¡Ya recuperaste tu inversión y vas ganando <b>{{ r.balance|pesos }}</b>!{% endif %}</p>
+  {% if r.inversion_total %}
+  <div class="fz-barra grande"><i style="width:{{ [r.recuperado_pct, 100]|min }}%"></i></div>
+  <span>Tus ventas ya cubren el {{ r.recuperado_pct }}% de lo que has invertido</span>
+  {% endif %}
+</section>
+
+<details class="res-bloque gasto-rapido" id="nuevo-gasto">
+  <summary><b>+ Registrar un gasto</b> <small>transporte, empaque, comisión a Rey Basar…</small></summary>
+  {% with g=none, volver='resumen', accion='/vendedor/gastos' %}{% include "admin/_form_gasto.html" %}{% endwith %}
+</details>
+
+<section class="finanzas finanzas-res">
+  <div class="fz-tarjeta"><small>Inversión total</small><b>{{ r.inversion_total|pesos }}</b><span>productos {{ r.mercancia|pesos }} + gastos {{ r.gastos|pesos }}</span></div>
+  <div class="fz-tarjeta"><small>Ventas</small><b>{{ r.vendido|pesos }}</b><span>{{ r.piezas_vendidas }} pieza(s){% if r.devoluciones %} · ya descontadas {{ r.devoluciones|pesos }} en devoluciones{% endif %}</span></div>
+  <div class="fz-tarjeta"><small>Recuperado</small><b>{{ r.recuperado|pesos }}</b><span>de lo que pagaste por las piezas vendidas</span></div>
+  <div class="fz-tarjeta {{ 'verde' if r.ganancia > 0 }}"><small>Ganancia en ventas</small><b>{{ r.ganancia|pesos }}</b><span>lo cobrado por encima del costo</span></div>
+  <div class="fz-tarjeta {{ 'verde' if r.ganancia_neta > 0 else ('rojo' if r.ganancia_neta < 0) }}"><small>Ganancia neta</small><b>{{ '−' if r.ganancia_neta < 0 }}{{ (r.ganancia_neta|abs)|pesos }}</b><span>ganancia en ventas − gastos</span></div>
+  <div class="fz-tarjeta"><small>En mercancía</small><b>{{ r.por_recuperar|pesos }}</b><span>por recuperar en {{ r.piezas_existencia }} pieza(s) sin vender</span></div>
+  <a class="fz-tarjeta" href="/vendedor/gastos"><small>Mis gastos</small><b>{{ r.gastos|pesos }}</b><span>ver detalle ›</span></a>
+  {% if r.comisiones_ganadas or r.comisiones_pagar %}
+  <a class="fz-tarjeta verde" href="/vendedor/catalogo"><small>Comisiones ganadas</small><b>{{ r.comisiones_ganadas|pesos }}</b><span>por {{ r.piezas_revendidas }} pieza(s) de otros vendedores</span></a>
+  <div class="fz-tarjeta"><small>Comisiones a pagar</small><b>{{ r.comisiones_pagar|pesos }}</b><span>a vendedores que vendieron lo tuyo</span></div>
+  {% endif %}
+  <div class="fz-tarjeta"><small>Piezas en venta</small><b>{{ r.piezas_venta }}</b><span>{{ r.apartadas }} apartada(s) · valor {{ r.valor_en_venta|pesos }}</span></div>
+</section>
+{% if r.sin_costo %}<p class="aviso-costo">⚠️ {{ r.sin_costo }} producto(s) sin costo: no cuentan en tu inversión. Avísanos cuánto pagaste.</p>{% endif %}
+
+<div class="res-cab" style="margin-top:20px"><h2 style="margin:0">Mi catálogo</h2><div class="res-acciones"><a href="/vendedor/catalogo" class="btn-negro-borde">VER CATÁLOGO ({{ r.productos|length }})</a></div></div>
+{% endblock %}

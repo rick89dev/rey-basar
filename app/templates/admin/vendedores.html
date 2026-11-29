@@ -1,0 +1,24 @@
+{% extends "admin/base.html" %}
+{% block contenido %}
+<div class="res-cab"><h1>Vendedores</h1><div class="res-acciones"><a href="/admin/vendedores/nuevo" class="btn-negro">+ VENDEDOR</a></div></div>
+<p class="ad-ayuda">Cada vendedor entra con su correo y ve <b>solo sus productos y su inversión</b>. Él entrega y cobra al cliente; tú le cobras tu comisión. Para ligar un producto a un vendedor, en el producto elige Origen <b>Vendedor externo</b> y su cuenta.</p>
+{% if vendedores %}
+<table class="ad-tabla">
+  <thead><tr><th>Vendedor</th><th>Contacto</th><th>Comisión</th><th>Productos</th><th>Alta</th><th></th></tr></thead>
+  <tbody>
+  {% for v in vendedores %}
+  <tr class="{{ 'oculto' if not v.activo }}">
+    <td><a href="/admin/vendedores/{{ v.id }}"><b>{{ v.nombre }}</b></a>{% if not v.activo %}<br><small class="tag gris">SUSPENDIDO</small>{% endif %}</td>
+    <td>{{ v.usuario.email }}<br><small>{{ v.telefono }}</small></td>
+    <td>{{ v.comision_texto }}</td>
+    <td><a href="/admin/productos?estado=vendedores">{{ conteo.get(v.id, 0) }}</a></td>
+    <td>{{ v.creado.strftime('%d/%m/%Y') }}</td>
+    <td><a href="/admin/vendedores/{{ v.id }}" class="mini-link">ver ›</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>Aún no tienes vendedores. <a href="/admin/vendedores/nuevo">Da de alta el primero</a>.</p>
+{% endif %}
+{% endblock %}

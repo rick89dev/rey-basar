@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block titulo %}Sin permiso · ReyBasar{% endblock %}
+{% block contenido %}
+{% set quien = staff if back else usuario %}
+<section class="entrar" style="text-align:center">
+  <div style="max-width:520px">
+    <h1>Esta página no es para tu cuenta</h1>
+    <p>{{ motivo }}</p>
+    {% if quien %}<p>Entraste como <b>{{ quien.email }}</b>{% if quien.es_vendedor %} (vendedor){% elif quien.es_admin %} (administrador){% endif %}.</p>{% endif %}
+    <p style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:20px">
+      {% if back and staff and staff.es_vendedor %}<a href="/vendedor" class="btn-negro">IR A MI PANEL</a>{% endif %}
+      {% if back and staff and staff.es_admin %}<a href="/admin" class="btn-negro">IR AL ADMIN</a>{% endif %}
+      <a href="{{ '/admin/salir' if back else '/cuenta/salir?siguiente=/cuenta/entrar' }}" class="btn-negro-borde">ENTRAR CON OTRA CUENTA</a>
+    </p>
+  </div>
+</section>
+{% endblock %}

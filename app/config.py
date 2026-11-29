@@ -27,6 +27,8 @@ def _cargar_env(ruta: Path) -> None:
 
 _cargar_env(BASE_DIR / ".env")
 
+# Dirección secreta del admin (como en Magento). Cámbiala en producción con REYBASAR_ADMIN_PATH.
+ADMIN_PATH = "/" + os.getenv("REYBASAR_ADMIN_PATH", "panel-rb599b").strip().strip("/")
 DATABASE_URL = os.getenv("REYBASAR_DATABASE_URL", f"sqlite:///{BASE_DIR / 'reybasar.db'}")
 MEDIA_DIR = Path(os.getenv("REYBASAR_MEDIA_DIR", BASE_DIR / "media"))
 SECRET_KEY = os.getenv("REYBASAR_SECRET_KEY", "cambia-esto-en-produccion")
@@ -49,6 +51,8 @@ WHATSAPP = os.getenv("REYBASAR_WHATSAPP", "527773525475")
 TELEFONO = os.getenv("REYBASAR_TELEFONO", "(777) 352 54 75")
 ACTUALIZACION_LEGAL = os.getenv("REYBASAR_ACTUALIZACION_LEGAL", "24 de noviembre de 2026")
 FACEBOOK = os.getenv("REYBASAR_FACEBOOK", "https://www.facebook.com/ReyBasarOnline")
+INSTAGRAM = os.getenv("REYBASAR_INSTAGRAM", "https://www.instagram.com/_reybasar/")
+TIKTOK = os.getenv("REYBASAR_TIKTOK", "https://www.tiktok.com/@_reybasar")
 
 # Entregas: solo en Cuernavaca; el punto y la hora se acuerdan con el admin por WhatsApp.
 ENTREGA_CIUDAD = os.getenv("REYBASAR_ENTREGA_CIUDAD", "Cuernavaca")
@@ -81,4 +85,4 @@ SUBCATEGORIAS = {
 # Categorías que antes eran principales (nov 2026): hoy son subcategorías de Ropa.
 CATEGORIAS_ANTERIORES = {"dama": "ropa", "caballero": "ropa", "ninas": "ropa", "ninos": "ropa"}
 CONDICIONES = [("nuevo", "Nuevo"), ("usado", "Usado")]
-ORIGENES = [("propio", "Propio"), ("consigna", "Consignación")]
+ORIGENES = [("propio", "Propio"), ("consigna", "Consignación"), ("vendedor", "Vendedor externo")]

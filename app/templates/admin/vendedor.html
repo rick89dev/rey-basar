@@ -1,0 +1,62 @@
+{% extends "admin/base.html" %}
+{% block contenido %}
+{% set d = datos if not v else {'nombre': v.nombre, 'email': v.usuario.email, 'telefono': v.telefono, 'comision_tipo': v.comision_tipo, 'comision_pct': v.comision_pct if v.comision_pct is not none else '', 'cuota_mensual': v.cuota_mensual if v.cuota_mensual is not none else '', 'notas': v.notas} %}
+<div class="res-cab"><h1>{{ v.nombre if v else 'Nuevo vendedor' }}</h1><div class="res-acciones"><a href="/admin/vendedores" class="btn-negro-borde">‹ Vendedores</a></div></div>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if ok %}<p class="ok">{{ ok }}</p>{% endif %}
+{% if clave_nueva %}
+<p class="ad-ayuda">Mándale estos datos por WhatsApp. <b>La contraseña solo se muestra esta vez.</b><br>
+Entra en <b>{{ request.base_url }}vendedor/entrar</b> · Correo: <b>{{ v.usuario.email }}</b> · Contraseña: <b style="font-family:monospace;font-size:18px">{{ clave_nueva }}</b></p>
+{% endif %}
+{% if v and not v.activo %}<p class="error">Vendedor suspendido: no puede entrar a su panel y sus productos no salen en la tienda.</p>{% endif %}
+
+<form method="post" action="{{ '/admin/vendedores/' ~ v.id if v else '/admin/vendedores/nuevo' }}" class="ad-form">
+  <label>Nombre o tienda<input name="nombre" required value="{{ d.nombre or '' }}"></label>
+  <label>Correo (para entrar)<input name="email" type="email" {{ 'disabled' if v else 'required' }} value="{{ d.email or '' }}"></label>
+  <label>WhatsApp<input name="telefono" value="{{ d.telefono or '' }}" placeholder="10 dígitos"></label>
+  <label>Cómo te paga<select name="comision_tipo" id="cTipo">{% for k, n in comisiones %}<option value="{{ k }}" {{ 'selected' if d.comision_tipo == k }}>{{ n }}</option>{% endfor %}</select></label>
+  <label id="cPct">Comisión por venta (%)<input name="comision_pct" type="number" min="0" max="100" value="{{ d.comision_pct }}" placeholder="Ej. 15"></label>
+  <label id="cCuota">Cuota mensual ($)<input name="cuota_mensual" type="number" min="0" value="{{ d.cuota_mensual }}" placeholder="Ej. 300"></label>
+  <label class="ancho" style="grid-column:1/-1">Notas privadas (el vendedor no las ve)<textarea name="notas" rows="2">{{ d.notas or '' }}</textarea></label>
+  <button class="btn-negro">{{ 'GUARDAR' if v else 'DAR DE ALTA' }}</button>
+</form>
+{% if not v %}<p><small>Se crea su cuenta con una contraseña temporal que verás al guardar. Si el correo ya tiene cuenta de cliente, esa cuenta se vuelve de vendedor.</small></p>{% endif %}
+
+{% if v %}
+<div class="res-acciones" style="margin:14px 0;display:flex;gap:10px;flex-wrap:wrap">
+  <form method="post" action="/admin/vendedores/{{ v.id }}/activo"><button class="mini {{ '' if not v.activo else 'rojo' }}">{{ 'Reactivar vendedor' if not v.activo else 'Suspender vendedor' }}</button></form>
+  <form method="post" action="/admin/vendedores/{{ v.id }}/clave" onsubmit="return confirm('¿Crear una contraseña nueva? La anterior deja de funcionar.')"><button class="mini">Nueva contraseña</button></form>
+</div>
+
+<h2>Lo que ve el vendedor</h2>
+<section class="finanzas">
+  <div class="fz-tarjeta"><small>Piezas en venta</small><b>{{ r.piezas_venta }}</b><span>{{ r.apartadas }} apartada(s)</span></div>
+  <div class="fz-tarjeta"><small>Vendido</small><b>{{ r.vendido|pesos }}</b><span>{{ r.piezas_vendidas }} pieza(s)</span></div>
+  <div class="fz-tarjeta"><small>Su inversión</small><b>{{ r.inversion|pesos }}</b><span>costo × piezas</span></div>
+  <div class="fz-tarjeta"><small>Valor en venta</small><b>{{ r.valor_en_venta|pesos }}</b><span>piezas sin vender</span></div>
+</section>
+{% if r.productos %}
+<table class="ad-tabla">
+  <thead><tr><th></th><th>Producto</th><th>Costo</th><th>Precio</th><th>Piezas</th></tr></thead>
+  <tbody>
+  {% for p in r.productos %}
+  <tr class="{{ 'vendido' if p.vendido }} {{ 'oculto' if not p.visible }}">
+    <td><a href="/admin/producto/{{ p.id }}"><img src="{{ p.foto or '/static/img/conejo-300.webp' }}" alt=""></a></td>
+    <td><a href="/admin/producto/{{ p.id }}"><b>{{ p.nombre }}</b></a><br><small>{{ p.sku }}</small></td>
+    <td>{{ p.costo|pesos if p.costo is not none else '—' }}</td>
+    <td>{{ p.precio|pesos }}</td>
+    <td><b>{{ p.disponibles }}</b> de {{ p.piezas }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>Este vendedor aún no tiene productos. Liga uno desde el producto: Origen <b>Vendedor externo</b> → <b>{{ v.nombre }}</b>.</p>
+{% endif %}
+{% endif %}
+<script>
+const t=document.getElementById('cTipo');
+function c(){document.getElementById('cPct').style.display=t.value==='venta'?'':'none';document.getElementById('cCuota').style.display=t.value==='mensual'?'':'none';}
+t.addEventListener('change',c);c();
+</script>
+{% endblock %}

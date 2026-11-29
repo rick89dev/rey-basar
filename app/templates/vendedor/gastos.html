@@ -1,0 +1,37 @@
+{% extends "vendedor/base.html" %}
+{% block contenido %}
+{% if ok == '1' %}<p class="ok">Gasto guardado ✓ Ya cuenta en tu inversión.</p>{% elif ok == 'borrado' %}<p class="ok">Gasto borrado.</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<div class="res-cab"><h1>Mis gastos</h1></div>
+<p class="ad-ayuda">Lo que pagas para vender y no es mercancía: transporte, empaque, la comisión que le pagas a Rey Basar… Se suma a tu <b>inversión total</b> en tu panel. Solo tú los ves.</p>
+
+<section class="res-bloque">
+  <h2>{{ 'Editar gasto' if editar else 'Nuevo gasto' }}</h2>
+  {% with g=editar, volver='', accion='/vendedor/gastos' %}{% include "admin/_form_gasto.html" %}{% endwith %}
+</section>
+
+<section class="finanzas finanzas-res" style="margin-top:12px">
+  <div class="fz-tarjeta"><small>Total en gastos</small><b>{{ total|pesos }}</b><span>{{ gastos|length }} registro(s)</span></div>
+  {% for k, n in cats %}{% if por_cat.get(k) %}
+  <div class="fz-tarjeta"><small>{{ n }}</small><b>{{ por_cat[k]|pesos }}</b><span>{{ (100 * por_cat[k] / total)|round|int }}% de tus gastos</span></div>
+  {% endif %}{% endfor %}
+</section>
+
+<section class="res-bloque">
+  <h2>Todos mis gastos</h2>
+  {% if gastos %}
+  <ul class="vf-lista">
+    {% for g in gastos %}
+    <li class="vf">
+      <div class="vf-info"><b>{{ g.concepto }}</b><br><small>{{ g.fecha.strftime('%d/%m/%Y') }} · {{ g.categoria_nombre }}{% if g.nota %} · {{ g.nota }}{% endif %}</small></div>
+      <div class="vf-num"><b>{{ g.monto|pesos }}</b></div>
+      <div class="vf-acc">
+        <a href="/vendedor/gastos?editar={{ g.id }}" class="mini">Editar</a>
+        <form method="post" action="/vendedor/gastos/{{ g.id }}/borrar" onsubmit="return confirm('¿Borrar este gasto?')"><button class="mini rojo">Borrar</button></form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="res-vacio">Aún no registras gastos.</p>{% endif %}
+</section>
+{% endblock %}

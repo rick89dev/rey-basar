@@ -6,7 +6,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 
 from . import config
-from .auth import usuario_actual
+from .auth import usuario_actual, usuario_staff
 from .config import BASE_DIR, CATEGORIAS, SUBCATEGORIAS
 from .db import Producto, SessionLocal
 
@@ -48,7 +48,7 @@ def _version(nombre: str) -> str:
         return "0"
 
 
-ASSET_V = {"css": _version("rb.css"), "js": _version("rb.js")}
+ASSET_V = {"css": _version("rb.css"), "js": _version("rb.js"), "mg": _version("admin-mg.css")}
 
 templates.env.filters["pesos"] = pesos
 templates.env.globals.update(ASSET_V=ASSET_V, cfg=config, CATEGORIAS=CATEGORIAS, SUBCATEGORIAS=SUBCATEGORIAS, quote=quote,
@@ -80,6 +80,7 @@ def render(request: Request, nombre: str, status_code: int = 200, **ctx):
     db = SessionLocal()
     try:
         ctx.setdefault("usuario", usuario_actual(request, db))
+        ctx.setdefault("staff", usuario_staff(request, db))
         ctx.setdefault("menu", menu_categorias(db))
         return templates.TemplateResponse(request, nombre, ctx, status_code=status_code)
     finally:

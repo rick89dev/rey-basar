@@ -1,0 +1,84 @@
+{% extends "vendedor/base.html" %}
+{% block contenido %}
+{% if ok == 'incluido' %}<p class="ok">Producto incluido ✓</p>{% elif ok == 'quitado' %}<p class="ok">Producto quitado de tu catálogo.</p>{% endif %}
+<div class="res-cab"><h1>Catálogo</h1><div class="res-acciones">
+  {% if tab == 'otros' %}<a href="/vendedor/otros" class="btn-negro">+ AGREGAR PRODUCTOS DE OTROS</a>{% else %}<a href="/vendedor/nuevo" class="btn-negro">+ NUEVO PRODUCTO</a>{% endif %}
+</div></div>
+<div class="ad-ayuda" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+  <span>Tu tienda pública:</span> <b id="urlTienda">{{ url_tienda }}</b>
+  <button class="mini" type="button" onclick="navigator.clipboard.writeText('{{ url_tienda }}');this.textContent='¡Copiado!'">Copiar enlace</button>
+  <a class="mini" href="https://wa.me/?text={{ quote('Mira mi catálogo en Rey Basar: ' ~ url_tienda) }}" target="_blank">Compartir por WhatsApp</a>
+  <a class="mini" href="{{ url_tienda }}" target="_blank">Ver mi tienda</a>
+</div>
+
+<div class="cat-tabs">
+  <a href="/vendedor/catalogo" class="{{ 'on' if tab == 'mios' }}">Mis productos ({{ conteo.todos }})</a>
+  <a href="/vendedor/catalogo?tab=otros" class="{{ 'on' if tab == 'otros' }}">Productos que revendo ({{ ajenos|length }})</a>
+</div>
+
+{% if tab == 'mios' %}
+<form class="ad-filtros">
+  <input name="q" value="{{ q }}" placeholder="Buscar por nombre o SKU">
+  <select name="estado" onchange="this.form.submit()">
+    <option value="">Todos ({{ conteo.todos }})</option>
+    <option value="venta" {{ 'selected' if estado == 'venta' }}>En venta ({{ conteo.venta }})</option>
+    <option value="revision" {{ 'selected' if estado == 'revision' }}>En revisión ({{ conteo.revision }})</option>
+    <option value="vendidos" {{ 'selected' if estado == 'vendidos' }}>Con ventas ({{ conteo.vendidos }})</option>
+    <option value="ocultos" {{ 'selected' if estado == 'ocultos' }}>Ocultos ({{ conteo.ocultos }})</option>
+  </select>
+  <button class="btn-negro">Buscar</button>
+</form>
+{% if productos %}
+<table class="ad-tabla">
+  <thead><tr><th></th><th>Producto</th><th>Pagaste</th><th>Precio</th><th>Margen</th><th>Piezas</th><th>Inversión</th><th></th></tr></thead>
+  <tbody>
+  {% for p in productos %}
+  <tr class="{{ 'vendido' if p.vendido }} {{ 'oculto' if not p.visible }}">
+    <td>{% if p.visible and not p.vendido %}<a href="/producto/{{ p.slug }}" target="_blank">{% endif %}<img src="{{ p.foto or '/static/img/conejo-300.webp' }}" alt="">{% if p.visible and not p.vendido %}</a>{% endif %}</td>
+    <td><a href="/vendedor/producto/{{ p.id }}"><b>{{ p.nombre }}</b></a><br><small>{{ p.sku }} · {{ p.categoria_nombre }}{% if p.subcategoria_nombre %} · {{ p.subcategoria_nombre }}{% endif %} · {{ 'Nuevo' if p.condicion == 'nuevo' else 'Seminuevo' }}{% if p.talla %} · T. {{ p.talla }}{% endif %}</small>
+      {% if p.reventa %}<br><small class="tag gris">REVENTA: {{ p.comision_reventa|pesos }}</small>{% endif %}
+      {% if p.en_revision %}<br><small class="tag" style="background:#e6ac00">EN REVISIÓN</small>{% elif p.vendido %}<br><small class="tag">AGOTADO</small>{% elif p.apartado %}<br><small class="tag">APARTADO</small>{% elif not p.visible %}<br><small class="tag gris">OCULTO</small>{% endif %}</td>
+    <td>{{ p.costo|pesos if p.costo is not none else '—' }}</td>
+    <td>{{ p.precio|pesos }}</td>
+    <td>{% if p.margen is not none %}<span class="{{ 'neg' if p.margen < 0 }}">{{ p.margen|pesos }}</span>{% if p.margen_pct is not none %}<br><small>{{ p.margen_pct }}%</small>{% endif %}{% else %}—{% endif %}</td>
+    <td><b>{{ p.disponibles }}</b> de {{ p.piezas }}<br><small>{{ p.vendidas }} vendida(s)</small></td>
+    <td>{{ p.inversion_vendedor|pesos if p.costo is not none else '—' }}</td>
+    <td><a href="/vendedor/producto/{{ p.id }}" class="mini">Editar</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="res-vacio">{% if estado or q %}No hay productos con ese filtro.{% else %}Aún no tienes productos. <a href="/vendedor/nuevo">Sube el primero</a>.{% endif %}</p>
+{% endif %}
+
+{% else %}
+{% if ajenos %}
+<form method="post" action="/vendedor/otros/seleccion" id="selForm">
+  <input type="hidden" name="volver" value="/vendedor/catalogo?tab=otros">
+  <div class="sel-barra">
+    <label><input type="checkbox" id="selTodos"> Seleccionar todos ({{ ajenos|length }})</label>
+    <span id="selCuenta">0 seleccionados</span>
+    <button class="mini rojo" name="accion" value="quitar" id="btnQuitar" disabled>Quitar seleccionados</button>
+  </div>
+  <table class="ad-tabla">
+    <thead><tr><th style="width:36px"></th><th></th><th>Producto</th><th>Categoría</th><th>Vendedor</th><th>Precio</th><th>Tu comisión</th></tr></thead>
+    <tbody>{% for p in ajenos %}
+    <tr><td><input type="checkbox" name="pid" value="{{ p.id }}" class="selP" aria-label="Seleccionar {{ p.nombre }}"></td>
+      <td><img src="{{ p.foto or '/static/img/conejo-300.webp' }}" alt=""></td>
+      <td><a href="/producto/{{ p.slug }}" target="_blank"><b>{{ p.nombre }}</b></a><br><small>{{ p.disponibles }} disponible(s)</small></td>
+      <td>{{ p.categoria_nombre }}{% if p.subcategoria_nombre %} · {{ p.subcategoria_nombre }}{% endif %}</td>
+      <td><a href="/vendedor/otros/vendedor/{{ p.vendedor_id }}">{{ p.cuenta_vendedor.nombre }}</a></td>
+      <td>{{ p.precio|pesos }}</td>
+      <td><b style="color:#5b7f1a">{{ p.comision_reventa|pesos }}</b></td></tr>
+    {% endfor %}</tbody>
+  </table>
+</form>
+<script>
+(function(){const t=document.getElementById('selTodos'),cs=[...document.querySelectorAll('.selP')],c=document.getElementById('selCuenta'),bq=document.getElementById('btnQuitar');
+function upd(){const n=cs.filter(x=>x.checked).length;c.textContent=n+' seleccionado'+(n==1?'':'s');bq.disabled=!n;t.checked=n&&n==cs.length;t.indeterminate=n&&n<cs.length;}
+t.addEventListener('change',()=>{cs.forEach(x=>x.checked=t.checked);upd()});cs.forEach(x=>x.addEventListener('change',upd));upd();})();
+</script>
+{% else %}<p class="res-vacio">Aún no revendes productos de otros vendedores. <a href="/vendedor/otros">Ver vendedores</a> o <a href="/vendedor/otros/comision">los de mayor comisión</a>.</p>{% endif %}
+{% endif %}
+{% endblock %}

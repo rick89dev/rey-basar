@@ -39,6 +39,19 @@ def usuario_actual(request: Request, db: Session) -> Usuario | None:
     return u
 
 
+def usuario_staff(request: Request, db: Session) -> Usuario | None:
+    """Sesión del back-office (admin y vendedores), separada de la del cliente de la tienda:
+    se entra por /admin/entrar y vive en otra llave de la sesión ("staff_uid")."""
+    uid = request.session.get("staff_uid")
+    if not uid:
+        return None
+    u = db.get(Usuario, uid)
+    if not u or not u.activo or not (u.es_admin or u.es_vendedor):
+        request.session.pop("staff_uid", None)
+        return None
+    return u
+
+
 def rol_inicial(db: Session, email: str) -> str:
     """
     Quién nace administrador:

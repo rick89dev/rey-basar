@@ -1,0 +1,24 @@
+{% extends "vendedor/base.html" %}
+{% block contenido %}
+<div class="res-cab"><h1>Otros vendedores</h1><div class="res-acciones"><a href="/vendedor/otros/comision" class="btn-negro">MAYOR COMISIÓN</a><a href="/vendedor/catalogo?tab=otros" class="btn-negro-borde">PRODUCTOS QUE REVENDO</a></div></div>
+<p class="ad-ayuda">Estos vendedores te dejan vender sus productos. Entra a un vendedor, marca los productos que quieras (o todos) y agrégalos a tu catálogo. Si un cliente compra desde tu tienda, <b>ganas la comisión</b>. El dueño entrega la pieza, cobra y te paga tu comisión.</p>
+{% if vendedores %}
+<table class="ad-tabla">
+  <thead><tr><th>Vendedor</th><th>Categorías</th><th>Productos</th><th>En mi catálogo</th><th>Comisión más alta</th><th></th></tr></thead>
+  <tbody>
+  {% for g in vendedores %}
+  <tr>
+    <td><a href="/vendedor/otros/vendedor/{{ g.vendedor.id }}"><b>{{ g.vendedor.nombre }}</b></a></td>
+    <td><small>{{ g.categorias|sort|join(', ') }}</small></td>
+    <td>{{ g.productos }}</td>
+    <td>{% if g.incluidos %}<b>{{ g.incluidos }}</b> de {{ g.productos }}{% else %}—{% endif %}</td>
+    <td><b style="color:#5b7f1a">hasta {{ g.max_comision|pesos }}</b></td>
+    <td><a href="/vendedor/otros/vendedor/{{ g.vendedor.id }}" class="btn-negro" style="padding:8px 14px;font-size:13px">VER PRODUCTOS</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="res-vacio">Por ahora ningún vendedor ofrece productos para revender.</p>
+{% endif %}
+{% endblock %}

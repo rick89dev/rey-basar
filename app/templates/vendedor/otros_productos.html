@@ -1,0 +1,50 @@
+{% extends "vendedor/base.html" %}
+{% block contenido %}
+{% if ok %}{% set partes = ok.split('-') %}<p class="ok">{% if partes[0] == 'incluidos' %}{{ partes[1] if partes|length > 1 else '' }} producto(s) agregados a tu catálogo ✓ <a href="/vendedor/catalogo?tab=otros">Ver productos que revendo</a>{% else %}{{ partes[1] if partes|length > 1 else '' }} producto(s) quitados de tu catálogo.{% endif %}</p>{% endif %}
+<div class="res-cab">
+  <h1>{% if modo == 'comision' %}Productos con mayor comisión{% else %}Productos de {{ otro.nombre }}{% endif %}</h1>
+  <div class="res-acciones">{% if modo == 'vendedor' %}<a href="/vendedor/otros" class="btn-negro-borde">‹ VENDEDORES</a>{% else %}<a href="/vendedor/otros" class="btn-negro-borde">VER POR VENDEDOR</a>{% endif %}</div>
+</div>
+<p class="ad-ayuda">{% if modo == 'comision' %}Los productos que más comisión te dejan, de mayor a menor (en pesos por pieza).{% else %}Marca los productos que quieras vender y agrégalos a tu catálogo de una vez. Conservan su categoría.{% endif %}</p>
+{% if cats|length > 1 %}
+<div class="filtros ad-tabs">
+  <a href="?" class="{{ 'on' if not categoria }}">Todas</a>
+  {% for k, n in cats %}<a href="?categoria={{ k }}" class="{{ 'on' if categoria == k }}">{{ n }}</a>{% endfor %}
+</div>
+{% endif %}
+{% if productos %}
+<form method="post" action="/vendedor/otros/seleccion" id="selForm">
+  <input type="hidden" name="volver" value="{{ volver }}">
+  <div class="sel-barra">
+    <label><input type="checkbox" id="selTodos"> Seleccionar todos ({{ productos|length }})</label>
+    <span id="selCuenta">0 seleccionados</span>
+    <button class="btn-negro" name="accion" value="incluir" id="btnIncluir" disabled>INCLUIR SELECCIONADOS EN MI CATÁLOGO</button>
+    <button class="mini rojo" name="accion" value="quitar" id="btnQuitar" disabled>Quitar seleccionados</button>
+  </div>
+  <table class="ad-tabla">
+    <thead><tr><th style="width:36px"></th><th></th><th>Producto</th>{% if modo == 'comision' %}<th>Vendedor</th>{% endif %}<th>Precio al público</th><th>Tu comisión</th><th></th></tr></thead>
+    <tbody>
+    {% for p in productos %}
+    <tr class="{{ 'sel-ya' if p.id in incluidos }}">
+      <td><input type="checkbox" name="pid" value="{{ p.id }}" class="selP" aria-label="Seleccionar {{ p.nombre }}"></td>
+      <td><a href="/producto/{{ p.slug }}" target="_blank"><img src="{{ p.foto or '/static/img/conejo-300.webp' }}" alt=""></a></td>
+      <td><a href="/producto/{{ p.slug }}" target="_blank"><b>{{ p.nombre }}</b></a><br><small>{{ p.categoria_nombre }}{% if p.subcategoria_nombre %} · {{ p.subcategoria_nombre }}{% endif %} · {{ 'Nuevo' if p.condicion == 'nuevo' else 'Seminuevo' }}{% if p.talla %} · T. {{ p.talla }}{% endif %} · {{ p.disponibles }} disponible(s)</small></td>
+      {% if modo == 'comision' %}<td><a href="/vendedor/otros/vendedor/{{ p.vendedor_id }}">{{ p.cuenta_vendedor.nombre }}</a></td>{% endif %}
+      <td>{{ p.precio|pesos }}</td>
+      <td><b style="color:#5b7f1a;font-size:18px">{{ p.comision_reventa|pesos }}</b><br><small>{{ p.comision_reventa_texto }}</small></td>
+      <td>{% if p.id in incluidos %}<span class="tag gris">EN MI CATÁLOGO</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</form>
+<script>
+(function(){const t=document.getElementById('selTodos'),cs=[...document.querySelectorAll('.selP')],c=document.getElementById('selCuenta'),bi=document.getElementById('btnIncluir'),bq=document.getElementById('btnQuitar');
+function upd(){const n=cs.filter(x=>x.checked).length;c.textContent=n+' seleccionado'+(n==1?'':'s');bi.disabled=bq.disabled=!n;t.checked=n&&n==cs.length;t.indeterminate=n&&n<cs.length;}
+t.addEventListener('change',()=>{cs.forEach(x=>x.checked=t.checked);upd()});cs.forEach(x=>x.addEventListener('change',upd));
+document.querySelectorAll('#selForm tbody tr').forEach(tr=>tr.addEventListener('click',e=>{if(e.target.closest('a,input'))return;const x=tr.querySelector('.selP');x.checked=!x.checked;upd()}));upd();})();
+</script>
+{% else %}
+<p class="res-vacio">No hay productos para revender{{ ' en esa categoría' if categoria }}.</p>
+{% endif %}
+{% endblock %}

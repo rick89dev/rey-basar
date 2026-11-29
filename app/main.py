@@ -9,7 +9,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import catalogo, config
-from .auth import usuario_actual
+from .auth import usuario_actual, usuario_staff, verificar
 from .config import CATEGORIA_NOMBRE, CATEGORIAS, MEDIA_DIR
 from .db import Foto, Producto, SessionLocal, init_db
 from .web import APP_DIR, get_db, o404, render, templates
@@ -17,6 +17,8 @@ from .web import APP_DIR, get_db, o404, render, templates
 app = FastAPI(title="ReyBasar", docs_url=None, redoc_url=None)
 app.add_middleware(SessionMiddleware, secret_key=config.SECRET_KEY, max_age=60 * 60 * 24 * 30,
                    same_site="lax", https_only=config.SECRET_KEY != "cambia-esto-en-produccion")
+from .ruta_admin import RutaAdmin  # noqa: E402
+app.add_middleware(RutaAdmin)  # dentro de GZip: reescribe el HTML antes de comprimirlo
 app.add_middleware(GZipMiddleware, minimum_size=800)
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
@@ -111,7 +113,7 @@ def buscar(request: Request, q: str = "", db=Depends(get_db)):
 @app.get("/producto/{slug}", response_class=HTMLResponse)
 def producto(request: Request, slug: str, db=Depends(get_db)):
     p = catalogo.por_slug(db, slug)
-    if not p or not p.visible:
+    if not p or not p.visible or p.vendedor_suspendido:
         raise HTTPException(404)
     relacionados = [x for x in catalogo.listar(db, categoria=p.categoria, limite=7) if x.id != p.id][:6]
     return render(request, "producto.html", p=p, relacionados=relacionados)
@@ -125,6 +127,12 @@ def carrito(request: Request):
 @app.get("/quiero-vender", response_class=HTMLResponse)
 def quiero_vender(request: Request):
     return render(request, "vender.html")
+
+
+@app.get("/vender", include_in_schema=False)
+def vender_corto():
+    # Dirección corta impresa en la lona "Te lo compramos"; la UTM permite contar las visitas que trae.
+    return RedirectResponse("/quiero-vender?utm_source=lona&utm_medium=impreso&utm_campaign=lona_vender", 302)
 
 
 @app.get("/aviso-de-privacidad", response_class=HTMLResponse)
@@ -152,19 +160,86 @@ async def no_encontrado(request: Request, exc):
     return render(request, "404.html", status_code=404)
 
 
+@app.exception_handler(403)
+async def sin_permiso(request: Request, exc):
+    """Página amable cuando la cuenta abierta no tiene permiso (p. ej. un vendedor entrando al admin)."""
+    return render(request, "403.html", status_code=403, motivo=getattr(exc, "detail", "") or "",
+                  back=request.url.path.startswith(("/admin", "/vendedor")))
+
+
 # ---------------------------------------------------------------- admin
 def admin_requerido(request: Request, db=Depends(get_db)):
-    u = usuario_actual(request, db)
+    u = usuario_staff(request, db)
     if not u:
-        raise HTTPException(303, headers={"Location": "/cuenta/entrar?siguiente=/admin"})
+        raise HTTPException(303, headers={"Location": f"/admin/entrar?siguiente={quote(request.url.path)}"})
     if not u.es_admin:
         raise HTTPException(403, "Solo administradores")
     return u
 
 
-@app.get("/admin/entrar")
-def entrar_viejo():
-    return RedirectResponse("/cuenta/entrar?siguiente=/admin", 303)
+# Acceso del back-office (admin y vendedores), aparte del acceso de clientes en /cuenta/entrar.
+def _destino_staff(u, siguiente: str) -> str:
+    seguro = siguiente.startswith("/") and not siguiente.startswith("//")
+    if u.es_admin:
+        return siguiente if seguro and siguiente.startswith(("/admin", "/vendedor", config.ADMIN_PATH)) else "/admin"
+    return "/vendedor"
+
+
+@app.get("/admin/entrar", response_class=HTMLResponse)
+def staff_entrar_form(request: Request, siguiente: str = "/admin", db=Depends(get_db)):
+    u = usuario_staff(request, db)
+    if u:
+        return RedirectResponse(_destino_staff(u, siguiente), 303)
+    return render(request, "admin/entrar.html", siguiente=siguiente, email="", error="")
+
+
+@app.post("/admin/entrar", response_class=HTMLResponse)
+def staff_entrar(request: Request, email: str = Form(...), clave: str = Form(...), siguiente: str = Form("/admin"),
+                 db=Depends(get_db), para_vendedor: bool = False):
+    from sqlalchemy import select
+    from .db import Usuario, Vendedor
+    email = email.strip().lower()
+    u = db.scalar(select(Usuario).where(Usuario.email == email))
+    error = ""
+    if not u or not u.activo or not verificar(clave, u.password):
+        error = "Correo o contraseña incorrectos."
+    elif not (u.es_admin or u.es_vendedor):
+        error = "Esta entrada es solo para administradores y vendedores. Si eres cliente, entra desde la tienda."
+    elif u.es_vendedor:
+        v = db.scalar(select(Vendedor).where(Vendedor.usuario_id == u.id))
+        if not v or not v.activo:
+            error = "Tu cuenta de vendedor está suspendida. Escríbenos por WhatsApp."
+    if error:
+        return render(request, "admin/entrar.html", siguiente=siguiente, email=email, error=error,
+                      para_vendedor=para_vendedor, status_code=400)
+    request.session["staff_uid"] = u.id
+    return RedirectResponse(_destino_staff(u, siguiente), 303)
+
+
+@app.get("/admin/salir")
+def staff_salir(request: Request):
+    request.session.pop("staff_uid", None)
+    return RedirectResponse("/admin/entrar", 303)
+
+
+# Los vendedores tienen su propia entrada: así no necesitan conocer la dirección secreta del admin.
+@app.get("/vendedor/entrar", response_class=HTMLResponse)
+def vendedor_entrar_form(request: Request, db=Depends(get_db)):
+    u = usuario_staff(request, db)
+    if u:
+        return RedirectResponse(_destino_staff(u, "/vendedor"), 303)
+    return render(request, "admin/entrar.html", siguiente="/vendedor", email="", error="", para_vendedor=True)
+
+
+@app.post("/vendedor/entrar", response_class=HTMLResponse)
+def vendedor_entrar(request: Request, email: str = Form(...), clave: str = Form(...), db=Depends(get_db)):
+    return staff_entrar(request, email=email, clave=clave, siguiente="/vendedor", db=db, para_vendedor=True)
+
+
+@app.get("/vendedor/salir")
+def vendedor_salir(request: Request):
+    request.session.pop("staff_uid", None)
+    return RedirectResponse("/vendedor/entrar", 303)
 
 
 @app.get("/admin", response_class=HTMLResponse, dependencies=[Depends(admin_requerido)])
@@ -198,9 +273,15 @@ def _entero(v, minimo: int | None = None) -> int | None:
 
 
 def _campos(nombre, categoria, condicion, talla, marca, descripcion, precio, precio_antes, costo,
-            piezas, origen, vendedor, destacado, visible, subcategoria="") -> dict:
+            piezas, origen, vendedor, destacado, visible, subcategoria="", vendedor_id="") -> dict:
     categoria, subcategoria = catalogo.normalizar_categoria(categoria, subcategoria)
-    return dict(nombre=nombre.strip(), categoria=categoria,
+    # Marketplace: con cuenta de vendedor el origen es "vendedor"; sin ella no puede serlo.
+    vid = _entero(vendedor_id)
+    if origen == "vendedor" and not vid:
+        origen = "propio"
+    if origen != "vendedor":
+        vid = None
+    return dict(vendedor_id=vid, nombre=nombre.strip(), categoria=categoria,
                 subcategoria=catalogo.subcategoria_valida(categoria, subcategoria),
                 condicion=condicion, talla=talla.strip(),
                 marca=marca.strip(), descripcion=descripcion.strip(), precio=_entero(precio, 0) or 0,
@@ -211,12 +292,23 @@ def _campos(nombre, categoria, condicion, talla, marca, descripcion, precio, pre
 FORM = dict(nombre=Form(...), categoria=Form(...), condicion=Form("usado"), talla=Form(""),
             marca=Form(""), descripcion=Form(""), precio=Form(...), precio_antes=Form(""),
             costo=Form(""), piezas=Form("1"), origen=Form("propio"), vendedor=Form(""), destacado=Form(""),
-            visible=Form(""), subcategoria=Form(""))
+            visible=Form(""), subcategoria=Form(""), vendedor_id=Form(""))
+
+
+def _vendedores(db) -> list:
+    from sqlalchemy import select
+    from .db import Vendedor
+    return list(db.scalars(select(Vendedor).order_by(Vendedor.nombre)))
+
+
+def _vendedor_valido(db, campos: dict) -> bool:
+    from .db import Vendedor
+    return campos["vendedor_id"] is None or db.get(Vendedor, campos["vendedor_id"]) is not None
 
 
 @app.get("/admin/nuevo", response_class=HTMLResponse, dependencies=[Depends(admin_requerido)])
-def admin_nuevo(request: Request):
-    return render(request, "admin/editar.html", p=None, ventas=[])
+def admin_nuevo(request: Request, db=Depends(get_db)):
+    return render(request, "admin/editar.html", p=None, ventas=[], vendedores=_vendedores(db))
 
 
 @app.post("/admin/nuevo", dependencies=[Depends(admin_requerido)])
@@ -227,9 +319,12 @@ async def admin_crear(request: Request, db=Depends(get_db), fotos: list[UploadFi
                       precio: str = FORM["precio"], precio_antes: str = FORM["precio_antes"],
                       costo: str = FORM["costo"], piezas: str = FORM["piezas"], origen: str = FORM["origen"],
                       vendedor: str = FORM["vendedor"], destacado: str = FORM["destacado"],
-                      visible: str = FORM["visible"], subcategoria: str = FORM["subcategoria"]):
+                      visible: str = FORM["visible"], subcategoria: str = FORM["subcategoria"],
+                      vendedor_id: str = FORM["vendedor_id"]):
     campos = _campos(nombre, categoria, condicion, talla, marca, descripcion, precio, precio_antes,
-                     costo, piezas, origen, vendedor, destacado, visible, subcategoria)
+                     costo, piezas, origen, vendedor, destacado, visible, subcategoria, vendedor_id)
+    if not _vendedor_valido(db, campos):
+        raise HTTPException(400, "Ese vendedor no existe.")
     datos = [await f.read() for f in fotos if f.filename]
     p = catalogo.crear(db, fotos=datos, creado_por="admin", **campos)
     return RedirectResponse(f"/admin/producto/{p.id}?ok=1", 303)
@@ -238,7 +333,8 @@ async def admin_crear(request: Request, db=Depends(get_db), fotos: list[UploadFi
 @app.get("/admin/producto/{pid}", response_class=HTMLResponse, dependencies=[Depends(admin_requerido)])
 def admin_editar(request: Request, pid: int, ok: str = "", error: str = "", db=Depends(get_db)):
     p = _o404(db.get(Producto, pid))
-    return render(request, "admin/editar.html", p=p, ok=ok, error=error, ventas=catalogo.ventas_de(db, pid))
+    return render(request, "admin/editar.html", p=p, ok=ok, error=error, ventas=catalogo.ventas_de(db, pid),
+                  vendedores=_vendedores(db))
 
 
 @app.post("/admin/producto/{pid}", dependencies=[Depends(admin_requerido)])
@@ -250,10 +346,13 @@ async def admin_guardar(request: Request, pid: int, db=Depends(get_db),
                         precio: str = FORM["precio"], precio_antes: str = FORM["precio_antes"],
                         costo: str = FORM["costo"], piezas: str = FORM["piezas"], origen: str = FORM["origen"],
                         vendedor: str = FORM["vendedor"], destacado: str = FORM["destacado"],
-                        visible: str = FORM["visible"], subcategoria: str = FORM["subcategoria"]):
+                        visible: str = FORM["visible"], subcategoria: str = FORM["subcategoria"],
+                        vendedor_id: str = FORM["vendedor_id"]):
     p = _o404(db.get(Producto, pid))
     campos = _campos(nombre, categoria, condicion, talla, marca, descripcion, precio, precio_antes,
-                     costo, piezas, origen, vendedor, destacado, visible, subcategoria)
+                     costo, piezas, origen, vendedor, destacado, visible, subcategoria, vendedor_id)
+    if not _vendedor_valido(db, campos):
+        raise HTTPException(400, "Ese vendedor no existe.")
     comprometidas = (p.vendidas or 0) + (p.apartadas or 0)
     if campos["piezas"] < comprometidas:
         return RedirectResponse(f"/admin/producto/{pid}?error=" + quote(
@@ -296,6 +395,15 @@ def admin_foto_quitar(fid: int, db=Depends(get_db)):
     pid = f.producto_id
     catalogo.quitar_foto(db, f)
     return RedirectResponse(f"/admin/producto/{pid}", 303)
+
+
+@app.post("/admin/producto/{pid}/aprobar", dependencies=[Depends(admin_requerido)])
+def admin_aprobar(pid: int, db=Depends(get_db)):
+    """Producto subido por un vendedor: sale de revisión y se publica en la tienda."""
+    p = _o404(db.get(Producto, pid))
+    p.en_revision, p.visible = False, True
+    db.commit()
+    return RedirectResponse(f"/admin/producto/{pid}?ok=1", 303)
 
 
 @app.post("/admin/producto/{pid}/eliminar", dependencies=[Depends(admin_requerido)])
@@ -410,11 +518,16 @@ from .cuenta import router as router_cuenta  # noqa: E402
 from .admin_extra import router as router_admin_extra  # noqa: E402
 from .marketing import router as router_marketing  # noqa: E402
 from .contratos import router as router_contratos  # noqa: E402
+from .vendedores import router_admin as router_admin_vendedores, router_panel as router_vendedor  # noqa: E402
+from .vendedores import router_publico as router_tienda_vendedor  # noqa: E402
 
 app.include_router(router_cuenta)
 app.include_router(router_admin_extra)
 app.include_router(router_contratos)
 app.include_router(router_marketing)
+app.include_router(router_admin_vendedores)
+app.include_router(router_vendedor)
+app.include_router(router_tienda_vendedor)
 
 
 @app.on_event("startup")

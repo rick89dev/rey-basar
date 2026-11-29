@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import (Boolean, DateTime, ForeignKey, Integer, String, Text,
+from sqlalchemy import (Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint,
                         create_engine)
 from sqlalchemy.orm import (DeclarativeBase, Mapped, mapped_column, relationship,
                             sessionmaker)
@@ -33,6 +33,15 @@ class Producto(Base):
     costo: Mapped[int | None] = mapped_column(Integer, nullable=True)
     origen: Mapped[str] = mapped_column(String(10), default="propio")
     vendedor: Mapped[str] = mapped_column(String(120), default="")  # consignación
+    # Marketplace: cuenta del vendedor externo dueño del producto (origen = "vendedor").
+    vendedor_id: Mapped[int | None] = mapped_column(ForeignKey("vendedores.id", ondelete="SET NULL"),
+                                                    nullable=True, index=True)
+    # Lo que sube un vendedor queda oculto "en revisión" hasta que el admin lo aprueba.
+    en_revision: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Reventa: el dueño permite que otros vendedores lo vendan y les ofrece una comisión.
+    reventa: Mapped[bool] = mapped_column(Boolean, default=False)
+    reventa_tipo: Mapped[str] = mapped_column(String(10), default="pct")  # pct | fijo
+    reventa_monto: Mapped[int | None] = mapped_column(Integer, nullable=True)
     creado_por: Mapped[str] = mapped_column(String(60), default="")  # admin / quién lo mandó por WhatsApp
     destacado: Mapped[bool] = mapped_column(Boolean, default=False)
     apartado: Mapped[bool] = mapped_column(Boolean, default=False)  # sin piezas libres: todas en pedidos
@@ -45,6 +54,31 @@ class Producto(Base):
 
     fotos: Mapped[list["Foto"]] = relationship(
         back_populates="producto", cascade="all, delete-orphan", order_by="Foto.orden")
+    cuenta_vendedor: Mapped["Vendedor | None"] = relationship(back_populates="productos")
+
+    @property
+    def comision_reventa(self) -> int:
+        """Pesos que gana el vendedor que consiga la venta de este producto ajeno."""
+        if not self.reventa or not self.reventa_monto:
+            return 0
+        if self.reventa_tipo == "fijo":
+            return self.reventa_monto
+        return round((self.precio or 0) * self.reventa_monto / 100)
+
+    @property
+    def comision_reventa_texto(self) -> str:
+        if not self.reventa or not self.reventa_monto:
+            return ""
+        return f"${self.reventa_monto:,} fijo" if self.reventa_tipo == "fijo" else f"{self.reventa_monto}% del precio"
+
+    @property
+    def es_de_vendedor(self) -> bool:
+        return self.vendedor_id is not None
+
+    @property
+    def vendedor_suspendido(self) -> bool:
+        """Producto de un vendedor suspendido: no se muestra ni se puede pedir en la tienda."""
+        return self.cuenta_vendedor is not None and not self.cuenta_vendedor.activo
 
     @property
     def sku(self) -> str:
@@ -83,10 +117,15 @@ class Producto(Base):
 
     @property
     def invertido(self) -> int:
-        """Lo que pagaste por todas las piezas (consignación = 0)."""
-        if self.origen == "consigna" or self.costo is None:
+        """Lo que pagaste por todas las piezas (consignación y vendedores externos = 0)."""
+        if self.origen in ("consigna", "vendedor") or self.costo is None:
             return 0
         return self.costo * (self.piezas or 0)
+
+    @property
+    def inversion_vendedor(self) -> int:
+        """Lo que el vendedor externo dice que pagó por todas sus piezas (su inversión, no la tuya)."""
+        return (self.costo or 0) * (self.piezas or 0)
 
     @property
     def descuento_pct(self) -> int:
@@ -126,7 +165,11 @@ class Venta(Base):
     cantidad: Mapped[int] = mapped_column(Integer, default=1)
     precio_unitario: Mapped[int] = mapped_column(Integer)
     costo_unitario: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    origen_producto: Mapped[str] = mapped_column(String(10), default="propio")  # propio | consigna
+    origen_producto: Mapped[str] = mapped_column(String(10), default="propio")  # propio | consigna | vendedor
+    # Reventa: vendedor que consiguió la venta de un producto ajeno y su comisión por pieza.
+    revendedor_id: Mapped[int | None] = mapped_column(ForeignKey("vendedores.id", ondelete="SET NULL"),
+                                                      nullable=True, index=True)
+    comision_reventa: Mapped[int] = mapped_column(Integer, default=0)
     canal: Mapped[str] = mapped_column(String(10), default="tienda")  # web | tienda
     nota: Mapped[str] = mapped_column(String(250), default="")
     fecha: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
@@ -155,7 +198,7 @@ class Venta(Base):
 
     @property
     def ganancia(self) -> int | None:
-        if self.costo_unitario is None or self.origen_producto == "consigna":
+        if self.costo_unitario is None or self.origen_producto in ("consigna", "vendedor"):
             return None
         return (self.precio_unitario - self.costo_unitario) * self.cantidad
 
@@ -232,9 +275,21 @@ class ContratoPieza(Base):
 CATEGORIAS_GASTO = [
     ("servidor", "Servidor y dominio"),
     ("software", "Software y licencias"),
-    ("transporte", "Transporte y viáticos"),
+    ("transporte", "Transporte"),
+    ("viaticos", "Viáticos"),
     ("publicidad", "Publicidad"),
     ("empaque", "Empaque y envíos"),
+    ("fotos", "Fotos y producción"),
+    ("otros", "Otros"),
+]
+
+
+CATEGORIAS_GASTO_VENDEDOR = [
+    ("comision", "Comisión a Rey Basar"),
+    ("transporte", "Transporte y entregas"),
+    ("viaticos", "Viáticos"),
+    ("empaque", "Empaque"),
+    ("publicidad", "Publicidad"),
     ("fotos", "Fotos y producción"),
     ("otros", "Otros"),
 ]
@@ -251,10 +306,13 @@ class Gasto(Base):
     fecha: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
     nota: Mapped[str] = mapped_column(String(250), default="")
     creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    # Marketplace: gasto de un vendedor externo (solo él lo ve; no cuenta en las cuentas de Rey Basar).
+    vendedor_id: Mapped[int | None] = mapped_column(ForeignKey("vendedores.id", ondelete="CASCADE"),
+                                                    nullable=True, index=True)
 
     @property
     def categoria_nombre(self) -> str:
-        return dict(CATEGORIAS_GASTO).get(self.categoria, self.categoria)
+        return {**dict(CATEGORIAS_GASTO), **dict(CATEGORIAS_GASTO_VENDEDOR)}.get(self.categoria, self.categoria)
 
 
 class Usuario(Base):
@@ -265,7 +323,7 @@ class Usuario(Base):
     email: Mapped[str] = mapped_column(String(160), unique=True, index=True)
     telefono: Mapped[str] = mapped_column(String(20), default="")
     password: Mapped[str] = mapped_column(String(200))
-    rol: Mapped[str] = mapped_column(String(10), default="cliente")  # cliente | admin
+    rol: Mapped[str] = mapped_column(String(10), default="cliente")  # cliente | admin | vendedor
     municipio: Mapped[str] = mapped_column(String(60), default="")
     direccion: Mapped[str] = mapped_column(String(250), default="")
     referencias: Mapped[str] = mapped_column(String(250), default="")
@@ -277,8 +335,55 @@ class Usuario(Base):
         return self.rol == "admin"
 
     @property
+    def es_vendedor(self) -> bool:
+        return self.rol == "vendedor"
+
+    @property
     def primer_nombre(self) -> str:
         return (self.nombre or "").split(" ")[0]
+
+
+COMISIONES = [("venta", "Porcentaje por venta"), ("mensual", "Cuota mensual")]
+
+
+class Vendedor(Base):
+    """Marketplace: vendedor externo. Entra con su cuenta (rol "vendedor") y solo ve sus productos.
+    Él entrega y cobra al cliente (contra entrega); Rey Basar le cobra su comisión después."""
+    __tablename__ = "vendedores"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), unique=True)
+    nombre: Mapped[str] = mapped_column(String(120))                 # nombre o nombre de su tienda
+    telefono: Mapped[str] = mapped_column(String(20), default="")    # WhatsApp
+    comision_tipo: Mapped[str] = mapped_column(String(10), default="venta")  # venta | mensual
+    comision_pct: Mapped[int | None] = mapped_column(Integer, nullable=True)  # % por venta
+    cuota_mensual: Mapped[int | None] = mapped_column(Integer, nullable=True)  # $ al mes
+    notas: Mapped[str] = mapped_column(Text, default="")             # privadas, solo admin
+    slug: Mapped[str] = mapped_column(String(80), default="", index=True)  # /tienda/<slug>
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    usuario: Mapped["Usuario"] = relationship()
+    productos: Mapped[list["Producto"]] = relationship(back_populates="cuenta_vendedor")
+
+    @property
+    def comision_texto(self) -> str:
+        if self.comision_tipo == "mensual":
+            return f"${self.cuota_mensual or 0:,} al mes"
+        return f"{self.comision_pct or 0}% por venta"
+
+
+class CatalogoVendedor(Base):
+    """Reventa: producto de otro vendedor que este vendedor incluyó en su catálogo."""
+    __tablename__ = "catalogo_vendedor"
+    __table_args__ = (UniqueConstraint("vendedor_id", "producto_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    vendedor_id: Mapped[int] = mapped_column(ForeignKey("vendedores.id", ondelete="CASCADE"), index=True)
+    producto_id: Mapped[int] = mapped_column(ForeignKey("productos.id", ondelete="CASCADE"), index=True)
+    creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    producto: Mapped["Producto"] = relationship()
 
 
 METODOS_PAGO = [("efectivo", "Efectivo"), ("transferencia", "Transferencia"), ("deposito", "Depósito"),
@@ -343,6 +448,8 @@ class PedidoItem(Base):
     foto: Mapped[str] = mapped_column(String(300), default="")
     talla: Mapped[str] = mapped_column(String(30), default="")
     cantidad: Mapped[int] = mapped_column(Integer, default=1)
+    revendedor_id: Mapped[int | None] = mapped_column(ForeignKey("vendedores.id", ondelete="SET NULL"), nullable=True)
+    comision_reventa: Mapped[int] = mapped_column(Integer, default=0)  # por pieza
 
     @property
     def total(self) -> int:
