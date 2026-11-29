@@ -402,7 +402,8 @@ async def admin_ia_ficha(fotos: list[UploadFile] = File(default=[]), texto: str 
     except ia.SinClave as e:
         return JSONResponse({"error": str(e)}, 503)
     except Exception as e:  # red, cuota, respuesta inválida
-        return JSONResponse({"error": f"La IA no respondió ({type(e).__name__}). Llena los campos a mano o intenta de nuevo."}, 502)
+        msg = ia.explicar(e)
+        return JSONResponse({"error": msg or f"La IA no respondió ({type(e).__name__}). Llena los campos a mano o intenta de nuevo."}, 503 if msg else 502)
 
 
 @app.post("/admin/foto/{fid}/principal", dependencies=[Depends(admin_requerido)])

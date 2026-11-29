@@ -76,11 +76,16 @@ class SinClave(Exception):
     pass
 
 
+def _explicar(e):
+    from .ia import explicar
+    return explicar(e)
+
+
 def _cliente():
     if not config.OPENAI_API_KEY:
         raise SinClave("Falta la clave de OpenAI en el servidor (OPENAI_API_KEY).")
     from openai import OpenAI
-    return OpenAI(api_key=config.OPENAI_API_KEY, timeout=240)
+    return OpenAI(api_key=config.OPENAI_API_KEY, timeout=240, max_retries=4)
 
 
 def _telefono() -> str:
@@ -169,7 +174,7 @@ def retrabajar_sync(pid: int, indicacion: str) -> None:
                 marketing_img.borrar(a)
         except Exception as e:
             pub.error_ia = (str(e) if isinstance(e, (SinClave, RuntimeError)) else
-                            f"La IA no pudo terminar ({type(e).__name__}). Intenta de nuevo.")[:300]
+                            (_explicar(e) or f"La IA no pudo terminar ({type(e).__name__}). Intenta de nuevo."))[:300]
         finally:
             pub.trabajando = False
             db.commit()
@@ -204,7 +209,7 @@ def texto_con_indicacion_sync(pid: int, indicacion: str, piezas_datos: list[dict
             pub.error_ia = ""
         except Exception as e:
             pub.error_ia = (str(e) if isinstance(e, SinClave) else
-                            f"La IA no pudo terminar ({type(e).__name__}). Intenta de nuevo.")[:300]
+                            (_explicar(e) or f"La IA no pudo terminar ({type(e).__name__}). Intenta de nuevo."))[:300]
         finally:
             pub.trabajando = False
             db.commit()
@@ -277,7 +282,7 @@ def parrilla_sync(conceptos: list[int], dias: list, recientes: list[str], produc
                 if pub:
                     pub.trabajando = False
                     pub.error_ia = (str(e) if isinstance(e, SinClave) else
-                                    f"La IA no pudo planear la semana ({type(e).__name__}). Usa Retrabajar.")[:300]
+                                    (_explicar(e) or f"La IA no pudo planear la semana ({type(e).__name__}). Usa Retrabajar."))[:300]
             db.commit()
         return
     with SessionLocal() as db:

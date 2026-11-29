@@ -73,6 +73,21 @@ class SinClave(RuntimeError):
     pass
 
 
+def explicar(e: Exception) -> str | None:
+    """Mensaje claro para los errores de OpenAI que el usuario puede resolver (None si es otro error)."""
+    body = getattr(e, "body", None)
+    codigo = getattr(e, "code", None) or (body.get("code") if isinstance(body, dict) else None)
+    nombre = type(e).__name__
+    if codigo == "insufficient_quota" or "insufficient_quota" in str(e):
+        return ("Se acabó el saldo de OpenAI. Recarga en platform.openai.com › Settings › Billing "
+                "y vuelve a intentar.")
+    if nombre == "RateLimitError":
+        return "OpenAI recibió demasiadas solicitudes seguidas. Espera un minuto y vuelve a intentar."
+    if nombre in ("AuthenticationError", "PermissionDeniedError"):
+        return "La clave de OpenAI del servidor no es válida o fue desactivada (OPENAI_API_KEY)."
+    return None
+
+
 def _data_uri(datos: bytes, lado: int = 1024) -> str:
     """Reduce la foto (más rápido y barato) y la manda como JPEG en base64."""
     img = ImageOps.exif_transpose(Image.open(BytesIO(datos)))
@@ -112,7 +127,7 @@ async def llenar_ficha(fotos: list[bytes], texto: str) -> dict:
     if not config.OPENAI_API_KEY:
         raise SinClave("Falta la clave de OpenAI (OPENAI_API_KEY en el archivo .env de ReyBasar).")
     from openai import AsyncOpenAI
-    cliente = AsyncOpenAI(api_key=config.OPENAI_API_KEY, timeout=60)
+    cliente = AsyncOpenAI(api_key=config.OPENAI_API_KEY, timeout=60, max_retries=4)  # reintenta solo si OpenAI pide esperar
     partes = [{"type": "text", "text": f"Lo que escribió el dueño: {texto.strip() or '(nada)'}"}]
     for datos in fotos[:6]:
         partes.append({"type": "image_url", "image_url": {"url": _data_uri(datos), "detail": "high"}})
