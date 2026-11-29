@@ -345,7 +345,8 @@ def _campos_vendedor(f: dict) -> tuple[dict, str]:
                   condicion="nuevo" if f.get("condicion") == "nuevo" else "usado",
                   talla=(f.get("talla") or "").strip()[:30], marca=(f.get("marca") or "").strip()[:60],
                   descripcion=(f.get("descripcion") or "").strip(), precio=precio or 0, costo=costo,
-                  piezas=piezas, reventa=reventa, reventa_tipo=tipo, reventa_monto=monto if reventa else None)
+                  piezas=piezas, reventa=reventa, reventa_tipo=tipo, reventa_monto=monto if reventa else None,
+                  precio_antes=_entero(f.get("precio_antes")) or None)
     return campos, error
 
 
@@ -375,7 +376,7 @@ def producto_editar_form(request: Request, pid: int, ok: str = "", v: Vendedor =
     f = dict(nombre=p.nombre, categoria=p.categoria, subcategoria=p.subcategoria, condicion=p.condicion,
              talla=p.talla, marca=p.marca, descripcion=p.descripcion, precio=p.precio,
              costo="" if p.costo is None else p.costo, piezas=p.piezas, reventa=p.reventa,
-             reventa_tipo=p.reventa_tipo, reventa_monto=p.reventa_monto or "")
+             reventa_tipo=p.reventa_tipo, reventa_monto=p.reventa_monto or "", precio_antes=p.precio_antes or "")
     return render(request, "vendedor/editar.html", v=v, p=p, f=f, ok=ok, error="")
 
 
@@ -399,6 +400,23 @@ async def producto_editar(request: Request, pid: int, v: Vendedor = Depends(vend
         catalogo.agregar_fotos(db, p, datos)
         db.commit()
     return RedirectResponse(f"/vendedor/producto/{p.id}?ok=1", 303)
+
+
+@router_panel.post("/ia/ficha")
+async def vendedor_ia_ficha(fotos: list[UploadFile] = File(default=[]), texto: str = Form(""),
+                            v: Vendedor = Depends(vendedor_requerido)):
+    """Llena la ficha con IA a partir de las fotos, igual que en el admin (solo para vendedores activos)."""
+    from fastapi.responses import JSONResponse
+    from . import ia
+    datos = [await f.read() for f in fotos if f.filename][:6]
+    if not datos:
+        return JSONResponse({"error": "Selecciona al menos una foto."}, 400)
+    try:
+        return await ia.llenar_ficha(datos, texto)
+    except ia.SinClave as e:
+        return JSONResponse({"error": str(e)}, 503)
+    except Exception as e:  # red, cuota, respuesta inválida
+        return JSONResponse({"error": f"La IA no respondió ({type(e).__name__}). Llena los campos a mano o intenta de nuevo."}, 502)
 
 
 # ---------------------------------------------------------------- reventa: productos de otros vendedores

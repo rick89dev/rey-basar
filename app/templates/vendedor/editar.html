@@ -10,47 +10,5 @@
 
 {% if p and p.fotos %}<div class="ad-fotos">{% for ft in p.fotos %}<figure><img src="{{ ft.url }}" alt=""></figure>{% endfor %}</div>{% endif %}
 
-<form method="post" enctype="multipart/form-data" class="ad-form" id="fProd">
-  <label style="grid-column:1/-1">Nombre<input name="nombre" required value="{{ f.nombre or '' }}" placeholder="Ej. Chamarra de mezclilla Levi's"></label>
-  <label>Categoría<select name="categoria" id="fCat">{% for k, n in CATEGORIAS %}<option value="{{ k }}" {{ 'selected' if f.categoria == k }}>{{ n }}</option>{% endfor %}</select></label>
-  <label>Subcategoría<select name="subcategoria" id="fSub" data-actual="{{ f.subcategoria or '' }}"><option value="">—</option></select></label>
-  <label>Estado<select name="condicion"><option value="usado">Seminuevo</option><option value="nuevo" {{ 'selected' if f.condicion == 'nuevo' }}>Nuevo</option></select></label>
-  <label>Talla<input name="talla" value="{{ f.talla or '' }}" placeholder="M, 10, 25 MX…"></label>
-  <label>Marca<input name="marca" value="{{ f.marca or '' }}"></label>
-  <label>Piezas<input name="piezas" type="number" min="1" required value="{{ f.piezas or 1 }}"></label>
-  <label>Precio original <small>(lo que pagaste)</small><input name="costo" id="fCosto" type="number" min="0" value="{{ f.costo }}" placeholder="Ej. 100"></label>
-  <label>Precio al público<input name="precio" id="fPrecio" type="number" min="1" required value="{{ f.precio or '' }}" placeholder="Ej. 200"></label>
-  <div class="calc-margen" id="calcMargen"></div>
-
-  <fieldset style="grid-column:1/-1;border:1px solid #e3e3e3;padding:14px 16px;background:#fafafa">
-    <legend style="font-weight:600;padding:0 6px">Reventa</legend>
-    <label class="radio" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="reventa" value="1" id="fReventa" {{ 'checked' if f.reventa }} style="width:auto"> Permitir que otros vendedores vendan mi producto</label>
-    <div id="cajaReventa" style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:12px">
-      <label>Tipo de comisión<select name="reventa_tipo" id="fTipo"><option value="pct">Porcentaje del precio</option><option value="fijo" {{ 'selected' if f.reventa_tipo == 'fijo' }}>Monto fijo</option></select></label>
-      <label><span id="lblMonto">Comisión (%)</span><input name="reventa_monto" id="fMonto" type="number" min="1" value="{{ f.reventa_monto or '' }}" placeholder="Ej. 10"></label>
-      <div class="calc-margen" id="calcReventa"></div>
-    </div>
-  </fieldset>
-
-  <label style="grid-column:1/-1">Descripción<textarea name="descripcion" rows="4">{{ f.descripcion or '' }}</textarea></label>
-  <label style="grid-column:1/-1">{{ 'Agregar fotos' if p else 'Fotos' }}<input name="fotos" type="file" accept="image/*" multiple></label>
-  <button class="btn-negro">{{ 'GUARDAR CAMBIOS' if p else 'ENVIAR A REVISIÓN' }}</button>
-</form>
-<script>
-const $=id=>document.getElementById(id), pesos=n=>(n<0?'−':'')+'$'+Math.abs(Math.round(n)).toLocaleString('es-MX');
-const SUBS={{ SUBCATEGORIAS|tojson }};
-function subcat(){const l=SUBS[$('fCat').value]||[],s=$('fSub'),a=s.value||s.dataset.actual||'';
-  s.innerHTML='<option value="">—</option>'+l.map(([k,n])=>`<option value="${k}">${n}</option>`).join('');s.value=l.some(([k])=>k===a)?a:'';s.parentNode.style.display=l.length?'':'none';}
-$('fCat').addEventListener('change',subcat);subcat();
-function calc(){
-  const c=parseFloat($('fCosto').value), pr=parseFloat($('fPrecio').value), on=$('fReventa').checked, fijo=$('fTipo').value==='fijo', m=parseFloat($('fMonto').value);
-  $('calcMargen').innerHTML=(isNaN(c)||isNaN(pr))?'<span>Captura el precio original y el precio al público para ver tu ganancia.</span>':`<span>Ganas <b>${pesos(pr-c)}</b> por pieza si la vendes tú.</span>`;
-  $('cajaReventa').style.display=on?'grid':'none'; $('fMonto').required=on;
-  $('lblMonto').textContent=fijo?'Comisión ($)':'Comisión (%)';
-  if(!on||isNaN(m)||isNaN(pr)){$('calcReventa').innerHTML='';return;}
-  const com=fijo?m:Math.round(pr*m/100);
-  $('calcReventa').innerHTML=`<span>Quien lo venda gana <b>${pesos(com)}</b>`+(isNaN(c)?'':`; a ti te quedan <b>${pesos(pr-com-c)}</b> de ganancia`)+'.</span>';
-}
-['fCosto','fPrecio','fReventa','fTipo','fMonto'].forEach(i=>$(i).addEventListener('input',calc));$('fReventa').addEventListener('change',calc);calc();
-</script>
+{% with es_vendedor=true %}{% include "admin/_form_producto.html" %}{% endwith %}
 {% endblock %}

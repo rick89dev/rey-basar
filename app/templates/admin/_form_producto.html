@@ -1,0 +1,116 @@
+{# Formulario de producto ÚNICO para el admin y para los vendedores.
+   es_vendedor=true oculta solo lo que el vendedor no maneja: origen, consignación, cuenta de vendedor, visible y destacado. #}
+{% macro V(campo, defecto='') %}{% set x = f.get(campo) if (f is defined and f and campo in f) else (p[campo] if p else none) %}{% if x is none or x == '' %}{{ defecto }}{% else %}{{ x }}{% endif %}{% endmacro %}
+<form method="post" enctype="multipart/form-data" class="ad-form" id="fProd">
+  <div class="ancho ia-caja">
+    <b>✨ {% if p %}Agregar fotos{% else %}Sube las fotos y la IA llena la ficha{% endif %}</b>
+    <label>Fotos<input type="file" name="fotos" id="fFotos" accept="image/*" multiple></label>
+    <div class="ia-miniaturas" id="iaMinis"></div>
+    <label>Lo que sabes de la pieza <small>(opcional: precio, lo que pagaste, talla, marca, estado, cuántas tienes)</small>
+      <textarea id="iaTexto" rows="2" placeholder="Ej. pagué 100, la vendo en 250, talla M, Zara, nueva con etiqueta, tengo 3"></textarea></label>
+    <div class="ia-acciones">
+      <button type="button" class="btn-negro" id="iaBoton">✨ LLENAR CON IA</button>
+      <span id="iaEstado" class="ia-estado">{% if p %}Al elegir fotos nuevas puedes volver a llenar la ficha con IA.{% else %}Al elegir las fotos la IA llena los campos. Revisa y guarda.{% endif %}</span>
+    </div>
+  </div>
+  <label class="ancho">Nombre<input name="nombre" required value="{{ V('nombre', '') }}" placeholder="Ej. Chamarra de mezclilla Levi's"></label>
+  <label>Categoría<select name="categoria">{% for k, n in CATEGORIAS %}<option value="{{ k }}" {{ 'selected' if V('categoria') == k }}>{{ n }}</option>{% endfor %}</select></label>
+  <label id="campoSub">Subcategoría<select name="subcategoria" id="fSub" data-actual="{{ V('subcategoria', '') }}"><option value="">—</option></select></label>
+  <label>Estado<select name="condicion">{% for k, n in cfg.CONDICIONES %}<option value="{{ k }}" {{ 'selected' if V('condicion') == k }}>{{ n if k == 'nuevo' else 'Seminuevo' }}</option>{% endfor %}</select></label>
+  <label>Talla<input name="talla" value="{{ V('talla', '') }}" placeholder="M, 10, 25 MX…"></label>
+  <label>Marca<input name="marca" value="{{ V('marca', '') }}"></label>
+  <fieldset class="ancho precios">
+    <legend>Precio e inventario</legend>
+    {% if not es_vendedor %}<label>Origen<select name="origen" id="origen">{% for k, n in cfg.ORIGENES %}<option value="{{ k }}" {{ 'selected' if p and p.origen == k }}>{{ n }}</option>{% endfor %}</select></label>{% endif %}
+    <label id="campoCosto">Pagué por pieza<input name="costo" id="fCosto" type="number" min="0" value="{{ V('costo', '') }}" placeholder="Ej. 100"></label>
+    <label>Precio de venta<input name="precio" id="fPrecio" type="number" min="0" required value="{{ V('precio', '') }}" placeholder="Ej. 200"></label>
+    <label>Piezas compradas<input name="piezas" id="fPiezas" type="number" min="1" required value="{{ V('piezas', 1) }}"></label>
+    <label>Precio anterior <small>(para mostrar descuento)</small><input name="precio_antes" type="number" min="0" value="{{ V('precio_antes', '') }}" placeholder="opcional"></label>
+    {% if not es_vendedor %}<label id="campoVendedor">Vendedor (consignación)<input name="vendedor" value="{{ p.vendedor if p else '' }}" placeholder="Nombre y teléfono"></label>
+    <label id="campoCuenta">Cuenta de vendedor<select name="vendedor_id" id="fVendedorId"><option value="">— elige —</option>{% for vd in vendedores or [] %}<option value="{{ vd.id }}" {{ 'selected' if p and p.vendedor_id == vd.id }}>{{ vd.nombre }}{% if not vd.activo %} (suspendido){% endif %}</option>{% endfor %}</select>{% if not vendedores %}<small>No hay vendedores. <a href="/admin/vendedores/nuevo">Da de alta uno</a>.</small>{% endif %}</label>{% endif %}
+    <div class="calc-margen" id="calcMargen"></div>
+  </fieldset>
+  {% set rev_on = (f.get('reventa') if f is defined and f else (p.reventa if p else true)) %}
+  <fieldset class="ancho reventa-admin">
+    <legend>Reventa</legend>
+    <label class="radio"><input type="checkbox" name="reventa" value="1" id="fReventa" {{ 'checked' if rev_on }}> Disponible para que otros vendedores lo vendan</label>
+    <div id="cajaReventa" class="reventa-campos">
+      <label>Tipo de comisión<select name="reventa_tipo" id="fTipo"><option value="pct">Porcentaje del precio</option><option value="fijo" {{ 'selected' if V('reventa_tipo') == 'fijo' }}>Monto fijo</option></select></label>
+      <label><span id="lblMonto">Comisión (%)</span><input name="reventa_monto" id="fMonto" type="number" min="1" value="{{ V('reventa_monto', 10) }}"></label>
+      <div class="calc-margen" id="calcReventa"></div>
+    </div>
+    <small>El vendedor que lo venda desde su tienda gana esta comisión. {{ 'Tú entregas, cobras y le pagas' if es_vendedor else 'Rey Basar entrega, cobra y le paga' }} su comisión.</small>
+  </fieldset>
+  <label class="ancho">Descripción<textarea name="descripcion" rows="4">{{ V('descripcion', '') }}</textarea></label>
+  {% if not es_vendedor %}<div class="ancho checks">
+    <label class="radio"><input type="checkbox" name="visible" value="1" {{ 'checked' if not p or p.visible }}> Visible en la tienda</label>
+    <label class="radio"><input type="checkbox" name="destacado" value="1" {{ 'checked' if p and p.destacado }}> Destacado (portada)</label>
+  </div>{% endif %}
+  <button class="btn-negro">{% if not es_vendedor %}GUARDAR{% elif p %}GUARDAR CAMBIOS{% else %}ENVIAR A REVISIÓN{% endif %}</button>
+</form>
+<script>
+const $=id=>document.getElementById(id), o=$('origen');  // o no existe en el formulario del vendedor
+const pesos=n=>(n<0?'−':'')+'$'+Math.abs(Math.round(n)).toLocaleString('es-MX');
+function calc(){
+  const consigna=!!o&&o.value==='consigna', externo=!!o&&o.value==='vendedor';
+  if(o){ $('campoVendedor').style.display=consigna?'':'none';
+    $('campoCuenta').style.display=externo?'':'none';
+    $('fVendedorId').required=externo; }
+  $('campoCosto').style.display=consigna?'none':'';
+  const c=parseFloat($('fCosto').value), pr=parseFloat($('fPrecio').value), n=parseInt($('fPiezas').value)||1, out=$('calcMargen');
+  if(consigna){out.innerHTML='Consignación: no cuenta como inversión.';return;}
+  if(externo){out.innerHTML='Vendedor externo: el costo es la inversión del vendedor (la ve en su panel), no la tuya.';return;}
+  if(isNaN(c)||isNaN(pr)){out.innerHTML='Captura lo que pagaste y el precio de venta para ver tu margen.';return;}
+  const m=pr-c, pct=c?Math.round(100*m/c):0;
+  out.innerHTML=`<span>Margen por pieza: <b class="${m<0?'neg':''}">${pesos(m)}</b>${c?` (${pct}%)`:''}</span>`+
+    `<span>Inviertes: <b>${pesos(c*n)}</b> en ${n} pieza(s)</span>`+
+    `<span>Si vendes todas: cobras <b>${pesos(pr*n)}</b> y ganas <b class="${m<0?'neg':''}">${pesos(m*n)}</b></span>`;
+}
+['origen','fCosto','fPrecio','fPiezas'].forEach(i=>{ if($(i)) $(i).addEventListener('input',calc); });calc();
+function calcRev(){ const on=$('fReventa').checked, fijo=$('fTipo').value==='fijo', m=parseFloat($('fMonto').value), pr=parseFloat($('fPrecio').value);
+  $('cajaReventa').style.display=on?'grid':'none'; $('fMonto').required=on; $('lblMonto').textContent=fijo?'Comisión ($)':'Comisión (%)';
+  $('calcReventa').innerHTML=(!on||isNaN(m)||isNaN(pr))?'':'<span>Quien lo venda gana <b>$'+Math.round(fijo?m:pr*m/100).toLocaleString('es-MX')+'</b> por pieza.</span>'; }
+['fReventa','fTipo','fMonto','fPrecio'].forEach(i=>{$(i).addEventListener('input',calcRev);$(i).addEventListener('change',calcRev)});calcRev();
+const fCat=document.querySelector('[name=categoria]'), SUBS={{ SUBCATEGORIAS|tojson }};
+function subcat(){
+  const lista=SUBS[fCat.value]||[], sel=$('fSub'), antes=sel.value||sel.dataset.actual||'';
+  sel.innerHTML='<option value="">—</option>'+lista.map(([k,n])=>`<option value="${k}">${n}</option>`).join('');
+  sel.value=lista.some(([k])=>k===antes)?antes:''; sel.dataset.actual='';
+  $('campoSub').style.display=lista.length?'':'none';
+}
+fCat.addEventListener('change',subcat); subcat();
+
+// ── Llenar con IA ──
+async function leerJSON(r){ const t=await r.text(); try{ return JSON.parse(t); }catch(e){
+  if(r.status===404) throw new Error('Esta página está desactualizada. Recárgala con Cmd + Shift + R e inténtalo de nuevo.');
+  if(r.redirected||r.status===401||r.status===403) throw new Error('Tu sesión se cerró. Recarga la página y vuelve a entrar.');
+  throw new Error('Error del servidor ('+r.status+'). Inténtalo de nuevo en un momento.'); } }
+const fotos=$('fFotos'), boton=$('iaBoton'), estado=$('iaEstado'), form=fotos.form, nuevo={{ 'false' if p else 'true' }};
+function poner(nombre, valor){
+  if(valor===null||valor===undefined||valor==='') return;
+  const el=form.querySelector(`[name="${nombre}"]`); if(!el) return;
+  el.value=valor; el.classList.remove('ia-llenado'); void el.offsetWidth; el.classList.add('ia-llenado');
+}
+async function llenarIA(){
+  if(!fotos.files.length){ estado.textContent='Primero elige al menos una foto.'; return; }
+  const fd=new FormData(); [...fotos.files].slice(0,6).forEach(f=>fd.append('fotos',f)); fd.append('texto',$('iaTexto').value);
+  boton.disabled=true; boton.textContent='✨ LEYENDO FOTOS…'; estado.textContent='La IA está viendo las fotos (unos segundos)…';
+  try{
+    const r=await fetch({% if es_vendedor %}'/vendedor/ia/ficha'{% else %}RB_ADMIN+'/ia/ficha'{% endif %},{method:'POST',body:fd}); const d=await leerJSON(r);
+    if(!r.ok) throw new Error(d.error||'Error');
+    poner('nombre',d.nombre); poner('descripcion',d.descripcion); poner('categoria',d.categoria); subcat(); poner('subcategoria',d.subcategoria);
+    poner('condicion',d.condicion); poner('talla',d.talla); poner('marca',d.marca);
+    if(d.costo!==null){ if(o) o.value='propio'; poner('costo',d.costo); }
+    poner('precio',d.precio); poner('piezas',d.piezas); calc();
+    const falta=[]; if(d.precio===null&&!$('fPrecio').value) falta.push('precio de venta'); if(d.costo===null&&!$('fCosto').value) falta.push('lo que pagaste');
+    estado.innerHTML='✓ Listo. Los campos en amarillo los llenó la IA: revísalos.'+(falta.length?` <b>Falta: ${falta.join(' y ')}.</b>`:'')+' Luego pica <b>{{ ('GUARDAR CAMBIOS' if p else 'ENVIAR A REVISIÓN') if es_vendedor else 'GUARDAR' }}</b>.';
+  }catch(e){ estado.textContent='⚠️ '+e.message; }
+  boton.disabled=false; boton.textContent='✨ VOLVER A LLENAR CON IA';
+}
+fotos.addEventListener('change',()=>{
+  $('iaMinis').innerHTML=[...fotos.files].slice(0,10).map(f=>`<img src="${URL.createObjectURL(f)}" alt="">`).join('');
+  if(fotos.files.length && nuevo) llenarIA();
+  else if(fotos.files.length) estado.textContent='Fotos listas. Pica “Llenar con IA” si quieres que vuelva a escribir la ficha.';
+});
+boton.addEventListener('click',llenarIA);
+</script>
