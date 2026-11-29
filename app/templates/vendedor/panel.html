@@ -5,7 +5,7 @@
   <h1>Hola, {{ v.nombre }}</h1>
   <div class="res-acciones"><a href="/vendedor/nuevo" class="btn-negro">+ NUEVO PRODUCTO</a><a href="#nuevo-gasto" class="btn-negro-borde" onclick="document.getElementById('nuevo-gasto').open=true">+ GASTO</a><a href="/vendedor/gastos" class="btn-negro-borde">MIS GASTOS</a></div>
 </div>
-<p class="ad-ayuda">Aquí ves <b>solo tus productos y tus cuentas</b> en Rey Basar. Tu comisión: <b>{{ v.comision_texto }}</b>. Sube tus productos con <b>+ PRODUCTO</b>: Rey Basar los revisa y los publica.</p>
+<p class="ad-ayuda">Aquí ves <b>solo tus productos y tus cuentas</b> en Rey Basar. Tu comisión: <b>{{ v.comision_texto }}</b>. Sube tus productos con <b>+ NUEVO PRODUCTO</b>: se publican en la tienda en cuanto los guardas.</p>
 
 <section class="balance-grande {{ 'rojo' if r.balance < 0 else 'verde' }}">
   <small>Balance</small>

@@ -1,5 +1,6 @@
 {% extends "admin/base.html" %}
 {% block contenido %}
+{% if request.query_params.get('ok') == 'guardado' %}<p class="ok">Producto guardado ✓ {% if request.query_params.get('pid') %}<a href="/admin/producto/{{ request.query_params.get('pid')|int }}">Abrirlo de nuevo</a>{% endif %}</p>{% endif %}
 {% if request.query_params.get('error') %}<p class="error">{{ request.query_params.get('error') }}</p>{% endif %}
 
 <div class="res-cab"><h1>Productos</h1></div>

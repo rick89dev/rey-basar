@@ -1,6 +1,6 @@
 {% extends "vendedor/base.html" %}
 {% block contenido %}
-{% if ok == 'nuevo' %}<p class="ok">Producto enviado ✓ Queda <b>en revisión</b>: Rey Basar lo revisa y lo publica en la tienda.</p>{% elif ok %}<p class="ok">Cambios guardados ✓</p>{% endif %}
+{% if ok %}<p class="ok">Cambios guardados ✓</p>{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 <div class="res-cab">
   <h1>{{ p.nombre if p else 'Nuevo producto' }}</h1>

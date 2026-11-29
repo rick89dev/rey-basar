@@ -46,7 +46,7 @@
     <label class="radio"><input type="checkbox" name="visible" value="1" {{ 'checked' if not p or p.visible }}> Visible en la tienda</label>
     <label class="radio"><input type="checkbox" name="destacado" value="1" {{ 'checked' if p and p.destacado }}> Destacado (portada)</label>
   </div>{% endif %}
-  <button class="btn-negro">{% if not es_vendedor %}GUARDAR{% elif p %}GUARDAR CAMBIOS{% else %}ENVIAR A REVISIÓN{% endif %}</button>
+  <button class="btn-negro">GUARDAR</button>
 </form>
 <script>
 const $=id=>document.getElementById(id), o=$('origen');  // o no existe en el formulario del vendedor
@@ -103,7 +103,7 @@ async function llenarIA(){
     if(d.costo!==null){ if(o) o.value='propio'; poner('costo',d.costo); }
     poner('precio',d.precio); poner('piezas',d.piezas); calc();
     const falta=[]; if(d.precio===null&&!$('fPrecio').value) falta.push('precio de venta'); if(d.costo===null&&!$('fCosto').value) falta.push('lo que pagaste');
-    estado.innerHTML='✓ Listo. Los campos en amarillo los llenó la IA: revísalos.'+(falta.length?` <b>Falta: ${falta.join(' y ')}.</b>`:'')+' Luego pica <b>{{ ('GUARDAR CAMBIOS' if p else 'ENVIAR A REVISIÓN') if es_vendedor else 'GUARDAR' }}</b>.';
+    estado.innerHTML='✓ Listo. Los campos en amarillo los llenó la IA: revísalos.'+(falta.length?` <b>Falta: ${falta.join(' y ')}.</b>`:'')+' Luego pica <b>GUARDAR</b>.';
   }catch(e){ estado.textContent='⚠️ '+e.message; }
   boton.disabled=false; boton.textContent='✨ VOLVER A LLENAR CON IA';
 }

@@ -337,7 +337,7 @@ async def admin_crear(request: Request, db=Depends(get_db), fotos: list[UploadFi
         raise HTTPException(400, "Ese vendedor no existe.")
     datos = [await f.read() for f in fotos if f.filename]
     p = catalogo.crear(db, fotos=datos, creado_por="admin", **campos)
-    return RedirectResponse(f"/admin/producto/{p.id}?ok=1", 303)
+    return RedirectResponse(f"/admin/productos?ok=guardado&pid={p.id}", 303)
 
 
 @app.get("/admin/producto/{pid}", response_class=HTMLResponse, dependencies=[Depends(admin_requerido)])
@@ -376,7 +376,7 @@ async def admin_guardar(request: Request, pid: int, db=Depends(get_db),
     if datos:
         catalogo.agregar_fotos(db, p, datos)
         db.commit()
-    return RedirectResponse(f"/admin/producto/{p.id}?ok=1", 303)
+    return RedirectResponse(f"/admin/productos?ok=guardado&pid={p.id}", 303)
 
 
 @app.post("/admin/ia/ficha", dependencies=[Depends(admin_requerido)])

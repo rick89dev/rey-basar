@@ -365,8 +365,8 @@ async def producto_nuevo(request: Request, v: Vendedor = Depends(vendedor_requer
         return render(request, "vendedor/editar.html", v=v, p=None, f=f, error=error, status_code=400)
     datos = [await x.read() for x in form.getlist("fotos") if getattr(x, "filename", "")]
     p = catalogo.crear(db, fotos=datos, creado_por=f"vendedor:{v.id}", origen="vendedor", vendedor_id=v.id,
-                       visible=False, en_revision=True, **campos)
-    return RedirectResponse(f"/vendedor/producto/{p.id}?ok=nuevo", 303)
+                       visible=True, en_revision=False, **campos)
+    return RedirectResponse(f"/vendedor/catalogo?ok=guardado&pid={p.id}", 303)
 
 
 @router_panel.get("/producto/{pid}", response_class=HTMLResponse)
@@ -399,7 +399,7 @@ async def producto_editar(request: Request, pid: int, v: Vendedor = Depends(vend
     if datos:
         catalogo.agregar_fotos(db, p, datos)
         db.commit()
-    return RedirectResponse(f"/vendedor/producto/{p.id}?ok=1", 303)
+    return RedirectResponse(f"/vendedor/catalogo?ok=guardado&pid={p.id}", 303)
 
 
 @router_panel.post("/ia/ficha")
