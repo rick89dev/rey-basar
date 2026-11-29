@@ -273,7 +273,8 @@ def _entero(v, minimo: int | None = None) -> int | None:
 
 
 def _campos(nombre, categoria, condicion, talla, marca, descripcion, precio, precio_antes, costo,
-            piezas, origen, vendedor, destacado, visible, subcategoria="", vendedor_id="") -> dict:
+            piezas, origen, vendedor, destacado, visible, subcategoria="", vendedor_id="",
+            reventa="", reventa_tipo="pct", reventa_monto="") -> dict:
     categoria, subcategoria = catalogo.normalizar_categoria(categoria, subcategoria)
     # Marketplace: con cuenta de vendedor el origen es "vendedor"; sin ella no puede serlo.
     vid = _entero(vendedor_id)
@@ -281,7 +282,13 @@ def _campos(nombre, categoria, condicion, talla, marca, descripcion, precio, pre
         origen = "propio"
     if origen != "vendedor":
         vid = None
+    # Reventa: otros vendedores pueden venderlo y ganan esta comisión (si falta o no es válida: 10%).
+    precio_n = _entero(precio, 0) or 0
+    rev, tipo, monto = bool(reventa), ("fijo" if reventa_tipo == "fijo" else "pct"), _entero(reventa_monto, 0) or 0
+    if rev and (monto < 1 or (tipo == "pct" and monto > 90) or (tipo == "fijo" and monto >= precio_n)):
+        tipo, monto = "pct", 10
     return dict(vendedor_id=vid, nombre=nombre.strip(), categoria=categoria,
+                reventa=rev, reventa_tipo=tipo, reventa_monto=monto if rev else None,
                 subcategoria=catalogo.subcategoria_valida(categoria, subcategoria),
                 condicion=condicion, talla=talla.strip(),
                 marca=marca.strip(), descripcion=descripcion.strip(), precio=_entero(precio, 0) or 0,
@@ -292,7 +299,8 @@ def _campos(nombre, categoria, condicion, talla, marca, descripcion, precio, pre
 FORM = dict(nombre=Form(...), categoria=Form(...), condicion=Form("usado"), talla=Form(""),
             marca=Form(""), descripcion=Form(""), precio=Form(...), precio_antes=Form(""),
             costo=Form(""), piezas=Form("1"), origen=Form("propio"), vendedor=Form(""), destacado=Form(""),
-            visible=Form(""), subcategoria=Form(""), vendedor_id=Form(""))
+            visible=Form(""), subcategoria=Form(""), vendedor_id=Form(""),
+            reventa=Form(""), reventa_tipo=Form("pct"), reventa_monto=Form(""))
 
 
 def _vendedores(db) -> list:
@@ -320,9 +328,11 @@ async def admin_crear(request: Request, db=Depends(get_db), fotos: list[UploadFi
                       costo: str = FORM["costo"], piezas: str = FORM["piezas"], origen: str = FORM["origen"],
                       vendedor: str = FORM["vendedor"], destacado: str = FORM["destacado"],
                       visible: str = FORM["visible"], subcategoria: str = FORM["subcategoria"],
-                      vendedor_id: str = FORM["vendedor_id"]):
+                      vendedor_id: str = FORM["vendedor_id"], reventa: str = FORM["reventa"],
+                      reventa_tipo: str = FORM["reventa_tipo"], reventa_monto: str = FORM["reventa_monto"]):
     campos = _campos(nombre, categoria, condicion, talla, marca, descripcion, precio, precio_antes,
-                     costo, piezas, origen, vendedor, destacado, visible, subcategoria, vendedor_id)
+                     costo, piezas, origen, vendedor, destacado, visible, subcategoria, vendedor_id,
+                     reventa, reventa_tipo, reventa_monto)
     if not _vendedor_valido(db, campos):
         raise HTTPException(400, "Ese vendedor no existe.")
     datos = [await f.read() for f in fotos if f.filename]
@@ -347,10 +357,12 @@ async def admin_guardar(request: Request, pid: int, db=Depends(get_db),
                         costo: str = FORM["costo"], piezas: str = FORM["piezas"], origen: str = FORM["origen"],
                         vendedor: str = FORM["vendedor"], destacado: str = FORM["destacado"],
                         visible: str = FORM["visible"], subcategoria: str = FORM["subcategoria"],
-                        vendedor_id: str = FORM["vendedor_id"]):
+                        vendedor_id: str = FORM["vendedor_id"], reventa: str = FORM["reventa"],
+                        reventa_tipo: str = FORM["reventa_tipo"], reventa_monto: str = FORM["reventa_monto"]):
     p = _o404(db.get(Producto, pid))
     campos = _campos(nombre, categoria, condicion, talla, marca, descripcion, precio, precio_antes,
-                     costo, piezas, origen, vendedor, destacado, visible, subcategoria, vendedor_id)
+                     costo, piezas, origen, vendedor, destacado, visible, subcategoria, vendedor_id,
+                     reventa, reventa_tipo, reventa_monto)
     if not _vendedor_valido(db, campos):
         raise HTTPException(400, "Ese vendedor no existe.")
     comprometidas = (p.vendidas or 0) + (p.apartadas or 0)

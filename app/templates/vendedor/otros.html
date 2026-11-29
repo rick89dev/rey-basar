@@ -8,12 +8,12 @@
   <tbody>
   {% for g in vendedores %}
   <tr>
-    <td><a href="/vendedor/otros/vendedor/{{ g.vendedor.id }}"><b>{{ g.vendedor.nombre }}</b></a></td>
+    <td><a href="/vendedor/otros/vendedor/{{ g.id }}"><b>{{ g.nombre }}</b></a></td>
     <td><small>{{ g.categorias|sort|join(', ') }}</small></td>
     <td>{{ g.productos }}</td>
     <td>{% if g.incluidos %}<b>{{ g.incluidos }}</b> de {{ g.productos }}{% else %}—{% endif %}</td>
     <td><b style="color:#5b7f1a">hasta {{ g.max_comision|pesos }}</b></td>
-    <td><a href="/vendedor/otros/vendedor/{{ g.vendedor.id }}" class="btn-negro" style="padding:8px 14px;font-size:13px">VER PRODUCTOS</a></td>
+    <td><a href="/vendedor/otros/vendedor/{{ g.id }}" class="btn-negro" style="padding:8px 14px;font-size:13px">VER PRODUCTOS</a></td>
   </tr>
   {% endfor %}
   </tbody>

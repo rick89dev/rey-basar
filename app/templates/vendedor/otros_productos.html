@@ -29,7 +29,7 @@
       <td><input type="checkbox" name="pid" value="{{ p.id }}" class="selP" aria-label="Seleccionar {{ p.nombre }}"></td>
       <td><a href="/producto/{{ p.slug }}" target="_blank"><img src="{{ p.foto or '/static/img/conejo-300.webp' }}" alt=""></a></td>
       <td><a href="/producto/{{ p.slug }}" target="_blank"><b>{{ p.nombre }}</b></a><br><small>{{ p.categoria_nombre }}{% if p.subcategoria_nombre %} · {{ p.subcategoria_nombre }}{% endif %} · {{ 'Nuevo' if p.condicion == 'nuevo' else 'Seminuevo' }}{% if p.talla %} · T. {{ p.talla }}{% endif %} · {{ p.disponibles }} disponible(s)</small></td>
-      {% if modo == 'comision' %}<td><a href="/vendedor/otros/vendedor/{{ p.vendedor_id }}">{{ p.cuenta_vendedor.nombre }}</a></td>{% endif %}
+      {% if modo == 'comision' %}<td><a href="/vendedor/otros/vendedor/{{ p.dueno_id }}">{{ p.dueno_nombre }}</a></td>{% endif %}
       <td>{{ p.precio|pesos }}</td>
       <td><b style="color:#5b7f1a;font-size:18px">{{ p.comision_reventa|pesos }}</b><br><small>{{ p.comision_reventa_texto }}</small></td>
       <td>{% if p.id in incluidos %}<span class="tag gris">EN MI CATÁLOGO</span>{% endif %}</td>

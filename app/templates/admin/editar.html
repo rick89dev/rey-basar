@@ -68,6 +68,17 @@
     <label id="campoCuenta">Cuenta de vendedor<select name="vendedor_id" id="fVendedorId"><option value="">— elige —</option>{% for vd in vendedores or [] %}<option value="{{ vd.id }}" {{ 'selected' if p and p.vendedor_id == vd.id }}>{{ vd.nombre }}{% if not vd.activo %} (suspendido){% endif %}</option>{% endfor %}</select>{% if not vendedores %}<small>No hay vendedores. <a href="/admin/vendedores/nuevo">Da de alta uno</a>.</small>{% endif %}</label>
     <div class="calc-margen" id="calcMargen"></div>
   </fieldset>
+  {% set rev_on = p.reventa if p else true %}
+  <fieldset class="ancho reventa-admin">
+    <legend>Reventa</legend>
+    <label class="radio"><input type="checkbox" name="reventa" value="1" id="fReventa" {{ 'checked' if rev_on }}> Disponible para que otros vendedores lo vendan</label>
+    <div id="cajaReventa" class="reventa-campos">
+      <label>Tipo de comisión<select name="reventa_tipo" id="fTipo"><option value="pct">Porcentaje del precio</option><option value="fijo" {{ 'selected' if p and p.reventa_tipo == 'fijo' }}>Monto fijo</option></select></label>
+      <label><span id="lblMonto">Comisión (%)</span><input name="reventa_monto" id="fMonto" type="number" min="1" value="{{ p.reventa_monto if p and p.reventa_monto else 10 }}"></label>
+      <div class="calc-margen" id="calcReventa"></div>
+    </div>
+    <small>El vendedor que lo venda desde su tienda gana esta comisión. Rey Basar entrega, cobra y le paga su comisión.</small>
+  </fieldset>
   <label class="ancho">Descripción<textarea name="descripcion" rows="4">{{ p.descripcion if p else '' }}</textarea></label>
   <div class="ancho checks">
     <label class="radio"><input type="checkbox" name="visible" value="1" {{ 'checked' if not p or p.visible }}> Visible en la tienda</label>
@@ -117,6 +128,10 @@ function calc(){
     `<span>Si vendes todas: cobras <b>${pesos(pr*n)}</b> y ganas <b class="${m<0?'neg':''}">${pesos(m*n)}</b></span>`;
 }
 ['origen','fCosto','fPrecio','fPiezas'].forEach(i=>$(i).addEventListener('input',calc));calc();
+function calcRev(){ const on=$('fReventa').checked, fijo=$('fTipo').value==='fijo', m=parseFloat($('fMonto').value), pr=parseFloat($('fPrecio').value);
+  $('cajaReventa').style.display=on?'grid':'none'; $('fMonto').required=on; $('lblMonto').textContent=fijo?'Comisión ($)':'Comisión (%)';
+  $('calcReventa').innerHTML=(!on||isNaN(m)||isNaN(pr))?'':'<span>Quien lo venda gana <b>$'+Math.round(fijo?m:pr*m/100).toLocaleString('es-MX')+'</b> por pieza.</span>'; }
+['fReventa','fTipo','fMonto','fPrecio'].forEach(i=>{$(i).addEventListener('input',calcRev);$(i).addEventListener('change',calcRev)});calcRev();
 const fCat=document.querySelector('[name=categoria]'), SUBS={{ SUBCATEGORIAS|tojson }};
 function subcat(){
   const lista=SUBS[fCat.value]||[], sel=$('fSub'), antes=sel.value||sel.dataset.actual||'';
@@ -138,7 +153,7 @@ async function llenarIA(){
   const fd=new FormData(); [...fotos.files].slice(0,6).forEach(f=>fd.append('fotos',f)); fd.append('texto',$('iaTexto').value);
   boton.disabled=true; boton.textContent='✨ LEYENDO FOTOS…'; estado.textContent='La IA está viendo las fotos (unos segundos)…';
   try{
-    const r=await fetch('/admin/ia/ficha',{method:'POST',body:fd}); const d=await rbJSON(r);
+    const r=await fetch(RB_ADMIN+'/ia/ficha',{method:'POST',body:fd}); const d=await rbJSON(r);
     if(!r.ok) throw new Error(d.error||'Error');
     poner('nombre',d.nombre); poner('descripcion',d.descripcion); poner('categoria',d.categoria); subcat(); poner('subcategoria',d.subcategoria);
     poner('condicion',d.condicion); poner('talla',d.talla); poner('marca',d.marca);

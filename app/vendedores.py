@@ -6,10 +6,11 @@
 """
 import re
 import secrets
+from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import selectinload
 
 from urllib.parse import quote
@@ -402,10 +403,11 @@ async def producto_editar(request: Request, pid: int, v: Vendedor = Depends(vend
 
 # ---------------------------------------------------------------- reventa: productos de otros vendedores
 def _revendibles(db, v: Vendedor):
-    """Productos de OTROS vendedores activos que permiten reventa y siguen a la venta."""
+    """Productos de OTROS vendedores activos (o de Rey Basar) que permiten reventa y siguen a la venta."""
     activos = select(Vendedor.id).where(Vendedor.activo.is_(True), Vendedor.id != v.id)
     return (select(Producto).options(selectinload(Producto.fotos), selectinload(Producto.cuenta_vendedor))
-            .where(Producto.reventa.is_(True), Producto.vendedor_id.in_(activos), Producto.visible.is_(True),
+            .where(Producto.reventa.is_(True), or_(Producto.vendedor_id.in_(activos), Producto.vendedor_id.is_(None)),
+                   Producto.visible.is_(True),
                    Producto.vendido.is_(False), Producto.en_revision.is_(False)))
 
 
@@ -419,23 +421,28 @@ def otros_vendedores(request: Request, ok: str = "", v: Vendedor = Depends(vende
     incl = _incluidos(db, v)
     grupos: dict[int, dict] = {}
     for p in db.scalars(_revendibles(db, v)):
-        g = grupos.setdefault(p.vendedor_id, {"vendedor": p.cuenta_vendedor, "productos": 0, "incluidos": 0,
+        g = grupos.setdefault(p.dueno_id, {"id": p.dueno_id, "nombre": p.dueno_nombre, "productos": 0, "incluidos": 0,
                                               "max_comision": 0, "categorias": set()})
         g["productos"] += 1
         g["incluidos"] += p.id in incl
         g["max_comision"] = max(g["max_comision"], p.comision_reventa)
         g["categorias"].add(p.categoria_nombre)
-    vendedores = sorted(grupos.values(), key=lambda g: (-g["productos"], g["vendedor"].nombre))
+    vendedores = sorted(grupos.values(), key=lambda g: (-g["productos"], g["nombre"]))
     return render(request, "vendedor/otros.html", v=v, vendedores=vendedores, ok=ok)
 
 
 @router_panel.get("/otros/vendedor/{vid}", response_class=HTMLResponse)
 def otros_de_vendedor(request: Request, vid: int, categoria: str = "", ok: str = "",
                       v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
-    otro = db.get(Vendedor, vid)
-    if not otro or not otro.activo or otro.id == v.id:
-        raise HTTPException(404)
-    consulta = _revendibles(db, v).where(Producto.vendedor_id == vid).order_by(Producto.id.desc())
+    if vid == 0:  # productos de Rey Basar
+        otro = SimpleNamespace(id=0, nombre="Rey Basar")
+        filtro = Producto.vendedor_id.is_(None)
+    else:
+        otro = db.get(Vendedor, vid)
+        if not otro or not otro.activo or otro.id == v.id:
+            raise HTTPException(404)
+        filtro = Producto.vendedor_id == vid
+    consulta = _revendibles(db, v).where(filtro).order_by(Producto.id.desc())
     todos = list(db.scalars(consulta))
     productos = [p for p in todos if not categoria or p.categoria == categoria]
     cats = sorted({(p.categoria, p.categoria_nombre) for p in todos}, key=lambda c: c[1])

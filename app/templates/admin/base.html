@@ -40,6 +40,8 @@
   </nav>
 </aside>
 <script>
+// Prefijo real del admin tomado de la dirección actual (p. ej. /panel-xxxx): las peticiones del admin no dependen de reescribir el HTML.
+const RB_ADMIN='/'+location.pathname.split('/')[1];
 // Lee la respuesta JSON de una petición del admin; si llega otra cosa (página vieja, sesión cerrada), da un mensaje claro.
 async function rbJSON(r){ const t=await r.text(); try{ return JSON.parse(t); }catch(e){
   if(r.status===404) throw new Error('Esta página está desactualizada. Recárgala con Cmd + Shift + R e inténtalo de nuevo.');

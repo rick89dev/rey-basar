@@ -146,3 +146,10 @@ body.mg-login{display:flex;align-items:center;justify-content:center;min-height:
 .mg #selForm tbody tr.sel-ya{background:#f4f8ec}
 .mg #selForm input[type=checkbox],.mg .sel-barra input[type=checkbox]{width:18px;height:18px;accent-color:var(--mg-naranja)}
 @media (max-width:760px){.mg .cat-tabs{overflow-x:auto;white-space:nowrap}.mg .cat-tabs a{padding:10px 12px}}
+
+/* admin: reventa en el formulario de producto */
+.mg .reventa-admin .radio{flex-direction:row;align-items:center;gap:8px}
+.mg .reventa-admin .radio input{width:auto}
+.mg .reventa-campos{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:12px 0 6px}
+.mg .reventa-admin small{color:#666}
+@media (max-width:760px){.mg .reventa-campos{grid-template-columns:1fr}}

@@ -220,7 +220,7 @@ def crear_pedido(datos: PedidoIn, request: Request, db=Depends(get_db)):
     if ref and db.scalar(select(Vendedor.id).where(Vendedor.id == ref, Vendedor.activo.is_(True))):
         revende = set(db.scalars(select(CatalogoVendedor.producto_id).where(CatalogoVendedor.vendedor_id == ref)))
     for p in validos:
-        rev = ref if (p.id in revende and p.reventa and p.vendedor_id and p.vendedor_id != ref) else None
+        rev = ref if (p.id in revende and p.reventa and p.vendedor_id != ref) else None  # vendedor_id None = de Rey Basar
         pedido.items.append(PedidoItem(producto_id=p.id, nombre=p.nombre, sku=p.sku, precio=p.precio,
                                        foto=p.foto or "", talla=p.talla, cantidad=pedidas[p.id],
                                        revendedor_id=rev, comision_reventa=p.comision_reventa if rev else 0))

@@ -32,7 +32,7 @@
   <div class="fz-tarjeta"><small>Ventas</small><b>{{ fin.ventas|pesos }}</b><span>{{ fin.piezas_vendidas }} pieza(s){% if fin.ventas_consigna %} · {{ fin.ventas_consigna|pesos }} de consignación{% endif %}{% if fin.devoluciones %} · ya descontadas {{ fin.devoluciones|pesos }} en devoluciones{% endif %}</span></div>
   <div class="fz-tarjeta"><small>Recuperado</small><b>{{ fin.recuperado|pesos }}</b><span>de lo que pagaste por las piezas vendidas</span></div>
   <div class="fz-tarjeta {{ 'verde' if fin.ganancia > 0 }}"><small>Ganancia en ventas</small><b>{{ fin.ganancia|pesos }}</b><span>lo cobrado por encima del costo de las piezas</span></div>
-  <div class="fz-tarjeta {{ 'verde' if fin.ganancia_neta > 0 else ('rojo' if fin.ganancia_neta < 0) }}"><small>Ganancia neta</small><b>{{ '−' if fin.ganancia_neta < 0 }}{{ (fin.ganancia_neta|abs)|pesos }}</b><span>ganancia en ventas − gastos</span></div>
+  <div class="fz-tarjeta {{ 'verde' if fin.ganancia_neta > 0 else ('rojo' if fin.ganancia_neta < 0) }}"><small>Ganancia neta</small><b>{{ '−' if fin.ganancia_neta < 0 }}{{ (fin.ganancia_neta|abs)|pesos }}</b><span>ganancia en ventas − gastos{% if fin.comisiones_reventa %} − comisiones a vendedores {{ fin.comisiones_reventa|pesos }}{% endif %}</span></div>
   <div class="fz-tarjeta"><small>En mercancía</small><b>{{ fin.por_recuperar|pesos }}</b><span>por recuperar en {{ fin.piezas_existencia }} pieza(s) sin vender</span></div>
   <a class="fz-tarjeta" href="/admin/gastos"><small>Gastos de operación</small><b>{{ fin.gastos|pesos }}</b><span>ver detalle ›</span></a>
 </section>

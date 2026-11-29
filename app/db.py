@@ -66,6 +66,15 @@ class Producto(Base):
         return round((self.precio or 0) * self.reventa_monto / 100)
 
     @property
+    def dueno_id(self) -> int:
+        """Id del dueño para la reventa: la cuenta de vendedor, o 0 si es de Rey Basar."""
+        return self.vendedor_id or 0
+
+    @property
+    def dueno_nombre(self) -> str:
+        return self.cuenta_vendedor.nombre if self.cuenta_vendedor else "Rey Basar"
+
+    @property
     def comision_reventa_texto(self) -> str:
         if not self.reventa or not self.reventa_monto:
             return ""

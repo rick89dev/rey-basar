@@ -68,7 +68,7 @@
       <td><img src="{{ p.foto or '/static/img/conejo-300.webp' }}" alt=""></td>
       <td><a href="/producto/{{ p.slug }}" target="_blank"><b>{{ p.nombre }}</b></a><br><small>{{ p.disponibles }} disponible(s)</small></td>
       <td>{{ p.categoria_nombre }}{% if p.subcategoria_nombre %} · {{ p.subcategoria_nombre }}{% endif %}</td>
-      <td><a href="/vendedor/otros/vendedor/{{ p.vendedor_id }}">{{ p.cuenta_vendedor.nombre }}</a></td>
+      <td><a href="/vendedor/otros/vendedor/{{ p.dueno_id }}">{{ p.dueno_nombre }}</a></td>
       <td>{{ p.precio|pesos }}</td>
       <td><b style="color:#5b7f1a">{{ p.comision_reventa|pesos }}</b></td></tr>
     {% endfor %}</tbody>

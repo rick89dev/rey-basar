@@ -278,11 +278,14 @@ def resumen_finanzas(db: Session) -> dict:
     ganancia = sum(v.ganancia or 0 for v in propias)
     consigna = sum(v.total for v in ventas if v.origen_producto == "consigna")
     devoluciones = [v for v in ventas if v.cantidad < 0]
+    # Si un vendedor revendió una pieza de Rey Basar, Rey Basar le paga su comisión.
+    comisiones = sum((v.comision_reventa or 0) * v.cantidad for v in ventas if v.revendedor_id)
     return {
+        "comisiones_reventa": comisiones,
         "inversion": inversion,
         "mercancia": mercancia,
         "gastos": gastos,
-        "ganancia_neta": ganancia - gastos,
+        "ganancia_neta": ganancia - gastos - comisiones,
         "ventas": sum(v.total for v in ventas),
         "ventas_consigna": consigna,
         "ventas_vendedores": sum(v.total for v in externas),
