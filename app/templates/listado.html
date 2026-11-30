@@ -1,6 +1,13 @@
 {% extends "base.html" %}
 {% from "_tarjeta.html" import tarjeta %}
 {% block titulo %}{{ titulo }} · {{ M.nombre }}{% endblock %}
+{# Vista previa al compartir: imagen y texto propios de la categoría (Admin → Catálogo → Categorías) #}
+{% block og_titulo %}{% if compartir and compartir.titulo %}{{ compartir.titulo }}{% elif compartir %}{{ titulo }} · {{ M.nombre }}{% else %}{{ super() }}{% endif %}{% endblock %}
+{% block og_descripcion %}{% if compartir and compartir.descripcion %}{{ compartir.descripcion }}{% else %}{{ super() }}{% endif %}{% endblock %}
+{% block og_imagen %}{% if compartir and compartir.imagen %}{{ request.base_url }}{{ compartir.imagen[1:] }}{% else %}{{ super() }}{% endif %}{% endblock %}
+{% block og_extra %}{% if compartir and compartir.imagen %}<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/jpeg">{% endif %}{% endblock %}
 {% block contenido %}
 <section class="listado">
   <div class="migas"><a href="/">Inicio</a> › {% if sub is defined and sub %}<a href="/categoria/{{ clave }}">{{ titulo.split(' · ')[0] }}</a> › {{ titulo.split(' · ')[1] }}{% else %}{{ titulo }}{% endif %}</div>

@@ -95,8 +95,10 @@ def categoria(request: Request, clave: str, sub: str = "", condicion: str = "", 
     titulo = CATEGORIA_NOMBRE[clave] + (f" · {dict(subs)[sub]}" if sub else "")
     from .web import subcategorias_tienda  # solo subcategorías con productos
     subs = subcategorias_tienda(db).get(clave, [])
+    from .categorias_admin import para_compartir  # imagen y texto propios al compartir el enlace
+    compartir = para_compartir(db, marca_actual.get().vid or 0, clave, sub)
     return render(request, "listado.html", titulo=titulo, clave=clave, sub=sub, subs=subs,
-                  productos=productos, condicion=condicion, orden=orden)
+                  productos=productos, condicion=condicion, orden=orden, compartir=compartir)
 
 
 @app.get("/nuevos", response_class=HTMLResponse)
@@ -544,9 +546,11 @@ from .marketing import router as router_marketing  # noqa: E402
 from .contratos import router as router_contratos  # noqa: E402
 from .vendedores import router_admin as router_admin_vendedores, router_panel as router_vendedor  # noqa: E402
 from .vendedores import router_publico as router_tienda_vendedor  # noqa: E402
+from .categorias_admin import router as router_categorias  # noqa: E402
 
 app.include_router(router_cuenta)
 app.include_router(router_admin_extra)
+app.include_router(router_categorias)
 app.include_router(router_contratos)
 app.include_router(router_marketing)
 app.include_router(router_admin_vendedores)

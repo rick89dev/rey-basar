@@ -1,0 +1,42 @@
+{% extends "admin/base.html" %}
+{% block contenido %}
+<div class="res-cab"><h1>Categorías</h1></div>
+{% if ok %}<p class="ok">Guardado ✓ Ya sale así al compartir el enlace. Si ya lo habías compartido antes, WhatsApp y Facebook pueden tardar en mostrar la imagen nueva.</p>{% endif %}
+{% if error == 'imagen' %}<p class="error">No pude leer la imagen; sube un JPG o PNG.</p>{% elif error %}<p class="error">No encontré esa categoría o tienda.</p>{% endif %}
+<p class="ad-ayuda">Elige la imagen, el título y el texto que salen cuando compartes el enlace de una categoría por WhatsApp o Facebook. Lo que dejes vacío usa lo normal de la tienda. Una subcategoría sin imagen propia usa la de su categoría. La imagen se recorta sola a <b>1200 × 630</b> (horizontal): deja lo importante al centro.</p>
+
+{% if tiendas|length > 1 %}
+<form method="get" class="ad-form" style="margin-bottom:14px">
+  <label>Tienda<select name="tienda" onchange="this.form.submit()">{% for i, n in tiendas %}<option value="{{ i }}" {{ 'selected' if i == tienda }}>{{ n }}</option>{% endfor %}</select></label>
+</form>
+{% endif %}
+
+{% if actual %}
+{% set clave, sub, nombre = actual %}
+<section class="res-bloque" id="editar">
+  <h2>{{ nombre }} <a href="/admin/categorias?tienda={{ tienda }}" class="mini-link">cancelar</a></h2>
+  <p class="ad-ayuda">Enlace: <b>{{ sitio }}/categoria/{{ clave }}{{ '/' ~ sub if sub }}</b></p>
+  <form method="post" action="/admin/categorias/guardar" enctype="multipart/form-data" class="ad-form">
+    <input type="hidden" name="tienda" value="{{ tienda }}"><input type="hidden" name="clave" value="{{ clave }}"><input type="hidden" name="sub" value="{{ sub }}">
+    <label>Imagen al compartir (JPG o PNG, horizontal)<input name="imagen" type="file" accept="image/jpeg,image/png,image/webp"></label>
+    {% if f and f.imagen %}<div><small>Imagen actual</small><img src="{{ f.imagen }}" alt="" style="display:block;width:100%;max-width:360px;aspect-ratio:1200/630;object-fit:cover;border-radius:6px;margin:4px 0 6px">
+      <span style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" name="quitar_imagen" value="1" id="quitarImg" style="width:auto"><label for="quitarImg" style="display:inline">Quitar imagen</label></span></div>{% endif %}
+    <label>Título <small>(opcional)</small><input name="titulo" maxlength="120" value="{{ f.titulo if f else '' }}" placeholder="{{ nombre }} · {{ dict(tiendas)[tienda].split(' (')[0] }}"></label>
+    <label style="grid-column:1/-1">Texto <small>(opcional)</small><textarea name="descripcion" rows="2" maxlength="250" placeholder="Piezas únicas a precio de rey. Envíos a todo México.">{{ f.descripcion if f else '' }}</textarea></label>
+    <button class="btn-negro">GUARDAR</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="res-bloque">
+  <ul class="vf-lista">
+    {% for k, s, n in lugares %}{% set g = guardadas.get((k, s)) %}
+    <li class="vf" id="{{ k }}-{{ s }}">
+      <div style="width:120px;flex:none">{% if g and g.imagen %}<img src="{{ g.imagen }}" alt="" style="width:120px;aspect-ratio:1200/630;object-fit:cover;border-radius:4px;display:block">{% else %}<div style="width:120px;aspect-ratio:1200/630;border-radius:4px;background:#eee;display:flex;align-items:center;justify-content:center;font-size:11px;color:#888">sin imagen</div>{% endif %}</div>
+      <div class="vf-info">{% if s %}<span style="color:#aaa">└</span> {% endif %}<b>{{ n }}</b><br><small>/categoria/{{ k }}{{ '/' ~ s if s }}{% if g and g.titulo %} · “{{ g.titulo }}”{% endif %}</small></div>
+      <div class="vf-acc"><a href="/admin/categorias?tienda={{ tienda }}&editar={{ k }}/{{ s }}#editar" class="mini">{{ 'Cambiar' if g else 'Personalizar' }}</a></div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

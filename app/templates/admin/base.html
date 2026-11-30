@@ -18,13 +18,14 @@
   <a href="/admin" class="mg-logo"><img src="/static/img/logo-blanco-420.webp" alt="ReyBasar" width="130" height="34"></a>
   <nav>
     {{ item('/admin', 'Panel', 'panel', true) }}
-    {% set en_catalogo = ruta.startswith('/admin/producto') or ruta.startswith('/admin/nuevo') %}
+    {% set en_catalogo = ruta.startswith('/admin/producto') or ruta.startswith('/admin/nuevo') or ruta.startswith('/admin/categorias') %}
     <div class="mg-grupo {{ 'activo' if en_catalogo }}">
       <button type="button" class="mg-btn" onclick="mgGrupo(this)">{{ icono('productos') }}<span>Catálogo</span></button>
       <div class="mg-sub">
         <div class="mg-sub-cab"><strong>Catálogo</strong><button type="button" aria-label="Cerrar" onclick="mgGrupo(null)">×</button></div>
         <a href="/admin/productos" class="{{ 'activo' if ruta == '/admin/productos' and not request.query_params.get('estado') }}">Productos</a>
         <a href="/admin/nuevo" class="{{ 'activo' if ruta == '/admin/nuevo' }}">Nuevo producto</a>
+        <a href="/admin/categorias" class="{{ 'activo' if ruta.startswith('/admin/categorias') }}">Categorías</a>
         <a href="/admin/productos?estado=revision" class="{{ 'activo' if request.query_params.get('estado') == 'revision' }}">En revisión</a>
         <a href="/admin/productos?estado=vendedores" class="{{ 'activo' if request.query_params.get('estado') == 'vendedores' }}">Productos de vendedores</a>
         <a href="/admin/productos?estado=consigna" class="{{ 'activo' if request.query_params.get('estado') == 'consigna' }}">Productos a consignación</a>

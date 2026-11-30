@@ -581,3 +581,19 @@ class Publicacion(Base):
     def fb_url(self) -> str:
         return f"https://www.facebook.com/{self.fb_post_id}" if self.fb_post_id else ""
 
+
+
+class CategoriaCompartir(Base):
+    """Vista previa al compartir el enlace de una categoría (WhatsApp, Facebook): imagen, título y
+    texto propios. Una por tienda: tienda 0 = Rey Basar; si no, el id del vendedor con marca propia."""
+    __tablename__ = "categoria_compartir"
+    __table_args__ = (UniqueConstraint("tienda", "clave", "sub"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tienda: Mapped[int] = mapped_column(Integer, default=0, index=True)
+    clave: Mapped[str] = mapped_column(String(20))
+    sub: Mapped[str] = mapped_column(String(20), default="")
+    imagen: Mapped[str] = mapped_column(String(200), default="")  # /media/categorias/<archivo>.jpg
+    titulo: Mapped[str] = mapped_column(String(120), default="")
+    descripcion: Mapped[str] = mapped_column(String(250), default="")
+    actualizado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)

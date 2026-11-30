@@ -13,8 +13,9 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="{{ M.nombre }}">
 <meta property="og:title" content="{% block og_titulo %}{{ M.nombre }} · Ropa y juguetes nuevos y seminuevos{% endblock %}">
-<meta property="og:description" content="Piezas únicas a precio de rey. Envíos a todo México.">
+<meta property="og:description" content="{% block og_descripcion %}Piezas únicas a precio de rey. Envíos a todo México.{% endblock %}">
 <meta property="og:image" content="{% block og_imagen %}{{ request.base_url }}static/img/compartir.jpg{% endblock %}">
+{% block og_extra %}{% endblock %}
 <link rel="preload" href="/static/fonts/TitilliumWeb-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/TitilliumWeb-Bold.woff2" as="font" type="font/woff2" crossorigin>
 {% if M.es_rb %}<script type="application/ld+json">
