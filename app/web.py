@@ -3,7 +3,6 @@ from urllib.parse import quote
 
 from fastapi import HTTPException, Request
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import func, select
 
 from . import config
 from .auth import usuario_actual, usuario_staff
@@ -70,19 +69,15 @@ def o404(obj):
 
 
 def menu_categorias(db) -> list[tuple[str, str]]:
-    """Categorías del menú: todas, excepto 'demo' si no tiene productos visibles."""
-    hay_demo = db.scalar(select(func.count()).select_from(Producto).where(
-        Producto.categoria == "demo", Producto.visible.is_(True)))
-    from .marca import marca_actual
-    if not marca_actual.get().es_rb:  # tienda con marca propia: solo categorías con productos suyos
-        from . import catalogo
-        con = set(db.scalars(catalogo._base().with_only_columns(Producto.categoria).distinct()))
-        return [(k, n) for k, n in CATEGORIAS if k in con]
-    return [(k, n) for k, n in CATEGORIAS if k != "demo" or hay_demo]
+    """Categorías del menú: solo las que tienen productos a la venta en esta tienda
+    (cuentan los de sus subcategorías). Una categoría vacía no se muestra."""
+    from . import catalogo
+    con = set(db.scalars(catalogo._base().with_only_columns(Producto.categoria).distinct()))
+    return [(k, n) for k, n in CATEGORIAS if k in con]
 
 
 def subcategorias_tienda(db) -> dict:
-    """Tienda con marca propia: solo las subcategorías donde tiene productos (dama incluye dama_*)."""
+    """Solo las subcategorías con productos a la venta en esta tienda (dama incluye dama_*)."""
     from . import catalogo
     con = {sc or "" for sc in db.scalars(catalogo._base().with_only_columns(Producto.subcategoria).distinct())}
     return {c: [(k, n) for k, n in subs if any(x == k or x.startswith(k + "_") for x in con)]
@@ -97,8 +92,8 @@ def render(request: Request, nombre: str, status_code: int = 200, **ctx):
         ctx.setdefault("menu", menu_categorias(db))
         from .marca import marca_actual
         ctx.setdefault("M", marca_actual.get())
-        if not ctx["M"].es_rb:
-            ctx.setdefault("SUBCATEGORIAS", subcategorias_tienda(db))
+        if nombre.split("/")[0] not in ("admin", "vendedor"):  # el admin necesita la lista completa
+            ctx.setdefault("SUBCATEGORIAS", subcategorias_tienda(db))  # tienda: sin subcategorías vacías
         return templates.TemplateResponse(request, nombre, ctx, status_code=status_code)
     finally:
         db.close()

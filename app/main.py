@@ -64,10 +64,11 @@ def inicio(request: Request, db=Depends(get_db)):
     destacados = catalogo.listar(db, destacados=True, limite=12)
     nuevos = catalogo.listar(db, limite=12)
     hero = (destacados or nuevos)[:7]
-    tiles_ok = None  # Rey Basar: los 5 mosaicos de siempre
-    if not marca_actual.get().es_rb:  # tienda con marca propia: solo mosaicos con productos suyos
-        filas = db.execute(catalogo._base().with_only_columns(Producto.categoria, Producto.subcategoria).distinct()).all()
-        tiles_ok = {c for c, _ in filas} | {(sc or "").split("_")[0] for c, sc in filas if c == "ropa"}
+    # Solo mosaicos de categorías con productos a la venta (dama cuenta dama_accesorios).
+    filas = db.execute(catalogo._base().with_only_columns(Producto.categoria, Producto.subcategoria).distinct()).all()
+    tiles_ok = {c for c, _ in filas} | {(sc or "").split("_")[0] for c, sc in filas if c == "ropa"}
+    if marca_actual.get().es_rb and {"juguetes", "caballero", "dama", "ninos", "ninas"} <= tiles_ok:
+        tiles_ok = None  # Rey Basar con las 5 llenas: el mosaico de siempre
     return render(request, "inicio.html", hero=hero, banners=BANNERS if marca_actual.get().es_rb else [],
                   tiles_ok=tiles_ok,
                   hay_productos=bool(nuevos),
@@ -90,11 +91,10 @@ def categoria(request: Request, clave: str, sub: str = "", condicion: str = "", 
     if sub and sub not in dict(subs):   # subcategoría que ya no existe → a la categoría
         return RedirectResponse(f"/categoria/{clave}", 301)
     productos = catalogo.listar(db, categoria=clave, subcategoria=sub or None, condicion=condicion or None,
-                                orden=orden)
+                                orden=orden, por_nivel=True)
     titulo = CATEGORIA_NOMBRE[clave] + (f" · {dict(subs)[sub]}" if sub else "")
-    if not marca_actual.get().es_rb:  # tienda con marca propia: solo subcategorías con productos suyos
-        from .web import subcategorias_tienda
-        subs = subcategorias_tienda(db).get(clave, [])
+    from .web import subcategorias_tienda  # solo subcategorías con productos
+    subs = subcategorias_tienda(db).get(clave, [])
     return render(request, "listado.html", titulo=titulo, clave=clave, sub=sub, subs=subs,
                   productos=productos, condicion=condicion, orden=orden)
 

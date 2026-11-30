@@ -5,7 +5,7 @@ import uuid
 from pathlib import Path
 
 from PIL import Image, ImageOps
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, case, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .config import CATEGORIA_NOMBRE, MEDIA_DIR
@@ -152,10 +152,19 @@ def en_tienda(db: Session, p: Producto) -> bool:
     return m.es_rb or db.scalar(select(Producto.id).where(Producto.id == p.id, en_catalogo_de(m.vid))) is not None
 
 
+def _nivel(subcategoria: str | None):
+    """0 = asignado directo a lo que se ve; 1, 2… = subcategorías cada vez más profundas."""
+    sub = subcategoria or ""
+    sin_guion = ~Producto.subcategoria.like("%\\_%", escape="\\")
+    if sub:
+        return case((Producto.subcategoria == sub, 0), else_=1)
+    return case((Producto.subcategoria == "", 0), (sin_guion, 1), else_=2)
+
+
 def listar(db: Session, *, categoria: str | None = None, subcategoria: str | None = None,
            condicion: str | None = None,
            texto: str | None = None, orden: str = "nuevos", limite: int | None = None,
-           destacados: bool = False, descuentos: bool = False) -> list[Producto]:
+           destacados: bool = False, descuentos: bool = False, por_nivel: bool = False) -> list[Producto]:
     q = _base()
     if categoria:
         q = q.where(Producto.categoria == categoria)
@@ -175,6 +184,10 @@ def listar(db: Session, *, categoria: str | None = None, subcategoria: str | Non
         if m:
             filtros.append(Producto.id == int(m.group(1)))
         q = q.where(or_(*filtros))
+    if categoria and por_nivel and orden not in ("precio_asc", "precio_desc"):
+        # Primero los productos de la categoría/subcategoría que se está viendo y después
+        # los de sus subcategorías (ej. en Dama: primero la ropa de Dama, luego Dama · Accesorios).
+        q = q.order_by(_nivel(subcategoria))
     q = q.order_by({"precio_asc": Producto.precio.asc(), "precio_desc": Producto.precio.desc()}
                    .get(orden, Producto.id.desc()))
     if limite:
