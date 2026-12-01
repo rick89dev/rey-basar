@@ -1,6 +1,6 @@
 {% extends "vendedor/base.html" %}
 {% block contenido %}
-{% if ok == 'guardado' %}<p class="ok">Producto guardado ✓ Ya está publicado en la tienda. {% if request.query_params.get('pid') %}<a href="/vendedor/producto/{{ request.query_params.get('pid')|int }}">Abrirlo de nuevo</a>{% endif %}</p>{% elif ok == 'incluido' %}<p class="ok">Producto incluido ✓</p>{% elif ok == 'quitado' %}<p class="ok">Producto quitado de tu catálogo.</p>{% endif %}
+{% if ok == 'guardado' %}<p class="ok">Producto guardado ✓ Ya está publicado en la tienda. {% if request.query_params.get('pid') %}<a href="/vendedor/producto/{{ request.query_params.get('pid')|int }}">Abrirlo de nuevo</a>{% endif %}</p>{% elif ok == 'incluido' %}<p class="ok">Producto incluido ✓</p>{% elif ok == 'eliminado' %}<p class="ok">Producto eliminado ✓</p>{% elif ok == 'quitado' %}<p class="ok">Producto quitado de tu catálogo.</p>{% endif %}
 <div class="res-cab"><h1>Catálogo</h1><div class="res-acciones">
   {% if tab == 'otros' %}<a href="/vendedor/otros" class="btn-negro">+ AGREGAR PRODUCTOS DE OTROS</a>{% else %}<a href="/vendedor/nuevo" class="btn-negro">+ NUEVO PRODUCTO</a>{% endif %}
 </div></div>

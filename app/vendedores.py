@@ -422,14 +422,15 @@ async def producto_nuevo(request: Request, v: Vendedor = Depends(vendedor_requer
 
 
 @router_panel.get("/producto/{pid}", response_class=HTMLResponse)
-def producto_editar_form(request: Request, pid: int, ok: str = "", v: Vendedor = Depends(vendedor_requerido),
+def producto_editar_form(request: Request, pid: int, ok: str = "", error: str = "",
+                         v: Vendedor = Depends(vendedor_requerido),
                          db=Depends(get_db)):
     p = _producto_mio(db, v, pid)
     f = dict(nombre=p.nombre, categoria=p.categoria, subcategoria=p.subcategoria, condicion=p.condicion,
              talla=p.talla, marca=p.marca, descripcion=p.descripcion, precio=p.precio,
              costo="" if p.costo is None else p.costo, piezas=p.piezas, reventa=p.reventa,
              reventa_tipo=p.reventa_tipo, reventa_monto=p.reventa_monto or "", precio_antes=p.precio_antes or "")
-    return render(request, "vendedor/editar.html", v=v, p=p, f=f, ok=ok, error="")
+    return render(request, "vendedor/editar.html", v=v, p=p, f=f, ok=ok, error=error)
 
 
 @router_panel.post("/producto/{pid}", response_class=HTMLResponse)
@@ -452,6 +453,43 @@ async def producto_editar(request: Request, pid: int, v: Vendedor = Depends(vend
         catalogo.agregar_fotos(db, p, datos)
         db.commit()
     return RedirectResponse(f"/vendedor/catalogo?ok=guardado&pid={p.id}", 303)
+
+
+def _foto_mia(db, v: Vendedor, fid: int):
+    from .db import Foto
+    f = db.get(Foto, fid)
+    if not f or not f.producto or f.producto.vendedor_id != v.id:  # foto de otro: como si no existiera
+        raise HTTPException(404)
+    return f
+
+
+@router_panel.post("/foto/{fid}/principal")
+def foto_principal(fid: int, v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    from . import catalogo
+    f = _foto_mia(db, v, fid)
+    catalogo.hacer_principal(db, f.producto, fid)
+    return RedirectResponse(f"/vendedor/producto/{f.producto_id}?ok=foto", 303)
+
+
+@router_panel.post("/foto/{fid}/quitar")
+def foto_quitar(fid: int, v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    from . import catalogo
+    f = _foto_mia(db, v, fid)
+    pid = f.producto_id
+    catalogo.quitar_foto(db, f)
+    return RedirectResponse(f"/vendedor/producto/{pid}?ok=foto", 303)
+
+
+@router_panel.post("/producto/{pid}/eliminar")
+def producto_eliminar(pid: int, v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    from . import catalogo
+    p = _producto_mio(db, v, pid)
+    if catalogo.tiene_ventas(db, p) or p.apartadas:
+        return RedirectResponse(f"/vendedor/producto/{pid}?error=" + quote(
+            "Este producto ya tiene ventas o pedidos, así que no se puede borrar (se descuadran las cuentas). "
+            "Si ya no lo tienes, baja las piezas a las que ya vendiste."), 303)
+    catalogo.eliminar(db, p)
+    return RedirectResponse("/vendedor/catalogo?ok=eliminado", 303)
 
 
 @router_panel.post("/ia/ficha")

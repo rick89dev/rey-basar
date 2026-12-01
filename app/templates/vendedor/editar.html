@@ -1,6 +1,6 @@
 {% extends "vendedor/base.html" %}
 {% block contenido %}
-{% if ok %}<p class="ok">Cambios guardados ✓</p>{% endif %}
+{% if ok == 'foto' %}<p class="ok">Fotos actualizadas ✓</p>{% elif ok %}<p class="ok">Cambios guardados ✓</p>{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 <div class="res-cab">
   <h1>{{ p.nombre if p else 'Nuevo producto' }}</h1>
@@ -8,7 +8,25 @@
 </div>
 {% if p and p.en_revision %}<p class="ad-ayuda">⏳ <b>En revisión.</b> Rey Basar lo está revisando; en cuanto lo apruebe aparece en la tienda.</p>{% elif p and not p.visible %}<p class="ad-ayuda">Este producto está <b>oculto</b> en la tienda. Escríbenos si quieres que se vuelva a mostrar.</p>{% endif %}
 
-{% if p and p.fotos %}<div class="ad-fotos">{% for ft in p.fotos %}<figure><img src="{{ ft.url }}" alt=""></figure>{% endfor %}</div>{% endif %}
+{% if p and p.fotos %}
+<div class="ad-fotos">
+  {% for ft in p.fotos %}
+  <figure>
+    <img src="{{ ft.url }}" alt="">
+    <figcaption>
+      {% if loop.first %}<span class="tag">Principal</span>{% else %}
+      <form method="post" action="/vendedor/foto/{{ ft.id }}/principal"><button class="mini">Hacer principal</button></form>{% endif %}
+      <form method="post" action="/vendedor/foto/{{ ft.id }}/quitar" onsubmit="return confirm('¿Quitar esta foto?')"><button class="mini rojo">Quitar</button></form>
+    </figcaption>
+  </figure>
+  {% endfor %}
+</div>
+{% endif %}
 
 {% with es_vendedor=true %}{% include "admin/_form_producto.html" %}{% endwith %}
+{% if p %}
+<form method="post" action="/vendedor/producto/{{ p.id }}/eliminar" onsubmit="return confirm('¿Eliminar {{ p.nombre|e }} y sus fotos? No se puede deshacer.')" class="ad-eliminar">
+  <button class="mini rojo">Eliminar producto</button>
+</form>
+{% endif %}
 {% endblock %}

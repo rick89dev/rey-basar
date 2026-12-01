@@ -113,6 +113,10 @@ def tiene_ventas(db: Session, p: Producto) -> bool:
 
 
 def eliminar(db: Session, p: Producto) -> None:
+    from .db import CatalogoVendedor
+    # Quitarlo también de los catálogos de reventa de otros vendedores (SQLite no borra en cascada).
+    for c in db.scalars(select(CatalogoVendedor).where(CatalogoVendedor.producto_id == p.id)):
+        db.delete(c)
     for f in p.fotos:
         _borrar_archivo(f.archivo)
     db.delete(p)
