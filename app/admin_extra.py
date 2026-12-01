@@ -10,7 +10,7 @@ from .auth import usuario_staff
 from . import catalogo
 from datetime import datetime
 
-from .db import CATEGORIAS_GASTO, ESTADOS_PEDIDO, METODOS_PAGO, Gasto, Pedido, Usuario, Venta
+from .db import CATEGORIAS_GASTO, ESTADOS_PEDIDO, METODOS_PAGO, Gasto, Pedido, Proveedor, Usuario, Venta
 from .web import get_db, o404, render
 
 router = APIRouter(prefix="/admin")
@@ -157,6 +157,10 @@ def _fecha(v: str) -> datetime:
         return datetime.now()
 
 
+def _proveedores(db) -> list:
+    return list(db.scalars(select(Proveedor).order_by(Proveedor.activo.desc(), Proveedor.nombre)))
+
+
 def _gasto_admin(db, gid: int):
     """Solo gastos de Rey Basar; los de los vendedores son suyos."""
     g = db.get(Gasto, gid)
@@ -164,29 +168,31 @@ def _gasto_admin(db, gid: int):
 
 
 @router.get("/gastos", response_class=HTMLResponse)
-def gastos(request: Request, categoria: str = "", editar: int = 0, ok: str = "", error: str = "",
-           yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    q = select(Gasto).where(Gasto.vendedor_id.is_(None)).order_by(Gasto.fecha.desc(), Gasto.id.desc())
+def gastos(request: Request, categoria: str = "", proveedor: int = 0, editar: int = 0, ok: str = "",
+           error: str = "", yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    prov = db.get(Proveedor, proveedor) if proveedor else None
+    base = [Gasto.vendedor_id.is_(None)] + ([Gasto.proveedor_id == prov.id] if prov else [])
+    q = select(Gasto).where(*base).order_by(Gasto.fecha.desc(), Gasto.id.desc())
     if categoria:
         q = q.where(Gasto.categoria == categoria)
     lista = list(db.scalars(q))
-    por_cat = dict(db.execute(select(Gasto.categoria, func.sum(Gasto.monto)).where(Gasto.vendedor_id.is_(None))
+    por_cat = dict(db.execute(select(Gasto.categoria, func.sum(Gasto.monto)).where(*base)
                               .group_by(Gasto.categoria)).all())
     total = sum(por_cat.values())
     por_mes = {}
-    for g in db.scalars(select(Gasto).where(Gasto.vendedor_id.is_(None))).all():
+    for g in db.scalars(select(Gasto).where(*base)).all():
         k = g.fecha.strftime("%Y-%m")
         por_mes[k] = por_mes.get(k, 0) + g.monto
     return render(request, "admin/gastos.html", gastos=lista, categoria=categoria, cats=CATEGORIAS_GASTO,
                   por_cat=por_cat, total=total, por_mes=sorted(por_mes.items(), reverse=True)[:6],
                   editar=_gasto_admin(db, editar) if editar else None, ok=ok, error=error,
-                  hoy=datetime.now().strftime("%Y-%m-%d"))
+                  hoy=datetime.now().strftime("%Y-%m-%d"), prov=prov, proveedores=_proveedores(db))
 
 
 @router.post("/gastos")
 def guardar_gasto(concepto: str = Form(...), monto: str = Form(...), categoria: str = Form("otros"),
                   fecha: str = Form(""), nota: str = Form(""), gid: int = Form(0), volver: str = Form(""),
-                  yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+                  proveedor_id: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     try:
         cantidad = _monto(monto)
     except ValueError:
@@ -199,6 +205,8 @@ def guardar_gasto(concepto: str = Form(...), monto: str = Form(...), categoria: 
     g.categoria = categoria if categoria in dict(CATEGORIAS_GASTO) else "otros"
     g.fecha = _fecha(fecha)
     g.nota = nota.strip()[:250]
+    pv = db.get(Proveedor, int(proveedor_id)) if proveedor_id.strip().isdigit() else None
+    g.proveedor_id = pv.id if pv else None
     if not gid:
         db.add(g)
     db.commit()

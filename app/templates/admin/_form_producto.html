@@ -22,6 +22,7 @@
   <fieldset class="ancho precios">
     <legend>Precio e inventario</legend>
     {% if not es_vendedor %}<label>Origen<select name="origen" id="origen">{% for k, n in cfg.ORIGENES %}<option value="{{ k }}" {{ 'selected' if p and p.origen == k }}>{{ n }}</option>{% endfor %}</select></label>{% endif %}
+    {% if not es_vendedor %}<label id="campoProveedor">Proveedor <small>(dónde lo compré)</small><select name="proveedor_id" id="fProveedor"><option value="">— sin proveedor —</option>{% for pv in proveedores or [] %}{% if pv.activo or (p and p.proveedor_id == pv.id) %}<option value="{{ pv.id }}" {{ 'selected' if p and p.proveedor_id == pv.id }}>{{ pv.nombre }}{% if not pv.activo %} (inactivo){% endif %}</option>{% endif %}{% endfor %}</select><small><a href="/admin/proveedores?editar=nuevo#editar" target="_blank">+ Nuevo proveedor</a><small> (se abre en otra pestaña; al guardarlo, recarga esta)</small></small></label>{% endif %}
     <label id="campoCosto">Pagué por pieza<input name="costo" id="fCosto" type="number" min="0" value="{{ V('costo', '') }}" placeholder="Ej. 100"></label>
     <label>Precio de venta<input name="precio" id="fPrecio" type="number" min="0" required value="{{ V('precio', '') }}" placeholder="Ej. 200"></label>
     <label>Piezas compradas<input name="piezas" id="fPiezas" type="number" min="1" required value="{{ V('piezas', 1) }}"></label>
@@ -55,7 +56,8 @@ function calc(){
   const consigna=!!o&&o.value==='consigna', externo=!!o&&o.value==='vendedor';
   if(o){ $('campoVendedor').style.display=consigna?'':'none';
     $('campoCuenta').style.display=externo?'':'none';
-    $('fVendedorId').required=externo; }
+    $('fVendedorId').required=externo;
+    $('campoProveedor').style.display=(o.value==='propio')?'':'none'; }
   $('campoCosto').style.display=consigna?'none':'';
   const c=parseFloat($('fCosto').value), pr=parseFloat($('fPrecio').value), n=parseInt($('fPiezas').value)||1, out=$('calcMargen');
   if(consigna){out.innerHTML='Consignación: no cuenta como inversión.';return;}

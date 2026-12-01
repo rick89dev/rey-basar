@@ -204,8 +204,10 @@ def por_slug(db: Session, slug: str) -> Producto | None:
                      .where(Producto.slug == slug))
 
 
-def todos_admin(db: Session, texto: str = "", estado: str = "") -> list[Producto]:
+def todos_admin(db: Session, texto: str = "", estado: str = "", proveedor: int | None = None) -> list[Producto]:
     q = select(Producto).options(selectinload(Producto.fotos)).order_by(Producto.id.desc())
+    if proveedor:
+        q = q.where(Producto.proveedor_id == proveedor)
     if texto:
         like = f"%{texto}%"
         m = re.fullmatch(r"(?i)rb-?0*(\d+)", texto.strip())
@@ -242,6 +244,9 @@ def recalcular(db: Session, p: Producto) -> None:
     p.apartadas = db.scalar(select(func.coalesce(func.sum(PedidoItem.cantidad), 0))
                             .join(Pedido, Pedido.id == PedidoItem.pedido_id)
                             .where(PedidoItem.producto_id == p.id, Pedido.estado.in_(PEDIDO_ABIERTO))) or 0
+    from .db import Apartado  # apartados con abonos (Admin › Apartados): la pieza no se vende a nadie más
+    p.apartadas += db.scalar(select(func.coalesce(func.sum(Apartado.cantidad), 0))
+                             .where(Apartado.producto_id == p.id, Apartado.estado == "activo")) or 0
     p.vendido = p.vendidas >= (p.piezas or 0)
     p.apartado = not p.vendido and p.disponibles == 0
 
@@ -273,8 +278,11 @@ def registrar_devolucion(db: Session, v: Venta, cantidad: int, monto_por_pieza: 
     return d
 
 
-def ultimas_ventas(db: Session, limite: int = 15) -> list[Venta]:
-    return list(db.scalars(select(Venta).order_by(Venta.id.desc()).limit(limite)))
+def ultimas_ventas(db: Session, limite: int = 15, proveedor: int | None = None) -> list[Venta]:
+    q = select(Venta).order_by(Venta.id.desc()).limit(limite)
+    if proveedor:
+        q = q.join(Producto, Venta.producto_id == Producto.id).where(Producto.proveedor_id == proveedor)
+    return list(db.scalars(q))
 
 
 def borrar_venta(db: Session, v: Venta) -> None:
@@ -289,7 +297,7 @@ def ventas_de(db: Session, producto_id: int) -> list[Venta]:
     return list(db.scalars(select(Venta).where(Venta.producto_id == producto_id).order_by(Venta.id.desc())))
 
 
-def resumen_finanzas(db: Session) -> dict:
+def resumen_finanzas(db: Session, proveedor: int | None = None) -> dict:
     """
     Inversión total = mercancía (costo × piezas compradas, solo propias) + gastos de operación.
     Recuperado = el costo de las piezas propias ya vendidas.
@@ -297,14 +305,20 @@ def resumen_finanzas(db: Session) -> dict:
     Por recuperar = mercancía - recuperado (lo que tienes en piezas sin vender).
     Ganancia neta = ganancia - gastos.
     Balance = ventas de piezas propias - inversión total (negativo = números rojos).
+    Con proveedor: solo sus productos, las ventas de esos productos y los gastos ligados a él.
     """
     from .db import Gasto
-    productos = db.scalars(select(Producto)).all()
+    qp, qg, qv = select(Producto), select(func.coalesce(func.sum(Gasto.monto), 0)).where(Gasto.vendedor_id.is_(None)), select(Venta)
+    if proveedor:
+        qp = qp.where(Producto.proveedor_id == proveedor)
+        qg = qg.where(Gasto.proveedor_id == proveedor)
+        qv = qv.join(Producto, Venta.producto_id == Producto.id).where(Producto.proveedor_id == proveedor)
+    productos = db.scalars(qp).all()
     mercancia = sum(p.invertido for p in productos)
-    gastos = db.scalar(select(func.coalesce(func.sum(Gasto.monto), 0)).where(Gasto.vendedor_id.is_(None))) or 0
+    gastos = db.scalar(qg) or 0
     inversion = mercancia + gastos
     sin_costo = sum(1 for p in productos if p.origen == "propio" and p.costo is None)
-    ventas = db.scalars(select(Venta)).all()
+    ventas = db.scalars(qv).all()
     # Las ventas de vendedores externos las cobra el vendedor: no son tu dinero ni tu inversión.
     externas = [v for v in ventas if v.origen_producto == "vendedor"]
     ventas = [v for v in ventas if v.origen_producto != "vendedor"]
@@ -336,8 +350,17 @@ def resumen_finanzas(db: Session) -> dict:
         "sin_costo": sin_costo,
         # cuánto de lo que has puesto (mercancía + gastos) ya regresó en ventas
         "recuperado_pct": round(100 * cobrado_propio / inversion) if inversion else 0,
-        **_por_cobrar(db),
+        **(_por_cobrar(db) if not proveedor else {"por_cobrar": 0, "pedidos_por_cobrar": 0}),
     }
+
+
+def finanzas_por_proveedor(db: Session) -> list[tuple]:
+    """(proveedor, finanzas) de cada proveedor con productos o gastos, para la tabla del resumen."""
+    from .db import Gasto, Proveedor
+    con_algo = set(db.scalars(select(Producto.proveedor_id).where(Producto.proveedor_id.is_not(None)))) | \
+        set(db.scalars(select(Gasto.proveedor_id).where(Gasto.proveedor_id.is_not(None))))
+    provs = db.scalars(select(Proveedor).where(Proveedor.id.in_(con_algo)).order_by(Proveedor.nombre)).all()
+    return [(pv, resumen_finanzas(db, pv.id)) for pv in provs]
 
 
 def sincronizar(db: Session) -> None:

@@ -36,6 +36,9 @@ class Producto(Base):
     # Marketplace: cuenta del vendedor externo dueño del producto (origen = "vendedor").
     vendedor_id: Mapped[int | None] = mapped_column(ForeignKey("vendedores.id", ondelete="SET NULL"),
                                                     nullable=True, index=True)
+    # Proveedor: dónde compró Rey Basar la pieza (solo productos propios; lo ve únicamente el admin).
+    proveedor_id: Mapped[int | None] = mapped_column(ForeignKey("proveedores.id", ondelete="SET NULL"),
+                                                     nullable=True, index=True)
     # Lo que sube un vendedor queda oculto "en revisión" hasta que el admin lo aprueba.
     en_revision: Mapped[bool] = mapped_column(Boolean, default=False)
     # Reventa: el dueño permite que otros vendedores lo vendan y les ofrece una comisión.
@@ -55,6 +58,7 @@ class Producto(Base):
     fotos: Mapped[list["Foto"]] = relationship(
         back_populates="producto", cascade="all, delete-orphan", order_by="Foto.orden")
     cuenta_vendedor: Mapped["Vendedor | None"] = relationship(back_populates="productos")
+    proveedor: Mapped["Proveedor | None"] = relationship(back_populates="productos")
 
     @property
     def comision_reventa(self) -> int:
@@ -141,6 +145,23 @@ class Producto(Base):
         if self.precio_antes and self.precio_antes > self.precio:
             return round(100 * (self.precio_antes - self.precio) / self.precio_antes)
         return 0
+
+
+class Proveedor(Base):
+    """Admin → Catálogo → Proveedores: dónde compra Rey Basar su mercancía (tianguis, mayorista,
+    tienda, persona…). Cada producto propio puede decir de qué proveedor salió."""
+    __tablename__ = "proveedores"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(120))
+    contacto: Mapped[str] = mapped_column(String(120), default="")   # persona con quien tratas
+    telefono: Mapped[str] = mapped_column(String(20), default="")
+    direccion: Mapped[str] = mapped_column(String(250), default="")  # dirección, tianguis, página web…
+    notas: Mapped[str] = mapped_column(Text, default="")
+    activo: Mapped[bool] = mapped_column(Boolean, default=True)      # inactivo = ya no sale en el select
+    creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    productos: Mapped[list["Producto"]] = relationship(back_populates="proveedor")
 
 
 class Foto(Base):
@@ -318,10 +339,18 @@ class Gasto(Base):
     # Marketplace: gasto de un vendedor externo (solo él lo ve; no cuenta en las cuentas de Rey Basar).
     vendedor_id: Mapped[int | None] = mapped_column(ForeignKey("vendedores.id", ondelete="CASCADE"),
                                                     nullable=True, index=True)
+    # Gasto ligado a un proveedor (p. ej. viáticos para ir a surtir con él). Solo gastos de Rey Basar.
+    proveedor_id: Mapped[int | None] = mapped_column(ForeignKey("proveedores.id", ondelete="SET NULL"),
+                                                     nullable=True, index=True)
+
+    proveedor: Mapped["Proveedor | None"] = relationship()
 
     @property
     def categoria_nombre(self) -> str:
         return {**dict(CATEGORIAS_GASTO), **dict(CATEGORIAS_GASTO_VENDEDOR)}.get(self.categoria, self.categoria)
+
+
+SIN_CORREO = "@sin-correo.local"  # correo interno de clientes dados de alta sin correo
 
 
 class Usuario(Base):
@@ -350,6 +379,15 @@ class Usuario(Base):
     @property
     def primer_nombre(self) -> str:
         return (self.nombre or "").split(" ")[0]
+
+    @property
+    def sin_correo(self) -> bool:
+        """Cliente que el admin dio de alta sin correo (p. ej. para un apartado)."""
+        return (self.email or "").endswith(SIN_CORREO)
+
+    @property
+    def correo(self) -> str:
+        return "" if self.sin_correo else self.email
 
 
 COMISIONES = [("venta", "Porcentaje por venta"), ("mensual", "Cuota mensual")]
@@ -597,3 +635,80 @@ class CategoriaCompartir(Base):
     titulo: Mapped[str] = mapped_column(String(120), default="")
     descripcion: Mapped[str] = mapped_column(String(250), default="")
     actualizado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
+ESTADOS_APARTADO = [("activo", "Apartado"), ("liquidado", "Liquidado"), ("cancelado", "Cancelado")]
+
+
+class Apartado(Base):
+    """Admin → Apartados: una persona aparta una pieza y la va pagando en abonos.
+    Mientras está activo, la pieza cuenta como apartada (no se puede vender a nadie más).
+    Al liquidarlo se registra la venta. El cliente lo ve en su cuenta si su WhatsApp coincide."""
+    __tablename__ = "apartados"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    producto_id: Mapped[int | None] = mapped_column(ForeignKey("productos.id", ondelete="SET NULL"),
+                                                    nullable=True, index=True)
+    # Cliente dado de alta (obligatorio al crear). nombre/telefono son copia para el historial.
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"),
+                                                   nullable=True, index=True)
+    nombre: Mapped[str] = mapped_column(String(120))
+    telefono: Mapped[str] = mapped_column(String(20), index=True)   # 10 dígitos
+    cantidad: Mapped[int] = mapped_column(Integer, default=1)
+    precio: Mapped[int] = mapped_column(Integer)                    # total acordado (todas las piezas)
+    fecha_limite: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    estado: Mapped[str] = mapped_column(String(12), default="activo", index=True)
+    notas: Mapped[str] = mapped_column(Text, default="")
+    # Copia del producto por si después se borra
+    producto_nombre: Mapped[str] = mapped_column(String(160), default="")
+    producto_sku: Mapped[str] = mapped_column(String(20), default="")
+    producto_foto: Mapped[str] = mapped_column(String(300), default="")
+    venta_id: Mapped[int | None] = mapped_column(ForeignKey("ventas.id", ondelete="SET NULL"), nullable=True)
+    creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    cerrado: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    producto: Mapped["Producto | None"] = relationship()
+    cliente: Mapped["Usuario | None"] = relationship()
+    abonos: Mapped[list["Abono"]] = relationship(back_populates="apartado", cascade="all, delete-orphan",
+                                                 order_by="Abono.fecha")
+
+    @property
+    def folio(self) -> str:
+        return f"A-{self.id:04d}"
+
+    @property
+    def estado_nombre(self) -> str:
+        return dict(ESTADOS_APARTADO).get(self.estado, self.estado)
+
+    @property
+    def pagado(self) -> int:
+        return sum(a.monto for a in self.abonos)
+
+    @property
+    def saldo(self) -> int:
+        return max((self.precio or 0) - self.pagado, 0)
+
+    @property
+    def pagado_pct(self) -> int:
+        return min(100, round(100 * self.pagado / self.precio)) if self.precio else 0
+
+    @property
+    def vencido(self) -> bool:
+        return self.estado == "activo" and self.fecha_limite is not None and self.fecha_limite.date() < datetime.now().date()
+
+
+class Abono(Base):
+    __tablename__ = "abonos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    apartado_id: Mapped[int] = mapped_column(ForeignKey("apartados.id", ondelete="CASCADE"), index=True)
+    monto: Mapped[int] = mapped_column(Integer)
+    metodo: Mapped[str] = mapped_column(String(20), default="efectivo")
+    fecha: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    nota: Mapped[str] = mapped_column(String(250), default="")
+
+    apartado: Mapped[Apartado] = relationship(back_populates="abonos")
+
+    @property
+    def metodo_nombre(self) -> str:
+        return dict(METODOS_PAGO).get(self.metodo, self.metodo)

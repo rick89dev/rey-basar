@@ -1,0 +1,51 @@
+{% extends "admin/base.html" %}
+{% block contenido %}
+<div class="res-cab"><h1>Proveedores</h1>{% if actual != 'nuevo' %}<a href="/admin/proveedores?editar=nuevo#editar" class="btn-negro">+ NUEVO PROVEEDOR</a>{% endif %}</div>
+{% if ok == 'borrado' %}<p class="ok">Proveedor eliminado ✓</p>{% elif ok %}<p class="ok">Guardado ✓</p>{% endif %}
+{% if error == 'nombre' %}<p class="error">Escribe el nombre del proveedor.</p>
+{% elif error == 'con_productos' %}<p class="error">No se puede eliminar porque tiene productos ligados. Desmarca “Activo” para que ya no salga en la lista al crear productos.</p>
+{% elif error %}<p class="error">No encontré ese proveedor.</p>{% endif %}
+<p class="ad-ayuda">Aquí registras dónde compras tu mercancía (mayorista, tianguis, tienda, una persona…). Luego, al crear o editar un producto <b>propio</b>, eliges su proveedor para saber de dónde salió. Solo tú los ves: los vendedores externos no.</p>
+
+{% if actual %}
+{% set pv = actual if actual != 'nuevo' else none %}
+<section class="res-bloque" id="editar">
+  <h2>{{ pv.nombre if pv else 'Nuevo proveedor' }} <a href="/admin/proveedores" class="mini-link">cancelar</a></h2>
+  <form method="post" action="/admin/proveedores/guardar" class="ad-form">
+    {% if pv %}<input type="hidden" name="pid" value="{{ pv.id }}">{% endif %}
+    <label>Nombre<input name="nombre" required maxlength="120" value="{{ pv.nombre if pv else '' }}" placeholder="Ej. Bodega de pacas Don Juan" autofocus></label>
+    <label>Contacto <small>(opcional)</small><input name="contacto" maxlength="120" value="{{ pv.contacto if pv else '' }}" placeholder="Con quién tratas"></label>
+    <label>Teléfono / WhatsApp <small>(opcional)</small><input name="telefono" maxlength="20" value="{{ pv.telefono if pv else '' }}"></label>
+    <label>Dirección o lugar <small>(opcional)</small><input name="direccion" maxlength="250" value="{{ pv.direccion if pv else '' }}" placeholder="Dirección, tianguis, página web…"></label>
+    <label class="ancho">Notas <small>(opcional)</small><textarea name="notas" rows="2" placeholder="Días que surte, precios, condiciones…">{{ pv.notas if pv else '' }}</textarea></label>
+    {% if pv %}<label class="radio ancho"><input type="checkbox" name="activo" value="1" {{ 'checked' if pv.activo }}> Activo (sale en la lista al crear o editar productos)</label>{% endif %}
+    <button class="btn-negro">GUARDAR</button>
+  </form>
+  {% if pv %}
+  <form method="post" action="/admin/proveedores/{{ pv.id }}/eliminar" onsubmit="return confirm('¿Eliminar este proveedor?')" style="margin-top:10px">
+    <button class="mini rojo">Eliminar proveedor</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="res-bloque">
+  {% if proveedores %}
+  <ul class="vf-lista">
+    {% for pv in proveedores %}{% set n = conteo.get(pv.id, 0) %}
+    <li class="vf" id="prov-{{ pv.id }}" {% if not pv.activo %}style="opacity:.55"{% endif %}>
+      <div class="vf-info"><b>{{ pv.nombre }}</b>{% if not pv.activo %} <small class="tag gris">INACTIVO</small>{% endif %}<br>
+        <small>{{ [pv.contacto, pv.telefono, pv.direccion]|select|join(' · ') or 'Sin datos de contacto' }}</small>
+        {% if pv.notas %}<br><small style="color:#777">{{ pv.notas }}</small>{% endif %}</div>
+      <div class="vf-acc">
+        {% if n %}<a href="/admin/productos?proveedor={{ pv.id }}" class="mini-link">{{ n }} producto{{ 's' if n != 1 }}</a>{% else %}<small style="color:#999">sin productos</small>{% endif %}
+        <a href="/admin/proveedores?editar={{ pv.id }}#editar" class="mini">Editar</a>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="vacio"><img src="/static/img/conejo-300.webp" alt=""><p>Todavía no tienes proveedores.</p><a href="/admin/proveedores?editar=nuevo#editar" class="btn-negro">+ NUEVO PROVEEDOR</a></div>
+  {% endif %}
+</section>
+{% endblock %}

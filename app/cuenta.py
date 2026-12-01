@@ -107,7 +107,8 @@ def salir(request: Request, siguiente: str = "/"):
 def mi_cuenta(request: Request, ok: int = 0, u: Usuario = Depends(requiere_usuario), db=Depends(get_db)):
     pedidos = list(db.scalars(select(Pedido).options(selectinload(Pedido.items))
                               .where(Pedido.usuario_id == u.id).order_by(Pedido.id.desc())))
-    return render(request, "cuenta/mi_cuenta.html", u=u, pedidos=pedidos, ok=ok)
+    from .apartados import apartados_de
+    return render(request, "cuenta/mi_cuenta.html", u=u, pedidos=pedidos, apartados=apartados_de(db, u), ok=ok)
 
 
 @router.post("/cuenta")

@@ -3,11 +3,13 @@
 {% if request.query_params.get('ok') == 'guardado' %}<p class="ok">Producto guardado ✓ {% if request.query_params.get('pid') %}<a href="/admin/producto/{{ request.query_params.get('pid')|int }}">Abrirlo de nuevo</a>{% endif %}</p>{% endif %}
 {% if request.query_params.get('error') %}<p class="error">{{ request.query_params.get('error') }}</p>{% endif %}
 
-<div class="res-cab"><h1>Productos</h1></div>
+<div class="res-cab"><h1>Productos{% if prov %} de {{ prov.nombre }}{% endif %}</h1></div>
+{% if prov %}<p class="ad-ayuda">Mostrando solo lo que compraste con el proveedor <b>{{ prov.nombre }}</b>. <a href="/admin/productos">Ver todos</a> · <a href="/admin/proveedores?editar={{ prov.id }}#editar">Ver proveedor</a></p>{% endif %}
 {% if fin.sin_costo %}<p class="aviso-costo">⚠️ {{ fin.sin_costo }} producto(s) propio(s) sin costo capturado: no cuentan en tu inversión. <a href="/admin/productos?estado=sin_costo">Ver cuáles</a></p>{% endif %}
 
 <form class="ad-filtros">
   <input name="q" value="{{ q }}" placeholder="Buscar nombre o RB-0001">
+  {% if prov %}<input type="hidden" name="proveedor" value="{{ prov.id }}">{% endif %}
   <select name="estado" onchange="this.form.submit()">
     <option value="">Todos</option>
     <option value="disponibles" {{ 'selected' if estado == 'disponibles' }}>Con piezas disponibles</option>
@@ -31,6 +33,7 @@
     <td><a href="/admin/producto/{{ p.id }}"><b>{{ p.nombre }}</b></a><br><small>{{ p.sku }} · {{ p.categoria_nombre }}{% if p.subcategoria_nombre %} {{ p.subcategoria_nombre }}{% endif %} · {{ 'Nuevo' if p.condicion == 'nuevo' else 'Seminuevo' }}{% if p.talla %} · T. {{ p.talla }}{% endif %}</small>
       {% if p.en_revision %}<br><small class="tag" style="background:#e6ac00">EN REVISIÓN</small>{% elif p.vendido %}<br><small class="tag">AGOTADO</small>{% elif p.apartado %}<br><small class="tag">APARTADO</small>{% elif not p.visible %}<br><small class="tag gris">OCULTO</small>{% endif %}
       {% if p.origen == 'consigna' %}<br><small class="tag gris">CONSIGNACIÓN{% if p.vendedor %}: {{ p.vendedor }}{% endif %}</small>{% endif %}
+      {% if p.proveedor %}<br><small class="tag gris">PROVEEDOR: {{ p.proveedor.nombre }}</small>{% endif %}
       {% if p.cuenta_vendedor %}<br><small class="tag gris">VENDEDOR: {{ p.cuenta_vendedor.nombre }}{% if not p.cuenta_vendedor.activo %} (SUSPENDIDO){% endif %}</small>{% endif %}
       {% if p.creado_por and p.creado_por not in ('admin', 'demo') %}<br><small>📱 {{ p.creado_por }}</small>{% endif %}</td>
     <td>{% if p.origen in ('consigna', 'vendedor') %}<small>—</small>{% elif p.costo is none %}<a href="/admin/producto/{{ p.id }}" class="falta">capturar</a>{% else %}{{ p.costo|pesos }}{% endif %}</td>

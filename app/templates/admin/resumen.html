@@ -6,10 +6,15 @@
 {% if request.query_params.get('ok') == 'devolucion' %}<p class="ok">Devolución registrada ✓ La pieza regresó al inventario.</p>{% endif %}
 
 <div class="res-cab">
-  <h1>Resumen de cuentas</h1>
-  <div class="res-acciones"><a href="/admin/nuevo" class="btn-negro">+ PRODUCTO</a><a href="#nuevo-gasto" class="btn-negro-borde" onclick="document.getElementById('nuevo-gasto').open=true">+ GASTO</a></div>
+  <h1>Resumen de cuentas{% if prov %} · {{ prov.nombre }}{% endif %}</h1>
+  <div class="res-acciones">
+    {% if proveedores %}<form method="get" class="filtro-prov" style="margin:0"><select name="proveedor" onchange="this.form.submit()" aria-label="Proveedor" style="padding:8px 10px;min-width:200px;font-size:14px;border:1px solid #adadad;border-radius:0;background:#fff">
+      <option value="">Todos los proveedores</option>
+      {% for pv in proveedores %}<option value="{{ pv.id }}" {{ 'selected' if prov and prov.id == pv.id }}>{{ pv.nombre }}{% if not pv.activo %} (inactivo){% endif %}</option>{% endfor %}
+    </select><noscript><button class="mini">Ver</button></noscript></form>{% endif %}<a href="/admin/nuevo" class="btn-negro">+ PRODUCTO</a><a href="#nuevo-gasto" class="btn-negro-borde" onclick="document.getElementById('nuevo-gasto').open=true">+ GASTO</a></div>
 </div>
 
+{% if prov %}<p class="ad-ayuda">Solo cuentas de <b>{{ prov.nombre }}</b>: la mercancía que le compraste, lo que has vendido de ella y los gastos que ligaste a este proveedor. <a href="/admin">Ver todo</a> · <a href="/admin/productos?proveedor={{ prov.id }}">Sus productos</a> · <a href="/admin/gastos?proveedor={{ prov.id }}">Sus gastos</a></p>{% endif %}
 <section class="balance-grande {{ 'rojo' if fin.balance < 0 else 'verde' }}">
   <small>Balance</small>
   <b>{{ '−' if fin.balance < 0 }}{{ (fin.balance|abs)|pesos }}</b>
@@ -34,10 +39,27 @@
   <div class="fz-tarjeta {{ 'verde' if fin.ganancia > 0 }}"><small>Ganancia en ventas</small><b>{{ fin.ganancia|pesos }}</b><span>lo cobrado por encima del costo de las piezas</span></div>
   <div class="fz-tarjeta {{ 'verde' if fin.ganancia_neta > 0 else ('rojo' if fin.ganancia_neta < 0) }}"><small>Ganancia neta</small><b>{{ '−' if fin.ganancia_neta < 0 }}{{ (fin.ganancia_neta|abs)|pesos }}</b><span>ganancia en ventas − gastos{% if fin.comisiones_reventa %} − comisiones a vendedores {{ fin.comisiones_reventa|pesos }}{% endif %}</span></div>
   <div class="fz-tarjeta"><small>En mercancía</small><b>{{ fin.por_recuperar|pesos }}</b><span>por recuperar en {{ fin.piezas_existencia }} pieza(s) sin vender</span></div>
-  <a class="fz-tarjeta" href="/admin/gastos"><small>Gastos de operación</small><b>{{ fin.gastos|pesos }}</b><span>ver detalle ›</span></a>
+  <a class="fz-tarjeta" href="/admin/gastos{{ '?proveedor=' ~ prov.id if prov }}"><small>{{ 'Gastos con este proveedor' if prov else 'Gastos de operación' }}</small><b>{{ fin.gastos|pesos }}</b><span>ver detalle ›</span></a>
 </section>
 {% if fin.pedidos_por_cobrar %}<p class="aviso-cobro">💰 Tienes <b>{{ fin.por_cobrar|pesos }}</b> por cobrar en {{ fin.pedidos_por_cobrar }} pedido(s). <a href="/admin/pedidos?estado=por_cobrar">Registrar pagos ›</a></p>{% endif %}
 {% if fin.sin_costo %}<p class="aviso-costo">⚠️ {{ fin.sin_costo }} producto(s) sin costo capturado: no cuentan en tu inversión. <a href="/admin/productos?estado=sin_costo">Capturar</a></p>{% endif %}
+
+{% if por_proveedor %}
+<section class="res-bloque">
+  <h2>Por proveedor</h2>
+  <div style="overflow-x:auto"><table class="ad-tabla">
+    <thead><tr><th>Proveedor</th><th>Invertido</th><th>Recuperado</th><th>Ganancia en ventas</th><th>Gastos</th><th>Ganancia neta</th><th>Por recuperar</th></tr></thead>
+    <tbody>
+    {% for pv, f in por_proveedor %}
+    <tr><td><a href="/admin?proveedor={{ pv.id }}"><b>{{ pv.nombre }}</b></a></td>
+      <td>{{ f.inversion|pesos }}</td><td>{{ f.recuperado|pesos }}</td><td>{{ f.ganancia|pesos }}</td><td>{{ f.gastos|pesos }}</td>
+      <td><span class="{{ 'neg' if f.ganancia_neta < 0 }}">{{ '−' if f.ganancia_neta < 0 }}{{ (f.ganancia_neta|abs)|pesos }}</span></td><td>{{ f.por_recuperar|pesos }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="ad-ayuda" style="margin-top:8px">Invertido = mercancía + gastos ligados al proveedor. Lo que no tiene proveedor solo cuenta en el total de arriba.</p>
+</section>
+{% endif %}
 
 <div class="res-cols">
   <section class="res-bloque">

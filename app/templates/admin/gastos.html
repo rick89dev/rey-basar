@@ -2,7 +2,11 @@
 {% block contenido %}
 {% if ok == '1' %}<p class="ok">Gasto guardado ✓ Ya cuenta en tu inversión.</p>{% elif ok == 'borrado' %}<p class="ok">Gasto borrado.</p>{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
-<div class="res-cab"><h1>Gastos de operación</h1></div>
+<div class="res-cab"><h1>Gastos de operación{% if prov %} · {{ prov.nombre }}{% endif %}</h1>
+  {% if proveedores %}<form method="get" class="filtro-prov" style="margin:0">{% if categoria %}<input type="hidden" name="categoria" value="{{ categoria }}">{% endif %}<select name="proveedor" onchange="this.form.submit()" aria-label="Proveedor" style="padding:8px 10px;min-width:200px;font-size:14px;border:1px solid #adadad;border-radius:0;background:#fff">
+    <option value="">Todos los proveedores</option>
+    {% for pv in proveedores %}<option value="{{ pv.id }}" {{ 'selected' if prov and prov.id == pv.id }}>{{ pv.nombre }}</option>{% endfor %}
+  </select></form>{% endif %}</div>
 <p class="ad-ayuda">Todo lo que pagas para operar y no es mercancía: servidor, licencias, pasajes, publicidad, bolsas… Se suma a tu <b>inversión total</b> en el resumen.</p>
 
 <section class="res-bloque">
@@ -13,18 +17,18 @@
 <section class="finanzas finanzas-res" style="margin-top:12px">
   <div class="fz-tarjeta"><small>Total en gastos</small><b>{{ total|pesos }}</b><span>{{ gastos|length if not categoria else '' }}{{ ' registro(s)' if not categoria }}</span></div>
   {% for k, n in cats %}{% if por_cat.get(k) %}
-  <a class="fz-tarjeta {{ 'activa' if categoria == k }}" href="/admin/gastos{{ '' if categoria == k else '?categoria=' ~ k }}"><small>{{ n }}</small><b>{{ por_cat[k]|pesos }}</b><span>{{ (100 * por_cat[k] / total)|round|int }}% de tus gastos</span></a>
+  <a class="fz-tarjeta {{ 'activa' if categoria == k }}" href="/admin/gastos?{{ 'proveedor=' ~ prov.id ~ '&' if prov }}{{ '' if categoria == k else 'categoria=' ~ k }}"><small>{{ n }}</small><b>{{ por_cat[k]|pesos }}</b><span>{{ (100 * por_cat[k] / total)|round|int }}% de tus gastos</span></a>
   {% endif %}{% endfor %}
 </section>
 {% if por_mes %}<p class="por-mes">Por mes: {% for m, t in por_mes %}<span><b>{{ m[5:] }}/{{ m[:4] }}</b> {{ t|pesos }}</span>{% endfor %}</p>{% endif %}
 
 <section class="res-bloque">
-  <h2>{% if categoria %}{{ dict(cats)[categoria] }} <a href="/admin/gastos" class="mini-link">ver todos</a>{% else %}Todos los gastos{% endif %}</h2>
+  <h2>{% if categoria %}{{ dict(cats)[categoria] }} <a href="/admin/gastos{{ '?proveedor=' ~ prov.id if prov }}" class="mini-link">ver todos</a>{% else %}Todos los gastos{% endif %}</h2>
   {% if gastos %}
   <ul class="vf-lista">
     {% for g in gastos %}
     <li class="vf">
-      <div class="vf-info"><b>{{ g.concepto }}</b><br><small>{{ g.fecha.strftime('%d/%m/%Y') }} · {{ g.categoria_nombre }}{% if g.nota %} · {{ g.nota }}{% endif %}</small></div>
+      <div class="vf-info"><b>{{ g.concepto }}</b><br><small>{{ g.fecha.strftime('%d/%m/%Y') }} · {{ g.categoria_nombre }}{% if g.proveedor %} · <a href="/admin/gastos?proveedor={{ g.proveedor_id }}">{{ g.proveedor.nombre }}</a>{% endif %}{% if g.nota %} · {{ g.nota }}{% endif %}</small></div>
       <div class="vf-num"><b>{{ g.monto|pesos }}</b></div>
       <div class="vf-acc">
         <a href="/admin/gastos?editar={{ g.id }}" class="mini">Editar</a>
