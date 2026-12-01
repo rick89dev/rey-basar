@@ -35,6 +35,8 @@ Entra en <b>{{ request.base_url }}vendedor/entrar</b> · Correo: <b>{{ v.usuario
   <label>Nombre de la tienda<input name="marca_nombre" value="{{ v.marca_nombre or '' }}" placeholder="{{ v.nombre }}"></label>
   <label>WhatsApp de la tienda<input name="marca_whatsapp" value="{{ v.marca_whatsapp or '' }}" placeholder="{{ v.telefono or '10 dígitos' }}"></label>
   <label>Estilo de la tienda<select name="marca_tema">{% for k, n in temas.items() %}<option value="{{ k }}" {{ 'selected' if (v.marca_tema or '') == k }}>{{ n }}</option>{% endfor %}</select></label>
+  <label>Google Analytics (ID de medición, opcional)<input name="marca_ga" value="{{ v.marca_ga or '' }}" placeholder="G-AB12CD34EF"></label>
+  <label>Google Tag Manager (opcional)<input name="marca_gtm" value="{{ v.marca_gtm or '' }}" placeholder="GTM-AB12CD3"></label>
   <label>Color de acento<input name="marca_color" type="color" value="{{ v.marca_color or '#c9a24a' }}" style="height:44px;padding:4px;cursor:pointer"></label>
   <label>Logo (PNG sin fondo; en estilo Femenino usa uno oscuro)<input name="logo" type="file" accept="image/*"></label>
   {% if v.marca_logo %}<div><small>Logo actual</small><div style="background:#111;padding:12px;border-radius:6px;margin:4px 0 6px"><img src="{{ v.marca_logo }}" alt="Logo" style="max-height:60px;max-width:220px;display:block"></div><span style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" name="quitar_logo" value="1" id="quitarLogo" style="width:auto"><label for="quitarLogo" style="display:inline">Quitar logo</label></span></div>{% endif %}

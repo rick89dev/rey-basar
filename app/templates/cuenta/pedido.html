@@ -30,3 +30,8 @@
   </div>
 </section>
 {% endblock %}
+{% block scripts %}{% if nuevo %}
+<script>window.rbEvento && rbEvento("purchase", {transaction_id: {{ p.folio|tojson }}, currency: "MXN",
+  value: {{ p.total }}, shipping: {{ p.envio or 0 }}, items: [{% for i in p.items %}{
+  item_id: {{ i.sku|tojson }}, item_name: {{ i.nombre|tojson }}, price: {{ i.precio }}, quantity: {{ i.cantidad or 1 }}}{{ ',' if not loop.last }}{% endfor %}]});</script>
+{% endif %}{% endblock %}

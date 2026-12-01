@@ -219,6 +219,7 @@ def guardar(request: Request, vid: int, nombre: str = Form(...), telefono: str =
 @router_admin.post("/{vid}/marca", response_class=HTMLResponse)
 async def guardar_marca(request: Request, vid: int, dominio: str = Form(""), marca_nombre: str = Form(""),
                         marca_color: str = Form(""), marca_whatsapp: str = Form(""), quitar_logo: str = Form(""), marca_tema: str = Form(""),
+                        marca_ga: str = Form(""), marca_gtm: str = Form(""),
                         logo: UploadFile | None = File(None), yo: Usuario = Depends(solo_admin),
                         db=Depends(get_db)):
     """Tienda con marca propia: su dominio, nombre, logo, color y WhatsApp."""
@@ -229,6 +230,7 @@ async def guardar_marca(request: Request, vid: int, dominio: str = Form(""), mar
     dom = marca.normalizar(dominio)
     color = marca_color.strip().lower()
     wa = _telefono(marca_whatsapp)
+    ga, gtm = marca_ga.strip().upper(), marca_gtm.strip().upper()
     error = ""
     if dom and not marca.DOMINIO_RE.match(dom):
         error = "El dominio no es válido. Escríbelo así: sylene.mx"
@@ -242,6 +244,10 @@ async def guardar_marca(request: Request, vid: int, dominio: str = Form(""), mar
         error = "Estilo no válido."
     elif marca_whatsapp.strip() and len(wa) != 10:
         error = "El WhatsApp de la tienda debe tener 10 dígitos."
+    elif ga and not marca.GA_RE.match(ga):
+        error = "El ID de Google Analytics debe verse así: G-AB12CD34EF"
+    elif gtm and not marca.GTM_RE.match(gtm):
+        error = "El ID de Tag Manager debe verse así: GTM-AB12CD3"
     datos_logo = await logo.read() if logo and logo.filename else b""
     if not error and datos_logo:
         try:
@@ -261,7 +267,7 @@ async def guardar_marca(request: Request, vid: int, dominio: str = Form(""), mar
     if color == "#c9a24a":  # el valor por defecto del selector: sin color propio
         color = ""
     v.dominio, v.marca_nombre, v.marca_color, v.marca_whatsapp = dom, marca_nombre.strip()[:80], color, wa
-    v.marca_tema = marca_tema
+    v.marca_tema, v.marca_ga, v.marca_gtm = marca_tema, ga, gtm
     db.commit()
     marca.invalidar()
     return RedirectResponse(f"/admin/vendedores/{v.id}?ok=1#marca", 303)

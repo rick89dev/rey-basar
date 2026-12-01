@@ -416,6 +416,8 @@ class Vendedor(Base):
     marca_color: Mapped[str] = mapped_column(String(7), default="")
     marca_whatsapp: Mapped[str] = mapped_column(String(20), default="")
     marca_tema: Mapped[str] = mapped_column(String(20), default="")  # "" = diseño Rey Basar; "femenino"
+    marca_ga: Mapped[str] = mapped_column(String(20), default="")    # Google Analytics 4 de su tienda (G-...)
+    marca_gtm: Mapped[str] = mapped_column(String(20), default="")   # Google Tag Manager de su tienda (GTM-...)
 
     usuario: Mapped["Usuario"] = relationship()
     productos: Mapped[list["Producto"]] = relationship(back_populates="cuenta_vendedor")

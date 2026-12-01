@@ -24,18 +24,22 @@ class Marca:
     color: str             # color de acento (#rrggbb) o vacío
     dominio: str = ""
     tema: str = ""         # estilo de la tienda: "" (Rey Basar) o uno de TEMAS
+    ga: str = ""           # ID de medición de Google Analytics 4 (G-...); vacío = sin Analytics
+    gtm: str = ""          # contenedor de Google Tag Manager (GTM-...); vacío = sin Tag Manager
 
     @property
     def es_rb(self) -> bool:
         return self.vid is None
 
 
-REY_BASAR = Marca(None, "ReyBasar", "/static/img/logo-blanco-420.webp", config.WHATSAPP, "")
+REY_BASAR = Marca(None, "ReyBasar", "/static/img/logo-blanco-420.webp", config.WHATSAPP, "", ga=config.GA_ID, gtm=config.GTM_ID)
 marca_actual: contextvars.ContextVar[Marca] = contextvars.ContextVar("marca_actual", default=REY_BASAR)
 
 TEMAS = {"": "Rey Basar (clásico)", "femenino": "Femenino (boutique de mujer)"}
 _cache: dict = {"t": 0.0, "dominios": {}}
 DOMINIO_RE = re.compile(r"^(?=.{4,120}$)([a-z0-9-]+\.)+[a-z]{2,}$")
+GA_RE = re.compile(r"^G-[A-Z0-9]{4,16}$")
+GTM_RE = re.compile(r"^GTM-[A-Z0-9]{4,12}$")
 
 
 def normalizar(host: str) -> str:
@@ -65,7 +69,7 @@ def _dominios() -> dict:
                 dom = normalizar(v.dominio)
                 d[dom] = Marca(v.id, (v.marca_nombre or v.nombre).strip(), v.marca_logo or "",
                                whatsapp_de(v.marca_whatsapp or v.telefono), v.marca_color or "", dom,
-                               v.marca_tema if v.marca_tema in TEMAS else "")
+                               v.marca_tema if v.marca_tema in TEMAS else "", v.marca_ga or "", v.marca_gtm or "")
         _cache.update(t=time.time(), dominios=d)
     return _cache["dominios"]
 

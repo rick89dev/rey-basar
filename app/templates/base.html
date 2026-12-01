@@ -21,6 +21,26 @@
 {% if M.es_rb %}<script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Organization","name":"ReyBasar","url":"{{ request.base_url }}","logo":"{{ request.base_url }}static/img/logo-negro.png","telephone":"{{ cfg.TELEFONO }}","sameAs":["{{ cfg.FACEBOOK }}","{{ cfg.INSTAGRAM }}","{{ cfg.TIKTOK }}"]}
 </script>{% endif %}
+{#- Google Analytics 4 y Google Tag Manager: los IDs de la tienda que se está viendo (Rey Basar o la marca
+    propia). No se cuenta a quien trabaja en el admin. En localhost no se manda nada a Google: los eventos
+    salen en la consola del navegador. rbEvento() manda cada evento a GA4 (gtag) y al dataLayer de GTM. -#}
+{% set ga_local = request.url.hostname in ('localhost', '127.0.0.1') %}
+{% set medir = ga_local or not staff %}
+{% set ga = M.ga if medir else '' %}{% set gtm = M.gtm if medir else '' %}
+{% if ga or gtm %}<script>
+window.dataLayer = window.dataLayer || [];
+{% if ga_local %}function gtag(){console.log("[Google Analytics, prueba]", ...arguments)}{% else %}function gtag(){dataLayer.push(arguments)}{% endif %}
+{% if ga %}gtag("js", new Date()); gtag("config", "{{ ga }}");{% endif %}
+function rbEvento(e, d) {
+  {% if ga %}gtag("event", e, d);{% endif %}
+  {% if gtm %}dataLayer.push({ecommerce: null});
+  dataLayer.push(d.items ? {event: e, ecommerce: d} : Object.assign({event: e}, d));
+  {% if ga_local %}console.log("[Tag Manager, prueba]", e, d);{% endif %}{% endif %}
+}
+</script>
+{% if not ga_local %}{% if ga %}<script async src="https://www.googletagmanager.com/gtag/js?id={{ ga }}"></script>{% endif %}
+{% if gtm %}<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s);j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','{{ gtm }}');</script>{% endif %}{% endif %}
+{% endif %}
 {% block head %}{% endblock %}
 <link rel="stylesheet" href="/static/rb.css?v={{ ASSET_V.css }}">
 {% if M.tema %}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,6 +51,7 @@
 .hd-logo img{max-width:220px;object-fit:contain}</style>{% endif %}
 </head>
 <body{% if M.tema %} class="tema-{{ M.tema }}"{% endif %}>
+{% if gtm and not ga_local %}<noscript><iframe src="https://www.googletagmanager.com/ns.html?id={{ gtm }}" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>{% endif %}
 <header class="hd" id="hd">
   <div class="hd-in">
     <div class="hd-left">

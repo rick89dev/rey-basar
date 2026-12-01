@@ -67,3 +67,8 @@
 </section>
 {% endif %}
 {% endblock %}
+{% block scripts %}
+<script>window.rbEvento && rbEvento("view_item", {currency: "MXN", value: {{ p.precio }}, items: [{
+  item_id: {{ p.sku|tojson }}, item_name: {{ p.nombre|tojson }}, item_category: {{ p.categoria_nombre|tojson }},
+  item_brand: {{ (p.marca or '')|tojson }}, price: {{ p.precio }}}]});</script>
+{% endblock %}

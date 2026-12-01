@@ -46,6 +46,11 @@ FB_GRAPH = os.getenv("REYBASAR_FB_GRAPH", "https://graph.facebook.com/v23.0")
 SITIO_URL = os.getenv("REYBASAR_SITIO_URL", "https://reybasar.mx")
 IA_MODELO = os.getenv("REYBASAR_IA_MODELO", "gpt-4o")
 BOT_TOKEN = os.getenv("REYBASAR_BOT_TOKEN", "")  # Bearer para el bot de WhatsApp
+# Google Analytics 4 de reybasar.mx (ID de medición G-...). Las tiendas con marca propia ponen el suyo
+# en Admin → Vendedores → Tienda con marca propia. Vacío = sin Analytics.
+GA_ID = os.getenv("REYBASAR_GA_ID", "G-MV81W6JX6D")
+# Google Tag Manager (GTM-...): recibe los mismos eventos en el dataLayer. Vacío = sin Tag Manager.
+GTM_ID = os.getenv("REYBASAR_GTM_ID", "GTM-NGWLH7NR")
 
 WHATSAPP = os.getenv("REYBASAR_WHATSAPP", "527773525475")
 TELEFONO = os.getenv("REYBASAR_TELEFONO", "(777) 352 54 75")

@@ -8,6 +8,9 @@ const RB = (() => {
   const leer = () => { try { return JSON.parse(localStorage.getItem(CLAVE)) || []; } catch { return []; } };
   const guardar = c => { try { localStorage.setItem(CLAVE, JSON.stringify(c)); } catch {} contador(); };
   const cant = x => Math.max(1, +x.cantidad || 1);
+  // Google Analytics / Tag Manager (si la tienda tiene ID; ver rbEvento en base.html)
+  const ga = (evento, datos) => { if (window.rbEvento) rbEvento(evento, datos); };
+  const gaItem = (p, n) => ({ item_id: p.sku, item_name: p.nombre, price: +p.precio, quantity: n });
   function contador() {
     const n = leer().reduce((s, x) => s + cant(x), 0), el = $("#cartN");
     if (el) { el.textContent = n; el.hidden = !n; }
@@ -87,6 +90,7 @@ const RB = (() => {
       if (i >= 0) c[i].cantidad = Math.min(cant(c[i]) + quiero, max), c[i].max = max;
       else c.push({ ...b.dataset, cantidad: Math.min(quiero, max), max });
       guardar(c); pintar();
+      ga("add_to_cart", { currency: "MXN", value: +b.dataset.precio * quiero, items: [gaItem(b.dataset, quiero)] });
       if (inp) { inp.value = 1; if (+enCarrito() >= max) inp.disabled = true; }
     };
     if (inp && +enCarrito() >= max) inp.disabled = true;
@@ -130,6 +134,9 @@ const RB = (() => {
     f.onsubmit = async e => {
       e.preventDefault();
       const d = Object.fromEntries(new FormData(f));
+      const lista = leer();
+      ga("begin_checkout", { currency: "MXN", value: lista.reduce((s, p) => s + p.precio * cant(p), 0),
+        items: lista.map(p => gaItem(p, cant(p))) });
       const btn = $("#cEnviar"); btn.disabled = true; btn.textContent = "ENVIANDO…";
       try {
         const r = await fetch("/api/pedidos", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -168,6 +175,12 @@ const RB = (() => {
       open(`https://wa.me/${wa}?text=${encodeURIComponent(txt)}`, "_blank");
     };
   }
+
+  // Cada clic a WhatsApp (botón flotante, producto, pedido…) cuenta como contacto
+  document.addEventListener("click", e => {
+    const a = e.target.closest && e.target.closest('a[href*="wa.me/"]');
+    if (a && /wa\.me\/\d/.test(a.href)) ga("generate_lead", { metodo: "whatsapp", pagina: location.pathname });
+  });
 
   document.addEventListener("DOMContentLoaded", () => { contador(); hero(); banners(); galeria(); agregar(); });
   return { pintarCarrito, vender };
