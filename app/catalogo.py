@@ -244,9 +244,6 @@ def recalcular(db: Session, p: Producto) -> None:
     p.apartadas = db.scalar(select(func.coalesce(func.sum(PedidoItem.cantidad), 0))
                             .join(Pedido, Pedido.id == PedidoItem.pedido_id)
                             .where(PedidoItem.producto_id == p.id, Pedido.estado.in_(PEDIDO_ABIERTO))) or 0
-    from .db import Apartado  # apartados con abonos (Admin › Apartados): la pieza no se vende a nadie más
-    p.apartadas += db.scalar(select(func.coalesce(func.sum(Apartado.cantidad), 0))
-                             .where(Apartado.producto_id == p.id, Apartado.estado == "activo")) or 0
     p.vendido = p.vendidas >= (p.piezas or 0)
     p.apartado = not p.vendido and p.disponibles == 0
 

@@ -1,10 +1,13 @@
 {% extends "base.html" %}
 {% from "_tarjeta.html" import fila, tarjeta %}
 {% block head %}
+{% if M.es_rb %}<link rel="preload" as="image" href="/static/img/tienda/slider/piezas-unicas-escritorio.webp" media="(min-width:768px)" fetchpriority="high"><link rel="preload" as="image" href="/static/img/tienda/slider/piezas-unicas-movil.webp" media="(max-width:767px)" fetchpriority="high">{% else %}
 <link rel="preload" as="image" imagesrcset="/static/img/banners/inicio-movil-480.webp 480w, /static/img/banners/inicio-movil.webp 800w" imagesizes="100vw" media="(max-width:760px)" fetchpriority="high">
 <link rel="preload" as="image" imagesrcset="/static/img/banners/inicio-1000.webp 1000w, /static/img/banners/inicio.webp 1600w" imagesizes="(max-width:1280px) 100vw, 1280px" media="(min-width:761px)" fetchpriority="high">
+{% endif %}
 {% endblock %}
 {% block contenido %}
+{% if M.es_rb %}{% include "tienda/inicio.html" %}{% else %}
 
 {# Banners siempre arriba #}
 {% if banners %}
@@ -97,4 +100,5 @@
 
 {{ fila('Nuevos', nuevos, '', '/nuevos') }}
 {{ fila('Seminuevos', usados, '', '/usados') }}
+{% endif %}
 {% endblock %}

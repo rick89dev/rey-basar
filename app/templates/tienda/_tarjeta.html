@@ -1,0 +1,44 @@
+{#- Tarjeta de producto con el diseño de la tienda Magento: foto, nombre, "Precio",
+    precio (y el anterior tachado) y botón negro "Añadir" que agrega al carrito. -#}
+{% macro tarjeta(p) %}
+<div class="t-card">
+  <div>
+    <a class="t-card-img" href="/producto/{{ p.slug }}" tabindex="-1">
+      {% if p.foto %}<img src="{{ p.foto }}" alt="" loading="lazy" width="180" height="180">{% else %}<img src="/static/img/conejo-300.webp" alt="" loading="lazy" width="180" height="180" class="sin-foto">{% endif %}
+      <i class="t-cond {{ p.condicion }}">{{ 'Nuevo' if p.condicion == 'nuevo' else 'Seminuevo' }}</i>
+    </a>
+    <h3><a href="/producto/{{ p.slug }}">{{ p.nombre }}</a></h3>
+    {% if p.talla %}<p class="t-card-talla">Talla {{ p.talla }}</p>{% endif %}
+  </div>
+  <div>
+    <div class="t-card-precio">
+      <p>Precio</p>
+      <p><b>{{ p.precio|pesos }}.00</b>{% if p.precio_antes and p.precio_antes > p.precio %} <del><span class="sr">Precio anterior</span>{{ p.precio_antes|pesos }}.00</del>{% endif %}</p>
+    </div>
+    <button type="button" class="t-btn" data-agregar data-max="{{ p.disponibles }}"
+      data-id="{{ p.id }}" data-sku="{{ p.sku }}" data-nombre="{{ p.nombre }}" data-precio="{{ p.precio }}"
+      data-foto="{{ p.foto or '' }}" data-slug="{{ p.slug }}" data-talla="{{ p.talla }}">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+      <span>Añadir</span>
+    </button>
+  </div>
+</div>
+{% endmacro %}
+
+{#- Carrusel: banner de 3 columnas (izquierda o derecha) y productos deslizables con flechas y puntos. -#}
+{% macro carrusel(titulo, productos, imagen, derecha=false, liga='') %}
+{% if productos %}
+<section class="t-carrusel{{ ' derecha' if derecha }}" aria-label="{{ titulo }}">
+  <a class="t-carrusel-banner"{% if liga %} href="{{ liga }}"{% endif %}>
+    <img src="{{ imagen }}" alt="" loading="lazy" width="264" height="516">
+    <h2>{{ titulo }}</h2>
+  </a>
+  <div class="t-carrusel-prod" data-carrusel>
+    <button type="button" class="t-flecha izq" data-prev aria-label="Productos anteriores"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+    <div class="t-pista" data-pista tabindex="0">{% for p in productos %}{{ tarjeta(p) }}{% endfor %}</div>
+    <button type="button" class="t-flecha der" data-next aria-label="Productos siguientes"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+    <div class="t-puntos" data-puntos></div>
+  </div>
+</section>
+{% endif %}
+{% endmacro %}

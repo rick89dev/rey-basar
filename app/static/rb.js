@@ -182,6 +182,65 @@ const RB = (() => {
     if (a && /wa\.me\/\d/.test(a.href)) ga("generate_lead", { metodo: "whatsapp", pagina: location.pathname });
   });
 
-  document.addEventListener("DOMContentLoaded", () => { contador(); hero(); banners(); galeria(); agregar(); });
+  // ---- Diseño de la tienda (Rey Basar, copiado de Magento): deslizadores, "Añadir" en tarjetas y pie ----
+  // Deslizador con scroll-snap: flechas [data-prev]/[data-next], puntos [data-puntos] y avance automático opcional.
+  function deslizador(raiz, auto) {
+    const pista = $("[data-pista]", raiz); if (!pista) return;
+    const puntos = $("[data-puntos]", raiz);
+    const paginas = () => Math.max(1, Math.round(pista.scrollWidth / pista.clientWidth));
+    const actual = () => Math.round(pista.scrollLeft / pista.clientWidth);
+    const ir = k => { const n = paginas(); pista.scrollTo({ left: ((k + n) % n) * pista.clientWidth, behavior: "smooth" }); };
+    const pintar = () => {
+      if (!puntos) return;
+      const n = paginas(), k = Math.min(actual(), n - 1);
+      if (puntos.children.length !== n) puntos.innerHTML = n > 1 ? Array.from({ length: n }, (_, i) => `<button type="button" aria-label="Página ${i + 1}"></button>`).join("") : "";
+      $$("button", puntos).forEach((b, i) => { b.setAttribute("aria-current", i === k); b.onclick = () => ir(i); });
+    };
+    const ant = $("[data-prev]", raiz), sig = $("[data-next]", raiz);
+    if (ant) ant.onclick = () => ir(actual() - 1);
+    if (sig) sig.onclick = () => ir(actual() + 1);
+    pista.addEventListener("scroll", () => requestAnimationFrame(pintar), { passive: true });
+    addEventListener("resize", pintar);
+    pintar();
+    if (auto && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      let t = null;
+      const correr = () => { if (t === null) t = setInterval(() => ir(actual() + 1), auto); };
+      const parar = () => { clearInterval(t); t = null; };
+      raiz.addEventListener("mouseenter", parar); raiz.addEventListener("mouseleave", correr);
+      raiz.addEventListener("touchstart", parar, { passive: true });
+      new IntersectionObserver(e => e[0].isIntersecting ? correr() : parar(), { threshold: 0.25 }).observe(raiz);
+    }
+  }
+
+  function tienda() {
+    if (!document.body.classList.contains("tienda")) return;
+    const s = $("#tSlider"); if (s) deslizador(s, 5000);
+    $$("[data-carrusel]").forEach(c => deslizador(c, 0));
+    const b = $(".t-beneficios ul");
+    if (b) setInterval(() => { if (b.scrollWidth > b.clientWidth + 1) { const k = Math.round(b.scrollLeft / b.clientWidth); b.scrollTo({ left: ((k + 1) % b.children.length) * b.clientWidth, behavior: "smooth" }); } }, 4000);
+    // Pie: en escritorio las columnas van abiertas; en celular se abren con un toque
+    const pie = () => $$(".t-pie-col").forEach(d => { d.open = innerWidth >= 768; });
+    pie(); addEventListener("resize", pie);
+    // Menú de categorías: se cierra al hacer clic fuera o con Escape
+    const cerrar = () => $$(".t-menu-sub.abierto").forEach(li => { li.classList.remove("abierto"); $("button", li).setAttribute("aria-expanded", false); });
+    document.addEventListener("click", e => { if (!e.target.closest(".t-menu-sub")) cerrar(); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") cerrar(); });
+    // "Añadir" en las tarjetas: mismo carrito (localStorage) que la página de producto
+    $$("[data-agregar]").forEach(btn => {
+      const txt = $("span", btn);
+      const pintarB = () => { const en = leer().some(x => x.id == btn.dataset.id); btn.classList.toggle("en-carrito", en); txt.textContent = en ? "En tu carrito" : "Añadir"; };
+      pintarB();
+      btn.onclick = () => {
+        const c = leer();
+        if (c.some(x => x.id == btn.dataset.id)) { location.href = "/carrito"; return; }
+        const { id, sku, nombre, precio, foto, slug, talla } = btn.dataset;
+        c.push({ id, sku, nombre, precio, foto, slug, talla, cantidad: 1, max: +btn.dataset.max || 1 });
+        guardar(c); pintarB();
+        ga("add_to_cart", { currency: "MXN", value: +precio, items: [gaItem(btn.dataset, 1)] });
+      };
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", () => { contador(); hero(); banners(); galeria(); agregar(); tienda(); });
   return { pintarCarrito, vender };
 })();

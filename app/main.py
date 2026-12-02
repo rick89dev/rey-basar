@@ -75,7 +75,10 @@ def inicio(request: Request, db=Depends(get_db)):
                   destacados=destacados[:6] or nuevos[:6],
                   descuentos=catalogo.listar(db, descuentos=True, limite=5),
                   nuevos=catalogo.listar(db, condicion="nuevo", limite=6),
-                  usados=catalogo.listar(db, condicion="usado", limite=6))
+                  usados=catalogo.listar(db, condicion="usado", limite=6),
+                  # Carruseles de la portada de Rey Basar (diseño de la tienda Magento)
+                  destacados_todos=destacados,
+                  juguetes=catalogo.listar(db, categoria="juguetes", limite=12) if marca_actual.get().es_rb else [])
 
 
 @app.get("/categoria/{clave}", response_class=HTMLResponse)
@@ -574,14 +577,11 @@ from .vendedores import router_admin as router_admin_vendedores, router_panel as
 from .vendedores import router_publico as router_tienda_vendedor  # noqa: E402
 from .categorias_admin import router as router_categorias  # noqa: E402
 from .proveedores_admin import router as router_proveedores  # noqa: E402
-from .apartados import router_admin as router_apartados, router_cliente as router_apartados_cliente  # noqa: E402
 
 app.include_router(router_cuenta)
 app.include_router(router_admin_extra)
 app.include_router(router_categorias)
 app.include_router(router_proveedores)
-app.include_router(router_apartados)
-app.include_router(router_apartados_cliente)
 app.include_router(router_contratos)
 app.include_router(router_marketing)
 app.include_router(router_admin_vendedores)

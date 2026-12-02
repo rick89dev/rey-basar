@@ -1,0 +1,66 @@
+{#- Encabezado de Rey Basar con el diseño de la tienda Magento (tema Eterlabs/Base):
+    aviso de entregas con línea arcoíris, logo a la izquierda, menú al centro y
+    cuenta, búsqueda y carrito a la derecha. Solo se usa en Rey Basar (M.es_rb). -#}
+<div class="t-aviso">
+  <svg viewBox="0 0 41 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 6h5M8 10h3M14 3h12v12H14zM26 7h5l4 4v4h-9z"/><circle cx="18" cy="16" r="2.2" fill="#dfdfdf"/><circle cx="30" cy="16" r="2.2" fill="#dfdfdf"/></svg>
+  <span>Entregas en</span> <a href="/preguntas-frecuentes#envios">Cuernavaca, Morelos</a>
+</div>
+<header class="t-hd" id="hd">
+  <div class="t-hd-in">
+    <button class="t-burger" aria-label="Menú" onclick="document.body.classList.toggle('menu-abierto')">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <a href="/" class="t-logo"><img src="/static/img/tienda/logo-negro.webp" alt="Rey Basar" width="212" height="52"></a>
+    <nav class="t-menu" aria-label="Menú principal">
+      <ul>
+        {% for clave, nombre in menu %}
+        {% if SUBCATEGORIAS.get(clave) %}
+        <li class="t-menu-sub">
+          <button type="button" aria-expanded="false" onclick="this.parentNode.classList.toggle('abierto');this.setAttribute('aria-expanded',this.parentNode.classList.contains('abierto'))">{{ nombre }}
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <div class="t-panel">
+            <div class="t-panel-cab"><b>Categorías</b><a href="/categoria/{{ clave }}">Ver todo
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg></a></div>
+            <div class="t-panel-cuerpo">
+              <ul>{% for k, n in SUBCATEGORIAS[clave] %}<li><a href="/categoria/{{ clave }}/{{ k }}">{{ n }}</a></li>{% endfor %}</ul>
+              <p><span>¿Qué estás buscando hoy?</span></p>
+            </div>
+          </div>
+        </li>
+        {% else %}<li><a href="/categoria/{{ clave }}">{{ nombre }}</a></li>{% endif %}
+        {% endfor %}
+      </ul>
+    </nav>
+    <div class="t-iconos">
+      <a href="/cuenta" class="t-cuenta" aria-label="Mi cuenta">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>
+        <span>{% if usuario %}Hola,<br>{{ usuario.primer_nombre }}{% else %}Iniciar<br>sesión{% endif %}</span>
+      </a>
+      <button aria-label="Buscar" onclick="document.body.classList.toggle('buscar-abierto');document.getElementById('q').focus()">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      </button>
+      <a href="/carrito" aria-label="Carrito" class="t-carrito">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+        <span class="cart-n" id="cartN" hidden>0</span>
+      </a>
+    </div>
+  </div>
+  <form class="t-buscar" action="/buscar">
+    <input id="q" name="q" placeholder="Buscar productos, marcas o clave RB-0001" value="{{ q or '' }}" autocomplete="off">
+    <button>Buscar</button>
+  </form>
+</header>
+<div class="menu-movil t-menu-movil">
+  {% for clave, nombre in menu %}
+  {% if SUBCATEGORIAS.get(clave) %}
+  <details class="mm-sub"><summary>{{ nombre }}</summary>
+    {% for k, n in SUBCATEGORIAS[clave] %}<a href="/categoria/{{ clave }}/{{ k }}">{{ n }}</a>{% endfor %}
+    <a href="/categoria/{{ clave }}">Ver todo</a>
+  </details>
+  {% else %}<a href="/categoria/{{ clave }}">{{ nombre }}</a>{% endif %}
+  {% endfor %}
+  <a href="/nuevos">Nuevos</a><a href="/usados">Seminuevos</a><a href="/descuentos">Descuentos</a>
+  <a href="/quiero-vender" class="hd-vender">Quiero vender</a>
+  {% if usuario %}<a href="/cuenta">Mi cuenta ({{ usuario.primer_nombre }})</a>{% if usuario.es_admin %}<a href="/admin">Admin</a>{% elif usuario.es_vendedor %}<a href="/vendedor">Mi panel de vendedor</a>{% endif %}<a href="/cuenta/salir">Cerrar sesión</a>
+  {% else %}<a href="/cuenta/entrar">Iniciar sesión</a><a href="/cuenta/registro">Crear cuenta</a>{% endif %}
+</div>

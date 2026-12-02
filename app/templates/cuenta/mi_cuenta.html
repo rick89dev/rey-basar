@@ -20,16 +20,6 @@
         {% endfor %}
       </ul>
       {% else %}<p>Aún no tienes pedidos. <a href="/" class="subraya">Ver el catálogo</a></p>{% endif %}
-      {% if apartados %}
-      <h2 class="fila-t"><span>Mis apartados</span></h2>
-      <ul class="lista-pedidos">
-        {% for a in apartados %}
-        <li><a href="/cuenta/apartados/{{ a.id }}">
-          <b>{{ a.folio }}</b><span>{{ a.producto_nombre }} · abonado {{ a.pagado|pesos }}</span>
-          <span class="estado {{ {'activo':'confirmado','liquidado':'entregado'}.get(a.estado, a.estado) }}">{{ a.estado_nombre }}</span><b>{% if a.estado == 'activo' %}Falta {{ a.saldo|pesos }}{% else %}{{ a.precio|pesos }}{% endif %}</b></a></li>
-        {% endfor %}
-      </ul>
-      {% endif %}
     </div>
     <form method="post" action="/cuenta" class="cuenta-datos">
       <h2 class="fila-t"><span>Mis datos</span></h2>

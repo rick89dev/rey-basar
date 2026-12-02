@@ -47,7 +47,8 @@ def _version(nombre: str) -> str:
         return "0"
 
 
-ASSET_V = {"css": _version("rb.css"), "js": _version("rb.js"), "mg": _version("admin-mg.css"), "femenino": _version("temas/femenino.css")}
+ASSET_V = {"css": _version("rb.css"), "js": _version("rb.js"), "mg": _version("admin-mg.css"), "femenino": _version("temas/femenino.css"),
+           "tienda": _version("tienda.css")}
 
 templates.env.filters["pesos"] = pesos
 templates.env.globals.update(ASSET_V=ASSET_V, cfg=config, CATEGORIAS=CATEGORIAS, SUBCATEGORIAS=SUBCATEGORIAS, quote=quote,
