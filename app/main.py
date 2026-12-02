@@ -86,7 +86,10 @@ def _carruseles_portada(db) -> list[tuple[list, str]]:
     salida = []
     for clave, _, _ in CARRUSELES:
         cat, sub = categoria_carrusel(db, clave)
-        prods = catalogo.listar(db, categoria=cat, subcategoria=sub or None, limite=12)
+        if sub:  # solo esa subcategoría exacta: "Dama" no trae "Dama · Accesorios"
+            prods = [p for p in catalogo.listar(db, categoria=cat, subcategoria=sub) if p.subcategoria == sub][:12]
+        else:
+            prods = catalogo.listar(db, categoria=cat, limite=12)
         salida.append((prods, f"/categoria/{cat}/{sub}" if sub else f"/categoria/{cat}"))
     return salida
 
