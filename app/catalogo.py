@@ -204,10 +204,16 @@ def por_slug(db: Session, slug: str) -> Producto | None:
                      .where(Producto.slug == slug))
 
 
-def todos_admin(db: Session, texto: str = "", estado: str = "", proveedor: int | None = None) -> list[Producto]:
+def todos_admin(db: Session, texto: str = "", estado: str = "", proveedor: int | None = None,
+                vendedor: str = "") -> list[Producto]:
+    """vendedor: "" todos, "rb" solo los de Rey Basar (sin vendedor), o el id de un vendedor."""
     q = select(Producto).options(selectinload(Producto.fotos)).order_by(Producto.id.desc())
     if proveedor:
         q = q.where(Producto.proveedor_id == proveedor)
+    if vendedor == "rb":
+        q = q.where(Producto.vendedor_id.is_(None))
+    elif vendedor.isdigit():
+        q = q.where(Producto.vendedor_id == int(vendedor))
     if texto:
         like = f"%{texto}%"
         m = re.fullmatch(r"(?i)rb-?0*(\d+)", texto.strip())

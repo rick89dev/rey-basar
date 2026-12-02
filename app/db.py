@@ -714,3 +714,12 @@ class Abono(Base):
     @property
     def metodo_nombre(self) -> str:
         return dict(METODOS_PAGO).get(self.metodo, self.metodo)
+
+
+class Ajuste(Base):
+    """Ajustes sueltos de la tienda (clave → valor), por ejemplo la categoría de cada carrusel
+    de la portada (Admin → Catálogo → Carruseles de portada)."""
+    __tablename__ = "ajustes"
+
+    clave: Mapped[str] = mapped_column(String(60), primary_key=True)
+    valor: Mapped[str] = mapped_column(Text, default="")

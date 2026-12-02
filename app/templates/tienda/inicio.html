@@ -68,9 +68,11 @@
   <div class="t-circulos-mas"><button type="button" class="t-btn" onclick="var n=document.getElementById('tCirculos');n.classList.toggle('abierto');this.textContent=n.classList.contains('abierto')?'Ver menos':'Ver más'">Ver más</button></div>
 </nav>
 
-{{ carrusel('Estrena sin gastar de más', destacados_todos or nuevos, '/static/img/tienda/carrusel/estrena.webp', false, '/nuevos') }}
-{#- Si todavía no hay juguetes a la venta, el segundo carrusel muestra seminuevos (o nuevos) para no quedar vacío. -#}
-{{ carrusel('Juguetes y diversión', juguetes or usados or nuevos, '/static/img/tienda/carrusel/juguetes.webp', true, '/categoria/juguetes' if juguetes else '/usados') }}
+{#- Categoría de cada carrusel: Admin → Catálogo → Carruseles de portada. Si la categoría no tiene
+    productos a la venta, el carrusel muestra seminuevos (o nuevos) para no quedar vacío. -#}
+{% set p1, liga1 = carruseles[0] %}{% set p2, liga2 = carruseles[1] %}
+{{ carrusel('Estrena sin gastar de más', p1 or usados or nuevos, '/static/img/tienda/carrusel/estrena.webp', false, liga1 if p1 else '/usados') }}
+{{ carrusel('Juguetes y diversión', p2 or usados or nuevos, '/static/img/tienda/carrusel/juguetes.webp', true, liga2 if p2 else '/usados') }}
 
 {% if not hay_productos %}
 <section class="pronto">

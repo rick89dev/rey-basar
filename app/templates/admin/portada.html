@@ -1,0 +1,20 @@
+{% extends "admin/base.html" %}
+{% block contenido %}
+<div class="res-cab"><h1>Carruseles de portada</h1></div>
+{% if ok %}<p class="ok">Guardado ✓ La portada ya muestra los productos de esas categorías.</p>{% endif %}
+<p class="ad-ayuda">Elige de qué categoría salen los productos de cada carrusel con banner de la portada de Rey Basar. Se muestran los 12 más recientes de la categoría. Si una categoría no tiene productos a la venta, el carrusel muestra seminuevos para no quedar vacío.</p>
+<section class="res-bloque">
+  <form method="post" action="/admin/portada/guardar" class="ad-form">
+    {% for clave, titulo, actual in filas %}
+    <label>{{ loop.index }}. {{ titulo }}
+      <select name="{{ clave }}">
+        {% for k, s, nombre in lugares %}{% set v = k ~ ('/' ~ s if s else '') %}
+        <option value="{{ v }}" {{ 'selected' if v == actual }}>{{ nombre }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endfor %}
+    <button class="btn-negro">GUARDAR</button>
+  </form>
+</section>
+{% endblock %}

@@ -9,7 +9,15 @@
 
 <form class="ad-filtros">
   <input name="q" value="{{ q }}" placeholder="Buscar nombre o RB-0001">
-  {% if prov %}<input type="hidden" name="proveedor" value="{{ prov.id }}">{% endif %}
+  <select name="vendedor" onchange="this.form.submit()" aria-label="Vendedor">
+    <option value="">Todos los vendedores</option>
+    <option value="rb" {{ 'selected' if vendedor == 'rb' }}>Solo Rey Basar</option>
+    {% for v in vendedores %}<option value="{{ v.id }}" {{ 'selected' if vendedor == v.id|string }}>{{ v.nombre }}</option>{% endfor %}
+  </select>
+  <select name="proveedor" onchange="this.form.submit()" aria-label="Proveedor">
+    <option value="">Todos los proveedores</option>
+    {% for pv in proveedores %}<option value="{{ pv.id }}" {{ 'selected' if prov and prov.id == pv.id }}>{{ pv.nombre }}{{ '' if pv.activo else ' (inactivo)' }}</option>{% endfor %}
+  </select>
   <select name="estado" onchange="this.form.submit()">
     <option value="">Todos</option>
     <option value="disponibles" {{ 'selected' if estado == 'disponibles' }}>Con piezas disponibles</option>

@@ -76,9 +76,19 @@ def inicio(request: Request, db=Depends(get_db)):
                   descuentos=catalogo.listar(db, descuentos=True, limite=5),
                   nuevos=catalogo.listar(db, condicion="nuevo", limite=6),
                   usados=catalogo.listar(db, condicion="usado", limite=6),
-                  # Carruseles de la portada de Rey Basar (diseño de la tienda Magento)
-                  destacados_todos=destacados,
-                  juguetes=catalogo.listar(db, categoria="juguetes", limite=12) if marca_actual.get().es_rb else [])
+                  # Carruseles de la portada de Rey Basar: categoría elegida en Admin → Carruseles de portada
+                  carruseles=_carruseles_portada(db) if marca_actual.get().es_rb else [])
+
+
+def _carruseles_portada(db) -> list[tuple[list, str]]:
+    """Productos y enlace de cada carrusel con banner de la portada (12 más recientes de su categoría)."""
+    from .portada_admin import CARRUSELES, categoria_carrusel
+    salida = []
+    for clave, _, _ in CARRUSELES:
+        cat, sub = categoria_carrusel(db, clave)
+        prods = catalogo.listar(db, categoria=cat, subcategoria=sub or None, limite=12)
+        salida.append((prods, f"/categoria/{cat}/{sub}" if sub else f"/categoria/{cat}"))
+    return salida
 
 
 @app.get("/categoria/{clave}", response_class=HTMLResponse)
@@ -278,12 +288,18 @@ def admin_resumen(request: Request, proveedor: int = 0, db=Depends(get_db)):
 
 
 @app.get("/admin/productos", response_class=HTMLResponse, dependencies=[Depends(admin_requerido)])
-def admin_lista(request: Request, q: str = "", estado: str = "", proveedor: int = 0, db=Depends(get_db)):
-    from .db import Proveedor
+def admin_lista(request: Request, q: str = "", estado: str = "", proveedor: int = 0, vendedor: str = "",
+                db=Depends(get_db)):
+    from sqlalchemy import select
+    from .db import Proveedor, Vendedor
     prov = db.get(Proveedor, proveedor) if proveedor else None
-    productos = catalogo.todos_admin(db, q, estado, prov.id if prov else None)
+    vendedores = list(db.scalars(select(Vendedor).order_by(Vendedor.nombre)))
+    if vendedor not in {"", "rb"} | {str(v.id) for v in vendedores}:
+        vendedor = ""
+    productos = catalogo.todos_admin(db, q, estado, prov.id if prov else None, vendedor)
     fin = catalogo.resumen_finanzas(db)
-    return render(request, "admin/lista.html", productos=productos, q=q, estado=estado, fin=fin, prov=prov)
+    return render(request, "admin/lista.html", productos=productos, q=q, estado=estado, fin=fin, prov=prov,
+                  proveedores=_proveedores(db), vendedores=vendedores, vendedor=vendedor)
 
 
 def _entero(v, minimo: int | None = None) -> int | None:
@@ -576,11 +592,13 @@ from .contratos import router as router_contratos  # noqa: E402
 from .vendedores import router_admin as router_admin_vendedores, router_panel as router_vendedor  # noqa: E402
 from .vendedores import router_publico as router_tienda_vendedor  # noqa: E402
 from .categorias_admin import router as router_categorias  # noqa: E402
+from .portada_admin import router as router_portada  # noqa: E402
 from .proveedores_admin import router as router_proveedores  # noqa: E402
 
 app.include_router(router_cuenta)
 app.include_router(router_admin_extra)
 app.include_router(router_categorias)
+app.include_router(router_portada)
 app.include_router(router_proveedores)
 app.include_router(router_contratos)
 app.include_router(router_marketing)
