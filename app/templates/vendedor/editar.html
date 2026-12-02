@@ -1,6 +1,6 @@
 {% extends "vendedor/base.html" %}
 {% block contenido %}
-{% if ok == 'foto' %}<p class="ok">Fotos actualizadas ✓</p>{% elif ok %}<p class="ok">Cambios guardados ✓</p>{% endif %}
+{% if ok == 'foto' %}<p class="ok">Fotos actualizadas ✓</p>{% elif ok == 'venta' %}<p class="ok">Venta registrada ✓</p>{% elif ok == 'venta_borrada' %}<p class="ok">Venta borrada ✓ La pieza regresó al inventario.</p>{% elif ok %}<p class="ok">Cambios guardados ✓</p>{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 <div class="res-cab">
   <h1>{{ p.nombre if p else 'Nuevo producto' }}</h1>
@@ -25,6 +25,34 @@
 
 {% with es_vendedor=true %}{% include "admin/_form_producto.html" %}{% endwith %}
 {% if p %}
+<section class="ventas" id="ventas">
+  <h2>Ventas</h2>
+  {% if p.disponibles %}
+  <form method="post" action="/vendedor/producto/{{ p.id }}/venta" class="form-venta">
+    <b>Registrar venta</b>
+    <label>Piezas<input name="cantidad" type="number" min="1" max="{{ p.disponibles }}" value="1"></label>
+    <label>Precio por pieza<input name="precio" type="number" min="0" value="{{ p.precio }}"></label>
+    <label class="crece">Nota<input name="nota" placeholder="Ej. venta en bazar, cliente Juan…"></label>
+    <button class="btn-negro">REGISTRAR</button>
+  </form>
+  {% else %}<p class="ad-ayuda">{% if p.vendido %}Ya vendiste todas las piezas.{% else %}Las piezas restantes están apartadas.{% endif %} Si tienes más, aumenta “Piezas”.</p>{% endif %}
+  {% if ventas %}
+  <ul class="vf-lista">
+    {% for vt in ventas %}
+    <li class="vf {{ 'devol' if vt.es_devolucion }}">
+      <div class="vf-info"><small>{{ vt.fecha.strftime('%d/%m/%Y %H:%M') }} ·
+        {% if vt.es_devolucion %}<span class="tag rojo-tag">DEVOLUCIÓN</span>{% elif vt.pedido_id %}Tienda en línea{% else %}En persona{% endif %}
+        {% if vt.nota %} · {{ vt.nota }}{% endif %}</small></div>
+      <div class="vf-num">
+        <b class="{{ 'neg' if vt.es_devolucion }}">{{ '−' if vt.es_devolucion }}{{ (vt.total|abs)|pesos }}</b>
+        <small>{{ vt.cantidad|abs }} × {{ vt.precio_unitario|pesos }}</small>
+      </div>
+      <div class="vf-acc">{% if not vt.pedido_id %}<form method="post" action="/vendedor/venta/{{ vt.id }}/borrar" onsubmit="return confirm('¿Borrar esta venta? Úsalo solo si la capturaste por error.')"><button class="mini rojo">Borrar</button></form>{% endif %}</div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p>Aún no hay ventas de este producto.</p>{% endif %}
+</section>
 <form method="post" action="/vendedor/producto/{{ p.id }}/eliminar" onsubmit="return confirm('¿Eliminar {{ p.nombre|e }} y sus fotos? No se puede deshacer.')" class="ad-eliminar">
   <button class="mini rojo">Eliminar producto</button>
 </form>

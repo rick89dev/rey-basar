@@ -436,7 +436,9 @@ def producto_editar_form(request: Request, pid: int, ok: str = "", error: str = 
              talla=p.talla, marca=p.marca, descripcion=p.descripcion, precio=p.precio,
              costo="" if p.costo is None else p.costo, piezas=p.piezas, reventa=p.reventa,
              reventa_tipo=p.reventa_tipo, reventa_monto=p.reventa_monto or "", precio_antes=p.precio_antes or "")
-    return render(request, "vendedor/editar.html", v=v, p=p, f=f, ok=ok, error=error)
+    from . import catalogo
+    return render(request, "vendedor/editar.html", v=v, p=p, f=f, ok=ok, error=error,
+                  ventas=catalogo.ventas_de(db, pid))
 
 
 @router_panel.post("/producto/{pid}", response_class=HTMLResponse)
@@ -450,7 +452,8 @@ async def producto_editar(request: Request, pid: int, v: Vendedor = Depends(vend
     if not error and campos["piezas"] < comprometidas:
         error = f"No puedes dejar {campos['piezas']} piezas: ya hay {comprometidas} vendidas o apartadas."
     if error:
-        return render(request, "vendedor/editar.html", v=v, p=p, f=f, error=error, status_code=400)
+        return render(request, "vendedor/editar.html", v=v, p=p, f=f, error=error,
+                      ventas=catalogo.ventas_de(db, pid), status_code=400)
     catalogo.actualizar(db, p, **campos)
     catalogo.recalcular(db, p)
     db.commit()
@@ -459,6 +462,38 @@ async def producto_editar(request: Request, pid: int, v: Vendedor = Depends(vend
         catalogo.agregar_fotos(db, p, datos)
         db.commit()
     return RedirectResponse(f"/vendedor/catalogo?ok=guardado&pid={p.id}", 303)
+
+
+# ---------------------------------------------------------------- ventas por fuera (solo de SUS productos)
+@router_panel.post("/producto/{pid}/venta")
+def producto_venta(pid: int, cantidad: str = Form("1"), precio: str = Form(""), nota: str = Form(""),
+                   v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    from . import catalogo
+    p = _producto_mio(db, v, pid)
+    cant = _entero(cantidad) or 1
+    if cant < 1 or cant > p.disponibles:
+        return RedirectResponse(f"/vendedor/producto/{pid}?error=" + quote(
+            f"Solo hay {p.disponibles} pieza(s) disponible(s).") + "#ventas", 303)
+    precio_u = _entero(precio)
+    catalogo.registrar_venta(db, p, cant, p.precio if precio_u is None else precio_u, canal="tienda", nota=nota)
+    db.commit()
+    return RedirectResponse(f"/vendedor/producto/{pid}?ok=venta#ventas", 303)
+
+
+@router_panel.post("/venta/{vid}/borrar")
+def venta_borrar(vid: int, v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    """Deshacer una venta capturada por error. Las de pedidos web no se borran aquí."""
+    from . import catalogo
+    vt = db.get(Venta, vid)
+    if not vt or not vt.producto_id:
+        raise HTTPException(404)
+    p = _producto_mio(db, v, vt.producto_id)
+    if vt.pedido_id:
+        return RedirectResponse(f"/vendedor/producto/{p.id}?error=" + quote(
+            "Esta venta viene de un pedido de la tienda en línea; escríbenos si hay que corregirla.") + "#ventas", 303)
+    catalogo.borrar_venta(db, vt)
+    db.commit()
+    return RedirectResponse(f"/vendedor/producto/{p.id}?ok=venta_borrada#ventas", 303)
 
 
 def _foto_mia(db, v: Vendedor, fid: int):
