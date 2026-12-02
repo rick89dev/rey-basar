@@ -1,10 +1,10 @@
 {#- Portada de Rey Basar con el diseño de la tienda Magento (se incluye desde inicio.html). -#}
 {% from "tienda/_tarjeta.html" import carrusel %}
 {% set slides = [
-  ('piezas-unicas', 'Piezas únicas', 'Nuevas y seminuevas, a precio de rey.', 'Ver más', '/nuevos'),
-  ('otra-vida', 'Dale otra vida', 'Ropa y zapatos revisados y listos para estrenar.', 'Ver ropa', '/categoria/ropa'),
-  ('enciende-tu-dia', 'Enciende tu día', 'Electrónicos nuevos y usados.', 'Ver electrónicos', '/categoria/electronicos'),
-  ('vendelo', 'Véndelo con nosotros', 'Nosotros ponemos fotos, publicación y clientes.', 'Quiero vender', '/quiero-vender'),
+  ('primera-impresion', 'Segunda mano. Primera impresión.', 'Nuevo y seminuevo, elegido pieza por pieza.', 'Descubrir', '/nuevos'),
+  ('no-pasa-de-moda', 'Lo bueno no pasa de moda', 'Ropa y zapatos revisados uno por uno.', 'Ver ropa', '/categoria/ropa'),
+  ('probado-aprobado', 'Probado. Aprobado. Más barato.', 'Electrónicos revisados y funcionando.', 'Ver electrónicos', '/categoria/electronicos'),
+  ('tu-closet-vale', 'Tu clóset vale más de lo que crees', 'Tú pones la pieza. Nosotros, los clientes.', 'Vender ahora', '/quiero-vender'),
 ] %}
 {% set circulos = [
   ('ofertas', 'Ofertas', '#ff5a00', '/descuentos'),
@@ -71,8 +71,8 @@
 {#- Categoría de cada carrusel: Admin → Catálogo → Carruseles de portada. Si la categoría no tiene
     productos a la venta, el carrusel muestra seminuevos (o nuevos) para no quedar vacío. -#}
 {% set p1, liga1 = carruseles[0] %}{% set p2, liga2 = carruseles[1] %}
-{{ carrusel('Estrena sin gastar de más', p1 or usados or nuevos, '/static/img/tienda/carrusel/estrena.webp', false, liga1 if p1 else '/usados') }}
-{{ carrusel('Juguetes y diversión', p2 or usados or nuevos, '/static/img/tienda/carrusel/juguetes.webp', true, liga2 if p2 else '/usados') }}
+{{ carrusel('Estrena a tu manera', p1 or usados or nuevos, '/static/img/tienda/carrusel/estrena-v2.webp', false, liga1 if p1 else '/usados') }}
+{{ carrusel('Juguetes con otra historia', p2 or usados or nuevos, '/static/img/tienda/carrusel/juguetes-v2.webp', true, liga2 if p2 else '/usados') }}
 
 {% if not hay_productos %}
 <section class="pronto">
