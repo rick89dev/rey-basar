@@ -269,12 +269,12 @@ def vendedor_salir(request: Request):
 
 
 @app.get("/admin", response_class=HTMLResponse, dependencies=[Depends(admin_requerido)])
-def admin_resumen(request: Request, proveedor: int = 0, db=Depends(get_db)):
+def admin_resumen(request: Request, proveedor: str = "", db=Depends(get_db)):
     """Inicio del admin: resumen de cuentas (de todo, o de un solo proveedor)."""
     from sqlalchemy import select
     from sqlalchemy.orm import selectinload
     from .db import Pedido, Proveedor
-    prov = db.get(Proveedor, proveedor) if proveedor else None
+    prov = db.get(Proveedor, int(proveedor)) if proveedor.strip().isdigit() else None  # "" = todos
     fin = catalogo.resumen_finanzas(db, prov.id if prov else None)
     por_atender = list(db.scalars(select(Pedido).options(selectinload(Pedido.items))
                                   .where(Pedido.estado.in_(("nuevo", "confirmado"))).order_by(Pedido.id)))
@@ -288,11 +288,12 @@ def admin_resumen(request: Request, proveedor: int = 0, db=Depends(get_db)):
 
 
 @app.get("/admin/productos", response_class=HTMLResponse, dependencies=[Depends(admin_requerido)])
-def admin_lista(request: Request, q: str = "", estado: str = "", proveedor: int = 0, vendedor: str = "",
+def admin_lista(request: Request, q: str = "", estado: str = "", proveedor: str = "", vendedor: str = "",
                 db=Depends(get_db)):
     from sqlalchemy import select
     from .db import Proveedor, Vendedor
-    prov = db.get(Proveedor, proveedor) if proveedor else None
+    # El filtro manda proveedor= vacío cuando es "Todos los proveedores": se acepta como texto.
+    prov = db.get(Proveedor, int(proveedor)) if proveedor.strip().isdigit() else None
     vendedores = list(db.scalars(select(Vendedor).order_by(Vendedor.nombre)))
     if vendedor not in {"", "rb"} | {str(v.id) for v in vendedores}:
         vendedor = ""

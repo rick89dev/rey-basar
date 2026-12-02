@@ -168,9 +168,9 @@ def _gasto_admin(db, gid: int):
 
 
 @router.get("/gastos", response_class=HTMLResponse)
-def gastos(request: Request, categoria: str = "", proveedor: int = 0, editar: int = 0, ok: str = "",
+def gastos(request: Request, categoria: str = "", proveedor: str = "", editar: int = 0, ok: str = "",
            error: str = "", yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    prov = db.get(Proveedor, proveedor) if proveedor else None
+    prov = db.get(Proveedor, int(proveedor)) if proveedor.strip().isdigit() else None  # "" = todos
     base = [Gasto.vendedor_id.is_(None)] + ([Gasto.proveedor_id == prov.id] if prov else [])
     q = select(Gasto).where(*base).order_by(Gasto.fecha.desc(), Gasto.id.desc())
     if categoria:
