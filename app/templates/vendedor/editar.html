@@ -32,7 +32,7 @@
   <form method="post" action="/vendedor/producto/{{ p.id }}/venta" class="form-venta">
     <b>Registrar venta</b>
     <label>Piezas<input name="cantidad" type="number" min="1" max="{{ p.disponibles }}" value="1"></label>
-    <label>Precio por pieza<input name="precio" type="number" min="0" value="{{ p.precio }}"></label>
+    <label>Precio por pieza<input name="precio" type="number" min="0" step="0.01" value="{{ p.precio }}"></label>
     <label class="crece">Nota<input name="nota" placeholder="Ej. venta en bazar, cliente Juan…"></label>
     <button class="btn-negro">REGISTRAR</button>
   </form>

@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from sqlalchemy.types import TypeDecorator
 from sqlalchemy import (Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint,
                         create_engine)
 from sqlalchemy.orm import (DeclarativeBase, Mapped, mapped_column, relationship,
@@ -10,6 +11,32 @@ from .config import CATEGORIA_NOMBRE, DATABASE_URL, SUBCATEGORIAS
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False}
                        if DATABASE_URL.startswith("sqlite") else {})
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
+
+
+def dinero(v):
+    """Dinero con centavos: 99.5 se guarda como 99.5; 100.0 como 100 (entero). None/"" = None."""
+    if v is None or v == "":
+        return None
+    if isinstance(v, str):
+        v = v.strip().replace("$", "").replace(",", "")
+        if not v:
+            return None
+    n = round(float(v), 2)
+    return int(n) if n == int(n) else n
+
+
+class Dinero(TypeDecorator):
+    """Columna de pesos que acepta centavos. En SQLite la columna sigue siendo la misma
+    (no hace falta migrar): guarda 99.5 tal cual y los enteros de siempre se leen igual."""
+    impl = Integer
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return dinero(value)
+
+    def process_result_value(self, value, dialect):
+        return dinero(value)
+
 
 
 class Base(DeclarativeBase):
@@ -28,9 +55,9 @@ class Producto(Base):
     condicion: Mapped[str] = mapped_column(String(10), default="usado", index=True)
     talla: Mapped[str] = mapped_column(String(30), default="")
     marca: Mapped[str] = mapped_column(String(60), default="")
-    precio: Mapped[int] = mapped_column(Integer)
-    precio_antes: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    costo: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    precio: Mapped[int] = mapped_column(Dinero)
+    precio_antes: Mapped[int | None] = mapped_column(Dinero, nullable=True)
+    costo: Mapped[int | None] = mapped_column(Dinero, nullable=True)
     origen: Mapped[str] = mapped_column(String(10), default="propio")
     vendedor: Mapped[str] = mapped_column(String(120), default="")  # consignación
     # Marketplace: cuenta del vendedor externo dueño del producto (origen = "vendedor").
@@ -44,7 +71,7 @@ class Producto(Base):
     # Reventa: el dueño permite que otros vendedores lo vendan y les ofrece una comisión.
     reventa: Mapped[bool] = mapped_column(Boolean, default=False)
     reventa_tipo: Mapped[str] = mapped_column(String(10), default="pct")  # pct | fijo
-    reventa_monto: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reventa_monto: Mapped[int | None] = mapped_column(Dinero, nullable=True)
     creado_por: Mapped[str] = mapped_column(String(60), default="")  # admin / quién lo mandó por WhatsApp
     destacado: Mapped[bool] = mapped_column(Boolean, default=False)
     apartado: Mapped[bool] = mapped_column(Boolean, default=False)  # sin piezas libres: todas en pedidos
@@ -67,7 +94,7 @@ class Producto(Base):
             return 0
         if self.reventa_tipo == "fijo":
             return self.reventa_monto
-        return round((self.precio or 0) * self.reventa_monto / 100)
+        return dinero((self.precio or 0) * self.reventa_monto / 100)
 
     @property
     def dueno_id(self) -> int:
@@ -120,7 +147,7 @@ class Producto(Base):
 
     @property
     def margen(self) -> int | None:
-        return None if self.costo is None else self.precio - self.costo
+        return None if self.costo is None else dinero(self.precio - self.costo)
 
     @property
     def margen_pct(self) -> int | None:
@@ -133,12 +160,12 @@ class Producto(Base):
         """Lo que pagaste por todas las piezas (consignación y vendedores externos = 0)."""
         if self.origen in ("consigna", "vendedor") or self.costo is None:
             return 0
-        return self.costo * (self.piezas or 0)
+        return dinero(self.costo * (self.piezas or 0))
 
     @property
     def inversion_vendedor(self) -> int:
         """Lo que el vendedor externo dice que pagó por todas sus piezas (su inversión, no la tuya)."""
-        return (self.costo or 0) * (self.piezas or 0)
+        return dinero((self.costo or 0) * (self.piezas or 0))
 
     @property
     def descuento_pct(self) -> int:
@@ -193,13 +220,13 @@ class Venta(Base):
     nombre: Mapped[str] = mapped_column(String(160))
     sku: Mapped[str] = mapped_column(String(20))
     cantidad: Mapped[int] = mapped_column(Integer, default=1)
-    precio_unitario: Mapped[int] = mapped_column(Integer)
-    costo_unitario: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    precio_unitario: Mapped[int] = mapped_column(Dinero)
+    costo_unitario: Mapped[int | None] = mapped_column(Dinero, nullable=True)
     origen_producto: Mapped[str] = mapped_column(String(10), default="propio")  # propio | consigna | vendedor
     # Reventa: vendedor que consiguió la venta de un producto ajeno y su comisión por pieza.
     revendedor_id: Mapped[int | None] = mapped_column(ForeignKey("vendedores.id", ondelete="SET NULL"),
                                                       nullable=True, index=True)
-    comision_reventa: Mapped[int] = mapped_column(Integer, default=0)
+    comision_reventa: Mapped[int] = mapped_column(Dinero, default=0)
     canal: Mapped[str] = mapped_column(String(10), default="tienda")  # web | tienda
     nota: Mapped[str] = mapped_column(String(250), default="")
     fecha: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
@@ -224,13 +251,13 @@ class Venta(Base):
 
     @property
     def total(self) -> int:
-        return self.precio_unitario * self.cantidad
+        return dinero(self.precio_unitario * self.cantidad)
 
     @property
     def ganancia(self) -> int | None:
         if self.costo_unitario is None or self.origen_producto in ("consigna", "vendedor"):
             return None
-        return (self.precio_unitario - self.costo_unitario) * self.cantidad
+        return dinero((self.precio_unitario - self.costo_unitario) * self.cantidad)
 
 
 MODALIDADES = [("consigna", "Consignación"), ("compra", "Compra directa")]
@@ -332,7 +359,7 @@ class Gasto(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     concepto: Mapped[str] = mapped_column(String(160))
     categoria: Mapped[str] = mapped_column(String(20), default="otros", index=True)
-    monto: Mapped[int] = mapped_column(Integer)
+    monto: Mapped[int] = mapped_column(Dinero)
     fecha: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
     nota: Mapped[str] = mapped_column(String(250), default="")
     creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
@@ -461,16 +488,16 @@ class Pedido(Base):
     direccion: Mapped[str] = mapped_column(String(250))
     referencias: Mapped[str] = mapped_column(String(250), default="")
     notas: Mapped[str] = mapped_column(Text, default="")
-    subtotal: Mapped[int] = mapped_column(Integer, default=0)
-    envio: Mapped[int] = mapped_column(Integer, default=0)
-    total: Mapped[int] = mapped_column(Integer, default=0)
+    subtotal: Mapped[int] = mapped_column(Dinero, default=0)
+    envio: Mapped[int] = mapped_column(Dinero, default=0)
+    total: Mapped[int] = mapped_column(Dinero, default=0)
     creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     # Tienda con marca propia donde se hizo el pedido (None = reybasar.mx)
     tienda_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Pago (lo registra el admin a mano)
     pagado: Mapped[bool] = mapped_column(Boolean, default=False)
     metodo_pago: Mapped[str] = mapped_column(String(20), default="")
-    monto_pagado: Mapped[int] = mapped_column(Integer, default=0)
+    monto_pagado: Mapped[int] = mapped_column(Dinero, default=0)
     fecha_pago: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     nota_pago: Mapped[str] = mapped_column(String(250), default="")
 
@@ -502,16 +529,16 @@ class PedidoItem(Base):
     producto_id: Mapped[int | None] = mapped_column(ForeignKey("productos.id", ondelete="SET NULL"), nullable=True)
     nombre: Mapped[str] = mapped_column(String(160))
     sku: Mapped[str] = mapped_column(String(20))
-    precio: Mapped[int] = mapped_column(Integer)
+    precio: Mapped[int] = mapped_column(Dinero)
     foto: Mapped[str] = mapped_column(String(300), default="")
     talla: Mapped[str] = mapped_column(String(30), default="")
     cantidad: Mapped[int] = mapped_column(Integer, default=1)
     revendedor_id: Mapped[int | None] = mapped_column(ForeignKey("vendedores.id", ondelete="SET NULL"), nullable=True)
-    comision_reventa: Mapped[int] = mapped_column(Integer, default=0)  # por pieza
+    comision_reventa: Mapped[int] = mapped_column(Dinero, default=0)  # por pieza
 
     @property
     def total(self) -> int:
-        return self.precio * (self.cantidad or 1)
+        return dinero(self.precio * (self.cantidad or 1))
 
     pedido: Mapped[Pedido] = relationship(back_populates="items")
     producto: Mapped[Producto | None] = relationship()
@@ -657,7 +684,7 @@ class Apartado(Base):
     nombre: Mapped[str] = mapped_column(String(120))
     telefono: Mapped[str] = mapped_column(String(20), index=True)   # 10 dígitos
     cantidad: Mapped[int] = mapped_column(Integer, default=1)
-    precio: Mapped[int] = mapped_column(Integer)                    # total acordado (todas las piezas)
+    precio: Mapped[int] = mapped_column(Dinero)                    # total acordado (todas las piezas)
     fecha_limite: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     estado: Mapped[str] = mapped_column(String(12), default="activo", index=True)
     notas: Mapped[str] = mapped_column(Text, default="")
@@ -684,11 +711,11 @@ class Apartado(Base):
 
     @property
     def pagado(self) -> int:
-        return sum(a.monto for a in self.abonos)
+        return dinero(sum(a.monto for a in self.abonos)) or 0
 
     @property
     def saldo(self) -> int:
-        return max((self.precio or 0) - self.pagado, 0)
+        return max(dinero((self.precio or 0) - self.pagado) or 0, 0)
 
     @property
     def pagado_pct(self) -> int:
@@ -704,7 +731,7 @@ class Abono(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     apartado_id: Mapped[int] = mapped_column(ForeignKey("apartados.id", ondelete="CASCADE"), index=True)
-    monto: Mapped[int] = mapped_column(Integer)
+    monto: Mapped[int] = mapped_column(Dinero)
     metodo: Mapped[str] = mapped_column(String(20), default="efectivo")
     fecha: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     nota: Mapped[str] = mapped_column(String(250), default="")

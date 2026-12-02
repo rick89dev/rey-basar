@@ -11,7 +11,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import catalogo, config
 from .auth import usuario_actual, usuario_staff, verificar
 from .config import CATEGORIA_NOMBRE, CATEGORIAS, MEDIA_DIR
-from .db import Foto, Producto, SessionLocal, init_db
+from .db import Foto, Producto, SessionLocal, dinero, init_db
 from .web import APP_DIR, get_db, o404, render, templates
 
 app = FastAPI(title="ReyBasar", docs_url=None, redoc_url=None)
@@ -324,6 +324,15 @@ def admin_lista(request: Request, q: str = "", estado: str = "", proveedor: str 
                   proveedores=_proveedores(db), vendedores=vendedores, vendedor=vendedor)
 
 
+def _pesos(v) -> int | float | None:
+    """Precio/costo/monto con centavos (99.5). Nunca negativo. Vacío o inválido = None."""
+    try:
+        n = dinero(v)
+    except ValueError:
+        return None
+    return None if n is None else max(n, 0)
+
+
 def _entero(v, minimo: int | None = None) -> int | None:
     v = str(v or "").strip().replace("$", "").replace(",", "")
     if not v:
@@ -345,16 +354,16 @@ def _campos(nombre, categoria, condicion, talla, marca, descripcion, precio, pre
     # Proveedor: solo para lo que Rey Basar compró (propio); consignación y vendedores no llevan.
     prov = _entero(proveedor_id) if origen == "propio" else None
     # Reventa: otros vendedores pueden venderlo y ganan esta comisión (si falta o no es válida: 10%).
-    precio_n = _entero(precio, 0) or 0
-    rev, tipo, monto = bool(reventa), ("fijo" if reventa_tipo == "fijo" else "pct"), _entero(reventa_monto, 0) or 0
+    precio_n = _pesos(precio) or 0
+    rev, tipo, monto = bool(reventa), ("fijo" if reventa_tipo == "fijo" else "pct"), _pesos(reventa_monto) or 0
     if rev and (monto < 1 or (tipo == "pct" and monto > 90) or (tipo == "fijo" and monto >= precio_n)):
         tipo, monto = "pct", 10
     return dict(vendedor_id=vid, proveedor_id=prov, nombre=nombre.strip(), categoria=categoria,
                 reventa=rev, reventa_tipo=tipo, reventa_monto=monto if rev else None,
                 subcategoria=catalogo.subcategoria_valida(categoria, subcategoria),
                 condicion=condicion, talla=talla.strip(),
-                marca=marca.strip(), descripcion=descripcion.strip(), precio=_entero(precio, 0) or 0,
-                precio_antes=_entero(precio_antes, 0), costo=_entero(costo, 0), piezas=_entero(piezas, 1) or 1,
+                marca=marca.strip(), descripcion=descripcion.strip(), precio=_pesos(precio) or 0,
+                precio_antes=_pesos(precio_antes), costo=_pesos(costo), piezas=_entero(piezas, 1) or 1,
                 origen=origen, vendedor=vendedor.strip(), destacado=bool(destacado), visible=bool(visible))
 
 
@@ -520,7 +529,7 @@ def admin_registrar_venta(pid: int, cantidad: str = Form("1"), precio: str = For
         sep = "&" if "?" in destino else "?"
         return RedirectResponse(destino + f"{sep}error=" + quote(
             f"Solo hay {p.disponibles} pieza(s) disponible(s) de {p.sku}."), 303)
-    precio_u = _entero(precio, 0)
+    precio_u = _pesos(precio)
     catalogo.registrar_venta(db, p, cant, p.precio if precio_u is None else precio_u, canal="tienda", nota=nota)
     db.commit()
     return RedirectResponse(destino + ("" if volver in ("lista", "resumen") else "?ok=venta") + "#ventas", 303)
@@ -534,7 +543,7 @@ def admin_devolucion(vid: int, cantidad: str = Form("1"), monto: str = Form(""),
     v = _o404(db.get(Venta, vid))
     destino = "/admin" if volver == "resumen" else f"/admin/producto/{v.producto_id}"
     cant = _entero(cantidad, 1) or 1
-    monto_pieza = _entero(monto, 0)
+    monto_pieza = _pesos(monto)
     try:
         catalogo.registrar_devolucion(db, v, cant, v.precio_unitario if monto_pieza is None else monto_pieza,
                                       nota=nota or "Devolución")

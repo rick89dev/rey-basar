@@ -30,9 +30,9 @@
     <datalist id="ap-productos">{% for p in disponibles %}<option value="{{ p.sku }} · {{ p.nombre }}" data-precio="{{ p.precio }}" data-max="{{ p.disponibles }}">{{ p.precio|pesos }}{% if p.disponibles > 1 %} · {{ p.disponibles }} disponibles{% endif %}</option>{% endfor %}</datalist>
   </label>
   <label>Piezas<input name="cantidad" id="apCant" type="number" min="1" value="1" max="{{ elegido.disponibles if elegido else '' }}"></label>
-  <label>Precio total acordado <small>(vacío = precio de la tienda)</small><input name="precio" id="apPrecio" type="number" min="0" placeholder="{{ elegido.precio if elegido else '' }}"></label>
+  <label>Precio total acordado <small>(vacío = precio de la tienda)</small><input name="precio" id="apPrecio" type="number" min="0" step="0.01" placeholder="{{ elegido.precio if elegido else '' }}"></label>
   <label>Fecha límite para liquidar <small>(opcional)</small><input name="fecha_limite" type="date"></label>
-  <label>Anticipo hoy <small>(opcional)</small><input name="abono" type="number" min="0" placeholder="0"></label>
+  <label>Anticipo hoy <small>(opcional)</small><input name="abono" type="number" min="0" step="0.01" placeholder="0"></label>
   <label>Método del anticipo<select name="metodo">{% for k, n in metodos %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
   <label class="ancho" style="grid-column:1/-1">Notas <small>(opcional)</small><textarea name="notas" rows="2" placeholder="Ej. paga cada quincena, lo recoge en el centro…"></textarea></label>
   <button class="btn-negro">GUARDAR APARTADO</button>

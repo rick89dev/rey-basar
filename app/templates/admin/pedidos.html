@@ -17,8 +17,10 @@
     <td>{{ p.creado.strftime('%d/%m %H:%M') }}</td>
     <td>{{ p.nombre }}<br><small>{{ p.telefono }}</small></td>
     <td>{{ p.direccion or 'Por acordar' }}</td>
-    <td>{{ p.items|sum(attribute="cantidad") }}</td>
-    <td>{{ p.total|pesos }}</td>
+    {% if v %}<td>{{ suyo[p.id][0] }}</td>
+    <td>{{ suyo[p.id][1]|pesos }}{% if suyo[p.id][0] != p.items|sum(attribute="cantidad") %}<br><small>tus piezas</small>{% endif %}</td>
+    {% else %}<td>{{ p.items|sum(attribute="cantidad") }}</td>
+    <td>{{ p.total|pesos }}</td>{% endif %}
     <td><span class="estado {{ p.estado }}">{{ p.estado_nombre }}</span></td>
     <td>{% if p.pagado %}<span class="estado pagado">Pagado</span><br><small>{{ p.metodo_nombre }}</small>{% elif p.estado != 'cancelado' %}<span class="estado sinpago">Sin pago</span>{% endif %}</td>
   </tr>

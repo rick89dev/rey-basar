@@ -6,17 +6,21 @@
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 {% if request.query_params.get('ok') == 'pago' %}<p class="ok">Pago registrado ✓</p>{% endif %}
 <p>{{ p.creado.strftime('%d/%m/%Y %H:%M') }}{% if p.usuario and not v %} · cuenta: {{ p.usuario.email }}{% endif %}</p>
-{% if v and not puede %}<p class="ad-ayuda">Este pedido incluye productos de otros vendedores, así que lo administra Rey Basar. Aquí solo lo puedes consultar.</p>{% endif %}
+{% if v and not puede %}<p class="ad-ayuda">Este pedido también incluye productos de otros vendedores, así que lo administra Rey Basar. Aquí solo ves tus piezas.</p>{% endif %}
 <div class="pedido-in">
   <ul class="carrito-lista ad-blanco">
-    {% for i in p.items %}
-    <li><img src="{{ i.foto or '/static/img/conejo-300.webp' }}" alt=""><div><b>{{ i.nombre }}</b><small>{{ i.sku }}{% if i.talla %} · Talla {{ i.talla }}{% endif %}{% if i.producto and v and i.id not in mios %} · de otro vendedor{% elif i.producto %} · <a href="{{ B }}/producto/{{ i.producto_id }}">ver producto</a>{% else %} · (producto eliminado){% endif %}</small></div><b>{% if i.cantidad > 1 %}<small>{{ i.cantidad }} × {{ i.precio|pesos }}</small><br>{% endif %}{{ i.total|pesos }}</b></li>
+    {% for i in p.items if not v or i.id in mios %}
+    <li><img src="{{ i.foto or '/static/img/conejo-300.webp' }}" alt=""><div><b>{{ i.nombre }}</b><small>{{ i.sku }}{% if i.talla %} · Talla {{ i.talla }}{% endif %}{% if i.producto %} · <a href="{{ B }}/producto/{{ i.producto_id }}">ver producto</a>{% else %} · (producto eliminado){% endif %}</small></div><b>{% if i.cantidad > 1 %}<small>{{ i.cantidad }} × {{ i.precio|pesos }}</small><br>{% endif %}{{ i.total|pesos }}</b></li>
     {% endfor %}
   </ul>
   <aside class="resumen">
+    {% if v and not puede %}
+    <p class="total"><span>Tus piezas</span><b>{{ p.items|selectattr('id', 'in', mios)|sum(attribute='total')|pesos }}</b></p>
+    {% else %}
     <p><span>Subtotal</span><b>{{ p.subtotal|pesos }}</b></p>
     <p><span>Entrega</span><b>{{ p.envio|pesos if p.envio else 'Por acordar' }}</b></p>
     <p class="total"><span>Total</span><b>{{ p.total|pesos }}</b></p>
+    {% endif %}
     <h3>Entregar a</h3>
     <small><b>{{ p.nombre }}</b> · {{ p.telefono }}<br>{{ p.municipio }}{% if p.direccion %} · punto preferido: <b>{{ p.direccion }}</b>{% else %} · punto por acordar{% endif %}{% if p.referencias %}<br>Ref: {{ p.referencias }}{% endif %}{% if p.notas %}<br>Notas: {{ p.notas }}{% endif %}</small>
     <a href="{{ wa_cliente }}" target="_blank" rel="noopener" class="btn-wa ancho">WHATSAPP AL CLIENTE</a>
@@ -29,7 +33,7 @@
     {% else %}
     <form method="post" action="{{ B }}/pedidos/{{ p.id }}/pago" class="form-pago">
       <label>Método<select name="metodo">{% for k, n in metodos %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
-      <label>Monto recibido<input name="monto" type="number" min="0" value="{{ p.total }}"></label>
+      <label>Monto recibido<input name="monto" type="number" min="0" step="0.01" value="{{ p.total }}"></label>
       <label>Fecha<input name="fecha" type="date" value="{{ hoy }}"></label>
       <label>Nota <small>(opcional)</small><input name="nota" placeholder="Ej. folio de transferencia"></label>
       <button class="btn-negro ancho">REGISTRAR PAGO</button>

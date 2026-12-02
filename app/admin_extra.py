@@ -161,9 +161,11 @@ def cambiar_activo(uid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_d
 
 
 # ---------------------------------------------------------------- gastos de operación
-def _monto(v: str) -> int:
-    v = (v or "").replace("$", "").replace(",", "").strip()
-    return max(int(round(float(v))), 0) if v else 0
+def _monto(v: str):
+    """Pesos con centavos (99.5)."""
+    from .db import dinero
+    n = dinero(v)
+    return max(n, 0) if n is not None else 0
 
 
 def _fecha(v: str) -> datetime:

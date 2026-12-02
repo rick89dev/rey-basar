@@ -8,7 +8,7 @@
     <form method="post" action="{{ B or '/admin' }}/venta/{{ v.id }}/devolucion">
       <input type="hidden" name="volver" value="{{ volver }}">
       <label>Piezas<input name="cantidad" type="number" min="1" max="{{ v.devolvibles }}" value="1"></label>
-      <label>Devolví por pieza<input name="monto" type="number" min="0" value="{{ v.precio_unitario }}"></label>
+      <label>Devolví por pieza<input name="monto" type="number" min="0" step="0.01" value="{{ v.precio_unitario }}"></label>
       <label class="crece">Motivo<input name="nota" placeholder="Ej. no le quedó"></label>
       <button class="btn-negro">REGISTRAR DEVOLUCIÓN</button>
       <small>La pieza regresa al inventario y se descuenta de tus ventas.</small>

@@ -36,7 +36,7 @@
           <input name="cliente" list="ap-clientes" autocomplete="off" value="{{ etiqueta(a.cliente) if a.cliente else '' }}" placeholder="Déjalo vacío si no tiene cuenta">
           <datalist id="ap-clientes">{% for u in clientes %}<option value="{{ etiqueta(u) }}">{{ u.correo }}</option>{% endfor %}</datalist></label>
         {% endif %}
-        <label>Precio total acordado<input name="precio" type="number" min="0" value="{{ a.precio }}"></label>
+        <label>Precio total acordado<input name="precio" type="number" min="0" step="0.01" value="{{ a.precio }}"></label>
         <label>Fecha límite<input name="fecha_limite" type="date" value="{{ a.fecha_limite.strftime('%Y-%m-%d') if a.fecha_limite else '' }}"></label>
         <label style="grid-column:1/-1">Notas<textarea name="notas" rows="2">{{ a.notas }}</textarea></label>
         <button class="btn-negro">GUARDAR</button>
@@ -60,7 +60,7 @@
     {% if a.estado == 'activo' %}
       <h3 id="abono">Agregar abono</h3>
       <form method="post" action="{{ B }}/apartados/{{ a.id }}/abono" class="form-pago">
-        <label>Monto<input name="monto" type="number" min="1" max="{{ a.saldo }}" required placeholder="Falta {{ a.saldo }}"></label>
+        <label>Monto<input name="monto" type="number" min="0.01" step="0.01" max="{{ a.saldo }}" required placeholder="Falta {{ a.saldo }}"></label>
         <label>Método<select name="metodo">{% for k, n in metodos %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
         <label>Fecha<input name="fecha" type="date" value="{{ hoy }}"></label>
         <label>Nota <small>(opcional)</small><input name="nota" placeholder="Ej. folio de transferencia"></label>

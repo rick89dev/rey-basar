@@ -20,7 +20,7 @@ from sqlalchemy.orm import selectinload
 from . import catalogo
 from .admin_extra import solo_admin
 from .cuenta import requiere_usuario
-from .db import ESTADOS_APARTADO, METODOS_PAGO, SIN_CORREO, Abono, Apartado, Pedido, Producto, Usuario, Venta
+from .db import dinero, ESTADOS_APARTADO, METODOS_PAGO, SIN_CORREO, Abono, Apartado, Pedido, Producto, Usuario, Venta
 from .vendedores import vendedor_requerido
 from .web import get_db, o404, render
 
@@ -41,7 +41,7 @@ def _monto(valor: str) -> int:
     limpio = re.sub(r"[^\d.]", "", valor or "")
     if not limpio:
         raise ValueError
-    return round(float(limpio))
+    return dinero(limpio)
 
 
 def _fecha(valor: str) -> datetime | None:
@@ -339,7 +339,7 @@ def _liquidar(db, a: Apartado) -> None:
     a.estado, a.cerrado = "liquidado", datetime.now()
     db.flush()
     if a.producto:
-        v = catalogo.registrar_venta(db, a.producto, a.cantidad, round(a.precio / (a.cantidad or 1)),
+        v = catalogo.registrar_venta(db, a.producto, a.cantidad, dinero(a.precio / (a.cantidad or 1)),
                                      canal="apartado", nota=f"Apartado {a.folio} · {a.nombre}")
         a.venta_id = v.id
 

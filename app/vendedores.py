@@ -51,6 +51,16 @@ def solo_admin(request: Request, db=Depends(get_db)) -> Usuario:
     return u
 
 
+def _pesos(v):
+    """Precio/costo/monto con centavos (99.5). Nunca negativo. Vacío o inválido = None."""
+    from .db import dinero
+    try:
+        n = dinero(v)
+    except ValueError:
+        return None
+    return None if n is None else max(n, 0)
+
+
 def _entero(v) -> int | None:
     v = str(v or "").replace("$", "").replace("%", "").replace(",", "").strip()
     try:
@@ -328,12 +338,8 @@ def panel(request: Request, estado: str = "", v: Vendedor = Depends(vendedor_req
 
 
 # ---------------------------------------------------------------- gastos del vendedor
-def _monto(v: str) -> int:
-    v = (v or "").replace("$", "").replace(",", "").strip()
-    try:
-        return max(int(round(float(v))), 0) if v else 0
-    except ValueError:
-        return 0
+def _monto(v: str):
+    return _pesos(v) or 0
 
 
 def _gasto_mio(db, v: Vendedor, gid: int) -> Gasto:
@@ -395,10 +401,10 @@ def _campos_vendedor(f: dict) -> tuple[dict, str]:
     """Valida el formulario del vendedor. Devuelve (campos, error)."""
     from . import catalogo
     categoria, sub = catalogo.normalizar_categoria(f.get("categoria", ""), f.get("subcategoria", ""))
-    precio, costo, piezas = _entero(f.get("precio")), _entero(f.get("costo")), _entero(f.get("piezas")) or 1
+    precio, costo, piezas = _pesos(f.get("precio")), _pesos(f.get("costo")), _entero(f.get("piezas")) or 1
     reventa = bool(f.get("reventa"))
     tipo = "fijo" if f.get("reventa_tipo") == "fijo" else "pct"
-    monto = _entero(f.get("reventa_monto"))
+    monto = _pesos(f.get("reventa_monto"))
     error = ""
     if len((f.get("nombre") or "").strip()) < 3:
         error = "Escribe el nombre del producto."
@@ -418,7 +424,7 @@ def _campos_vendedor(f: dict) -> tuple[dict, str]:
                   talla=(f.get("talla") or "").strip()[:30], marca=(f.get("marca") or "").strip()[:60],
                   descripcion=(f.get("descripcion") or "").strip(), precio=precio or 0, costo=costo,
                   piezas=piezas, reventa=reventa, reventa_tipo=tipo, reventa_monto=monto if reventa else None,
-                  precio_antes=_entero(f.get("precio_antes")) or None)
+                  precio_antes=_pesos(f.get("precio_antes")) or None)
     return campos, error
 
 
@@ -488,7 +494,7 @@ def producto_venta(pid: int, cantidad: str = Form("1"), precio: str = Form(""), 
     if cant < 1 or cant > p.disponibles:
         return RedirectResponse(f"/vendedor/producto/{pid}?error=" + quote(
             f"Solo hay {p.disponibles} pieza(s) disponible(s).") + "#ventas", 303)
-    precio_u = _entero(precio)
+    precio_u = _pesos(precio)
     catalogo.registrar_venta(db, p, cant, p.precio if precio_u is None else precio_u, canal="tienda", nota=nota)
     db.commit()
     if volver == "lista":
@@ -521,7 +527,7 @@ def venta_devolucion(vid: int, cantidad: str = Form("1"), monto: str = Form(""),
     if not vt or not vt.producto_id:
         raise HTTPException(404)
     p = _producto_mio(db, v, vt.producto_id)
-    monto_pieza = _entero(monto)
+    monto_pieza = _pesos(monto)
     try:
         catalogo.registrar_devolucion(db, vt, _entero(cantidad) or 1,
                                       vt.precio_unitario if monto_pieza is None else monto_pieza,
@@ -563,8 +569,12 @@ def mis_pedidos(request: Request, estado: str = "", v: Vendedor = Depends(vended
         q = q.where(Pedido.estado == estado)
     conteo = dict(db.execute(select(Pedido.estado, func.count()).where(cond).group_by(Pedido.estado)).all())
     conteo["por_cobrar"] = db.scalar(select(func.count()).select_from(Pedido).where(cond, *por_cobrar))
-    return render(request, "admin/pedidos.html", pedidos=list(db.scalars(q)), estado=estado,
-                  estados=ESTADOS_PEDIDO, conteo=conteo, tiendas={}, B="/vendedor", layout="vendedor/base.html", v=v)
+    pedidos = list(db.scalars(q))
+    # De cada pedido solo cuentan SUS piezas: no ve qué compraron a otros vendedores.
+    suyo = {p.id: [i for i in p.items if i.producto and i.producto.vendedor_id == v.id] for p in pedidos}
+    return render(request, "admin/pedidos.html", pedidos=pedidos, estado=estado, estados=ESTADOS_PEDIDO,
+                  conteo=conteo, tiendas={}, B="/vendedor", layout="vendedor/base.html", v=v,
+                  suyo={k: (sum(i.cantidad for i in its), sum(i.total for i in its)) for k, its in suyo.items()})
 
 
 @router_panel.get("/pedidos/{pid}", response_class=HTMLResponse)

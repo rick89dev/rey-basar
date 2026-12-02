@@ -23,10 +23,10 @@
     <legend>Precio e inventario</legend>
     {% if not es_vendedor %}<label>Origen<select name="origen" id="origen">{% for k, n in cfg.ORIGENES %}<option value="{{ k }}" {{ 'selected' if p and p.origen == k }}>{{ n }}</option>{% endfor %}</select></label>{% endif %}
     {% if not es_vendedor %}<label id="campoProveedor">Proveedor <small>(dónde lo compré)</small><select name="proveedor_id" id="fProveedor"><option value="">— sin proveedor —</option>{% for pv in proveedores or [] %}{% if pv.activo or (p and p.proveedor_id == pv.id) %}<option value="{{ pv.id }}" {{ 'selected' if p and p.proveedor_id == pv.id }}>{{ pv.nombre }}{% if not pv.activo %} (inactivo){% endif %}</option>{% endif %}{% endfor %}</select><small><a href="/admin/proveedores?editar=nuevo#editar" target="_blank">+ Nuevo proveedor</a><small> (se abre en otra pestaña; al guardarlo, recarga esta)</small></small></label>{% endif %}
-    <label id="campoCosto">Pagué por pieza<input name="costo" id="fCosto" type="number" min="0" value="{{ V('costo', '') }}" placeholder="Ej. 100"></label>
-    <label>Precio de venta<input name="precio" id="fPrecio" type="number" min="0" required value="{{ V('precio', '') }}" placeholder="Ej. 200"></label>
+    <label id="campoCosto">Pagué por pieza<input name="costo" id="fCosto" type="number" min="0" step="0.01" value="{{ V('costo', '') }}" placeholder="Ej. 100"></label>
+    <label>Precio de venta<input name="precio" id="fPrecio" type="number" min="0" step="0.01" required value="{{ V('precio', '') }}" placeholder="Ej. 200"></label>
     <label>Piezas compradas<input name="piezas" id="fPiezas" type="number" min="1" required value="{{ V('piezas', 1) }}"></label>
-    <label>Precio anterior <small>(para mostrar descuento)</small><input name="precio_antes" type="number" min="0" value="{{ V('precio_antes', '') }}" placeholder="opcional"></label>
+    <label>Precio anterior <small>(para mostrar descuento)</small><input name="precio_antes" type="number" min="0" step="0.01" value="{{ V('precio_antes', '') }}" placeholder="opcional"></label>
     {% if not es_vendedor %}<label id="campoVendedor">Vendedor (consignación)<input name="vendedor" value="{{ p.vendedor if p else '' }}" placeholder="Nombre y teléfono"></label>
     <label id="campoCuenta">Cuenta de vendedor<select name="vendedor_id" id="fVendedorId"><option value="">— elige —</option>{% for vd in vendedores or [] %}<option value="{{ vd.id }}" {{ 'selected' if p and p.vendedor_id == vd.id }}>{{ vd.nombre }}{% if not vd.activo %} (suspendido){% endif %}</option>{% endfor %}</select>{% if not vendedores %}<small>No hay vendedores. <a href="/admin/vendedores/nuevo">Da de alta uno</a>.</small>{% endif %}</label>{% endif %}
     <div class="calc-margen" id="calcMargen"></div>
@@ -37,7 +37,7 @@
     <label class="radio"><input type="checkbox" name="reventa" value="1" id="fReventa" {{ 'checked' if rev_on }}> Disponible para que otros vendedores lo vendan</label>
     <div id="cajaReventa" class="reventa-campos">
       <label>Tipo de comisión<select name="reventa_tipo" id="fTipo"><option value="pct">Porcentaje del precio</option><option value="fijo" {{ 'selected' if V('reventa_tipo') == 'fijo' }}>Monto fijo</option></select></label>
-      <label><span id="lblMonto">Comisión (%)</span><input name="reventa_monto" id="fMonto" type="number" min="1" value="{{ V('reventa_monto', 10) }}"></label>
+      <label><span id="lblMonto">Comisión (%)</span><input name="reventa_monto" id="fMonto" type="number" min="0.01" step="0.01" value="{{ V('reventa_monto', 10) }}"></label>
       <div class="calc-margen" id="calcReventa"></div>
     </div>
     <small>El vendedor que lo venda desde su tienda gana esta comisión. {{ 'Tú entregas, cobras y le pagas' if es_vendedor else 'Rey Basar entrega, cobra y le paga' }} su comisión.</small>
@@ -51,7 +51,7 @@
 </form>
 <script>
 const $=id=>document.getElementById(id), o=$('origen');  // o no existe en el formulario del vendedor
-const pesos=n=>(n<0?'−':'')+'$'+Math.abs(Math.round(n)).toLocaleString('es-MX');
+const pesos=n=>{const v=Math.round(Math.abs(n)*100)/100;return (n<0?'−':'')+'$'+v.toLocaleString('es-MX',{minimumFractionDigits:v%1?2:0,maximumFractionDigits:2});};
 function calc(){
   const consigna=!!o&&o.value==='consigna', externo=!!o&&o.value==='vendedor';
   if(o){ $('campoVendedor').style.display=consigna?'':'none';
@@ -71,7 +71,7 @@ function calc(){
 ['origen','fCosto','fPrecio','fPiezas'].forEach(i=>{ if($(i)) $(i).addEventListener('input',calc); });calc();
 function calcRev(){ const on=$('fReventa').checked, fijo=$('fTipo').value==='fijo', m=parseFloat($('fMonto').value), pr=parseFloat($('fPrecio').value);
   $('cajaReventa').style.display=on?'grid':'none'; $('fMonto').required=on; $('lblMonto').textContent=fijo?'Comisión ($)':'Comisión (%)';
-  $('calcReventa').innerHTML=(!on||isNaN(m)||isNaN(pr))?'':'<span>Quien lo venda gana <b>$'+Math.round(fijo?m:pr*m/100).toLocaleString('es-MX')+'</b> por pieza.</span>'; }
+  $('calcReventa').innerHTML=(!on||isNaN(m)||isNaN(pr))?'':'<span>Quien lo venda gana <b>'+pesos(fijo?m:pr*m/100)+'</b> por pieza.</span>'; }
 ['fReventa','fTipo','fMonto','fPrecio'].forEach(i=>{$(i).addEventListener('input',calcRev);$(i).addEventListener('change',calcRev)});calcRev();
 const fCat=document.querySelector('[name=categoria]'), SUBS={{ SUBCATEGORIAS|tojson }};
 function subcat(){

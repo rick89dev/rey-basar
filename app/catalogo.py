@@ -9,7 +9,7 @@ from sqlalchemy import and_, case, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .config import CATEGORIA_NOMBRE, MEDIA_DIR
-from .db import Foto, Producto
+from .db import Foto, Producto, dinero
 
 MAX_LADO = 1600
 
@@ -68,7 +68,7 @@ def crear(db: Session, *, nombre: str, categoria: str, precio: int, fotos: list[
     if categoria not in CATEGORIA_NOMBRE:
         raise ValueError(f"Categoría inválida: {categoria}")
     campos["subcategoria"] = subcategoria_valida(categoria, campos.get("subcategoria"))
-    p = Producto(nombre=nombre.strip(), categoria=categoria, precio=int(precio), slug="tmp", **campos)
+    p = Producto(nombre=nombre.strip(), categoria=categoria, precio=dinero(precio) or 0, slug="tmp", **campos)
     db.add(p)
     db.flush()
     p.slug = _slug_unico(db, slugify(p.nombre))

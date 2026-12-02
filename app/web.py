@@ -14,7 +14,11 @@ templates = Jinja2Templates(directory=APP_DIR / "templates")
 
 
 def pesos(v) -> str:
-    return f"${int(v):,}" if v is not None else ""
+    """$1,234 o, si lleva centavos, $1,234.50."""
+    if v is None or v == "":
+        return ""
+    n = round(float(v), 2)
+    return f"${n:,.2f}" if n != int(n) else f"${int(n):,}"
 
 
 # Fotos de categoría: Unsplash (licencia libre, uso comercial permitido). Si existe
