@@ -6,14 +6,25 @@
 {% if request.query_params.get('ok') == 'devolucion' %}<p class="ok">Devolución registrada ✓ La pieza regresó al inventario.</p>{% endif %}
 
 <div class="res-cab">
-  <h1>Resumen de cuentas{% if prov %} · {{ prov.nombre }}{% endif %}</h1>
+  <h1>Resumen de cuentas{% if vend %} · {{ vend.nombre }}{% endif %}{% if prov %} · {{ prov.nombre }}{% endif %}</h1>
   <div class="res-acciones">
-    {% if proveedores %}<form method="get" class="filtro-prov" style="margin:0"><select name="proveedor" onchange="this.form.submit()" aria-label="Proveedor" style="padding:8px 10px;min-width:200px;font-size:14px;border:1px solid #adadad;border-radius:0;background:#fff">
+    {% set sel = 'padding:8px 10px;min-width:180px;font-size:14px;border:1px solid #adadad;border-radius:0;background:#fff' %}
+    <form method="get" class="filtro-prov" style="margin:0;display:flex;gap:8px;flex-wrap:wrap">
+    {% if vendedores %}<select name="vendedor" onchange="if(this.form.proveedor)this.form.proveedor.value='';this.form.submit()" aria-label="Vendedor" style="{{ sel }}">
+      <option value="">Rey Basar (mis cuentas)</option>
+      {% for x in vendedores %}<option value="{{ x.id }}" {{ 'selected' if vend and vend.id == x.id }}>{{ x.nombre }}{% if not x.activo %} (suspendido){% endif %}</option>{% endfor %}
+    </select>{% endif %}
+    {% if proveedores %}<select name="proveedor" onchange="this.form.submit()" aria-label="Proveedor" style="{{ sel }}">
       <option value="">Todos los proveedores</option>
       {% for pv in proveedores %}<option value="{{ pv.id }}" {{ 'selected' if prov and prov.id == pv.id }}>{{ pv.nombre }}{% if not pv.activo %} (inactivo){% endif %}</option>{% endfor %}
-    </select><noscript><button class="mini">Ver</button></noscript></form>{% endif %}<a href="/admin/nuevo" class="btn-negro">+ PRODUCTO</a><a href="#nuevo-gasto" class="btn-negro-borde" onclick="document.getElementById('nuevo-gasto').open=true">+ GASTO</a></div>
+    </select>{% endif %}<noscript><button class="mini">Ver</button></noscript></form>
+    {% if not vend %}<a href="/admin/nuevo" class="btn-negro">+ PRODUCTO</a><a href="#nuevo-gasto" class="btn-negro-borde" onclick="document.getElementById('nuevo-gasto').open=true">+ GASTO</a>{% endif %}</div>
 </div>
 
+{% if vend %}
+<p class="ad-ayuda">Estás viendo las cuentas de <b>{{ vend.nombre }}</b>{% if prov %}, solo con el proveedor <b>{{ prov.nombre }}</b>{% endif %}: sus productos, sus ventas y los gastos que registró en su panel. Comisión: <b>{{ vend.comision_texto }}</b>. <a href="/admin">Volver a mis cuentas</a> · <a href="/admin/productos?vendedor={{ vend.id }}">Sus productos</a> · <a href="/admin/vendedores/{{ vend.id }}">Su ficha</a></p>
+{% with admin_ve=true %}{% include "vendedor/_balance.html" %}{% include "vendedor/_finanzas.html" %}{% endwith %}
+{% else %}
 {% if prov %}<p class="ad-ayuda">Solo cuentas de <b>{{ prov.nombre }}</b>: la mercancía que le compraste, lo que has vendido de ella y los gastos que ligaste a este proveedor. <a href="/admin">Ver todo</a> · <a href="/admin/productos?proveedor={{ prov.id }}">Sus productos</a> · <a href="/admin/gastos?proveedor={{ prov.id }}">Sus gastos</a></p>{% endif %}
 <section class="balance-grande {{ 'rojo' if fin.balance < 0 else 'verde' }}">
   <small>Balance</small>
@@ -59,6 +70,8 @@
   </table></div>
   <p class="ad-ayuda" style="margin-top:8px">Invertido = mercancía + gastos ligados al proveedor. Lo que no tiene proveedor solo cuenta en el total de arriba.</p>
 </section>
+{% endif %}
+
 {% endif %}
 
 <div class="res-cols">

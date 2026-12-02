@@ -79,16 +79,21 @@ def _comision(tipo: str, pct: str, cuota: str) -> tuple[str, int | None, int | N
     return tipo, pct_n, cuota_n, ""
 
 
-def _resumen(db, v: Vendedor) -> dict:
-    """Números de UN vendedor, calculados solo con sus productos."""
-    productos = list(db.scalars(select(Producto).options(selectinload(Producto.fotos))
-                                .where(Producto.vendedor_id == v.id).order_by(Producto.id.desc())))
+def _resumen(db, v: Vendedor, proveedor: int | None = None) -> dict:
+    """Números de UN vendedor, calculados solo con sus productos (y, si se pide, solo de un proveedor)."""
+    qp = select(Producto).options(selectinload(Producto.fotos)).where(Producto.vendedor_id == v.id)
+    if proveedor:
+        qp = qp.where(Producto.proveedor_id == proveedor)
+    productos = list(db.scalars(qp.order_by(Producto.id.desc())))
     ids = [p.id for p in productos]
     ventas = list(db.scalars(select(Venta).where(Venta.producto_id.in_(ids)))) if ids else []
     en_venta = [p for p in productos if p.visible and not p.vendido]
     # Sus cuentas, igual que el resumen del admin pero solo con lo suyo:
     mercancia = sum(p.inversion_vendedor for p in productos)
-    gastos = db.scalar(select(func.coalesce(func.sum(Gasto.monto), 0)).where(Gasto.vendedor_id == v.id)) or 0
+    qg = select(func.coalesce(func.sum(Gasto.monto), 0)).where(Gasto.vendedor_id == v.id)
+    if proveedor:
+        qg = qg.where(Gasto.proveedor_id == proveedor)
+    gastos = db.scalar(qg) or 0
     inversion = mercancia + gastos
     cobrado = sum(x.total for x in ventas)
     recuperado = sum((x.costo_unitario or 0) * x.cantidad for x in ventas)
@@ -96,7 +101,7 @@ def _resumen(db, v: Vendedor) -> dict:
     devoluciones = [x for x in ventas if x.cantidad < 0]
     # Reventa: lo que este vendedor debe a otros por vender sus productos, y lo que ganó vendiendo los de otros.
     com_pagar = sum(x.comision_reventa * x.cantidad for x in ventas if x.revendedor_id)
-    ganadas = list(db.scalars(select(Venta).where(Venta.revendedor_id == v.id)))
+    ganadas = [] if proveedor else list(db.scalars(select(Venta).where(Venta.revendedor_id == v.id)))
     com_ganadas = sum(x.comision_reventa * x.cantidad for x in ganadas)
     ganancia = ganancia - com_pagar + com_ganadas
     cobrado = cobrado - com_pagar + com_ganadas
@@ -126,6 +131,15 @@ def _resumen(db, v: Vendedor) -> dict:
         "sin_costo": sum(1 for p in productos if p.costo is None),
         "ocultos": sum(1 for p in productos if not p.visible),
     }
+
+
+def proveedores_de(db, v: Vendedor) -> list:
+    """Proveedores con productos o gastos de este vendedor (para el filtro del resumen del admin)."""
+    from .db import Proveedor
+    ids = set(db.scalars(select(Producto.proveedor_id).where(Producto.vendedor_id == v.id,
+                                                             Producto.proveedor_id.is_not(None)))) | \
+        set(db.scalars(select(Gasto.proveedor_id).where(Gasto.vendedor_id == v.id, Gasto.proveedor_id.is_not(None))))
+    return list(db.scalars(select(Proveedor).where(Proveedor.id.in_(ids)).order_by(Proveedor.nombre))) if ids else []
 
 
 # ---------------------------------------------------------------- admin

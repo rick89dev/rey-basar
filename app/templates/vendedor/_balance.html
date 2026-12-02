@@ -1,0 +1,13 @@
+{# Balance de un vendedor. Requiere r. #}
+<section class="balance-grande {{ 'rojo' if r.balance < 0 else 'verde' }}">
+  <small>Balance</small>
+  <b>{{ '−' if r.balance < 0 }}{{ (r.balance|abs)|pesos }}</b>
+  <p>{% if not r.inversion_total and not r.vendido %}{{ 'Todavía no hay costos ni ventas capturados.' if admin_ve else 'Avísanos cuánto pagaste por tus productos y registra tus gastos para ver tus cuentas.' }}
+     {% elif r.balance < 0 %}{{ 'Le falta vender' if admin_ve else 'Te falta vender' }} <b>{{ (r.balance|abs)|pesos }}</b> para recuperar toda {{ 'su' if admin_ve else 'tu' }} inversión (productos y gastos).
+     {% else %}{{ 'Ya recuperó su inversión y va ganando' if admin_ve else '¡Ya recuperaste tu inversión y vas ganando' }} <b>{{ r.balance|pesos }}</b>{{ '.' if admin_ve else '!' }}{% endif %}</p>
+  {% if r.inversion_total %}
+  <div class="fz-barra grande"><i style="width:{{ [r.recuperado_pct, 100]|min }}%"></i></div>
+  <span>{{ 'Sus ventas ya cubren el' if admin_ve else 'Tus ventas ya cubren el' }} {{ r.recuperado_pct }}% de {{ 'lo que ha invertido' if admin_ve else 'lo que has invertido' }}</span>
+  {% endif %}
+</section>
+

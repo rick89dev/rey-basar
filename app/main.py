@@ -272,18 +272,36 @@ def vendedor_salir(request: Request):
 
 
 @app.get("/admin", response_class=HTMLResponse, dependencies=[Depends(admin_requerido)])
-def admin_resumen(request: Request, proveedor: str = "", db=Depends(get_db)):
-    """Inicio del admin: resumen de cuentas (de todo, o de un solo proveedor)."""
+def admin_resumen(request: Request, proveedor: str = "", vendedor: str = "", db=Depends(get_db)):
+    """Inicio del admin: resumen de cuentas de Rey Basar (de todo, o de un solo proveedor),
+    o el resumen de un vendedor (y de sus proveedores)."""
     from sqlalchemy import select
     from sqlalchemy.orm import selectinload
-    from .db import Pedido, Proveedor
+    from .db import Pedido, Producto, Proveedor, Vendedor, Venta
+    from datetime import datetime
+    from .db import CATEGORIAS_GASTO
+    vendedores = list(db.scalars(select(Vendedor).order_by(Vendedor.nombre)))
+    vend = db.get(Vendedor, int(vendedor)) if vendedor.strip().isdigit() else None  # "" = Rey Basar
     prov = db.get(Proveedor, int(proveedor)) if proveedor.strip().isdigit() else None  # "" = todos
+    if vend:
+        from .vendedores import _pedidos_mios, _resumen, proveedores_de
+        provs = proveedores_de(db, vend)
+        if prov and prov.id not in {p.id for p in provs}:
+            prov = None
+        q = select(Venta).join(Producto, Venta.producto_id == Producto.id).where(Producto.vendedor_id == vend.id)
+        if prov:
+            q = q.where(Producto.proveedor_id == prov.id)
+        por_atender = list(db.scalars(select(Pedido).options(selectinload(Pedido.items))
+                                      .where(Pedido.estado.in_(("nuevo", "confirmado")), _pedidos_mios(db, vend))
+                                      .order_by(Pedido.id)))
+        return render(request, "admin/resumen.html", fin=None, r=_resumen(db, vend, prov.id if prov else None),
+                      vend=vend, vendedores=vendedores, ventas=list(db.scalars(q.order_by(Venta.id.desc()).limit(15))),
+                      por_atender=por_atender, cats=CATEGORIAS_GASTO, hoy=datetime.now().strftime("%Y-%m-%d"),
+                      prov=prov, proveedores=provs, por_proveedor=[])
     fin = catalogo.resumen_finanzas(db, prov.id if prov else None)
     por_atender = list(db.scalars(select(Pedido).options(selectinload(Pedido.items))
                                   .where(Pedido.estado.in_(("nuevo", "confirmado"))).order_by(Pedido.id)))
-    from datetime import datetime
-    from .db import CATEGORIAS_GASTO
-    return render(request, "admin/resumen.html", fin=fin,
+    return render(request, "admin/resumen.html", fin=fin, vend=None, vendedores=vendedores,
                   ventas=catalogo.ultimas_ventas(db, 15, prov.id if prov else None),
                   por_atender=por_atender, cats=CATEGORIAS_GASTO, hoy=datetime.now().strftime("%Y-%m-%d"),
                   prov=prov, proveedores=_proveedores(db),

@@ -1,0 +1,16 @@
+{# Tarjetas de cuentas de un vendedor. Requiere r; admin_ve=true cuando lo ve el admin. #}
+<section class="finanzas finanzas-res">
+  <div class="fz-tarjeta"><small>Inversión total</small><b>{{ r.inversion_total|pesos }}</b><span>productos {{ r.mercancia|pesos }} + gastos {{ r.gastos|pesos }}</span></div>
+  <div class="fz-tarjeta"><small>Ventas</small><b>{{ r.vendido|pesos }}</b><span>{{ r.piezas_vendidas }} pieza(s){% if r.devoluciones %} · ya descontadas {{ r.devoluciones|pesos }} en devoluciones{% endif %}</span></div>
+  <div class="fz-tarjeta"><small>Recuperado</small><b>{{ r.recuperado|pesos }}</b><span>de lo que pagaste por las piezas vendidas</span></div>
+  <div class="fz-tarjeta {{ 'verde' if r.ganancia > 0 }}"><small>Ganancia en ventas</small><b>{{ r.ganancia|pesos }}</b><span>lo cobrado por encima del costo</span></div>
+  <div class="fz-tarjeta {{ 'verde' if r.ganancia_neta > 0 else ('rojo' if r.ganancia_neta < 0) }}"><small>Ganancia neta</small><b>{{ '−' if r.ganancia_neta < 0 }}{{ (r.ganancia_neta|abs)|pesos }}</b><span>ganancia en ventas − gastos</span></div>
+  <div class="fz-tarjeta"><small>En mercancía</small><b>{{ r.por_recuperar|pesos }}</b><span>por recuperar en {{ r.piezas_existencia }} pieza(s) sin vender</span></div>
+  {% if admin_ve %}<div class="fz-tarjeta"><small>Gastos del vendedor</small><b>{{ r.gastos|pesos }}</b><span>los que registró en su panel</span></div>{% else %}<a class="fz-tarjeta" href="/vendedor/gastos"><small>Mis gastos</small><b>{{ r.gastos|pesos }}</b><span>ver detalle ›</span></a>{% endif %}
+  {% if r.comisiones_ganadas or r.comisiones_pagar %}
+  <a class="fz-tarjeta verde" href="{{ '#' if admin_ve else '/vendedor/catalogo' }}"><small>Comisiones ganadas</small><b>{{ r.comisiones_ganadas|pesos }}</b><span>por {{ r.piezas_revendidas }} pieza(s) de otros vendedores</span></a>
+  <div class="fz-tarjeta"><small>Comisiones a pagar</small><b>{{ r.comisiones_pagar|pesos }}</b><span>a vendedores que vendieron lo tuyo</span></div>
+  {% endif %}
+  <div class="fz-tarjeta"><small>Piezas en venta</small><b>{{ r.piezas_venta }}</b><span>{{ r.apartadas }} apartada(s) · valor {{ r.valor_en_venta|pesos }}</span></div>
+</section>
+{% if r.sin_costo %}<p class="aviso-costo">⚠️ {{ r.sin_costo }} producto(s) sin costo: no cuentan en tu inversión. {{ "Pídele que capture cuánto pagó." if admin_ve else "Avísanos cuánto pagaste." }}</p>{% endif %}
