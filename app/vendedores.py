@@ -467,7 +467,7 @@ async def producto_editar(request: Request, pid: int, v: Vendedor = Depends(vend
 # ---------------------------------------------------------------- ventas por fuera (solo de SUS productos)
 @router_panel.post("/producto/{pid}/venta")
 def producto_venta(pid: int, cantidad: str = Form("1"), precio: str = Form(""), nota: str = Form(""),
-                   v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+                   volver: str = Form(""), v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
     from . import catalogo
     p = _producto_mio(db, v, pid)
     cant = _entero(cantidad) or 1
@@ -477,23 +477,129 @@ def producto_venta(pid: int, cantidad: str = Form("1"), precio: str = Form(""), 
     precio_u = _entero(precio)
     catalogo.registrar_venta(db, p, cant, p.precio if precio_u is None else precio_u, canal="tienda", nota=nota)
     db.commit()
+    if volver == "lista":
+        return RedirectResponse("/vendedor/catalogo?ok=venta", 303)
     return RedirectResponse(f"/vendedor/producto/{pid}?ok=venta#ventas", 303)
 
 
 @router_panel.post("/venta/{vid}/borrar")
-def venta_borrar(vid: int, v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+def venta_borrar(vid: int, volver: str = Form(""), v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
     """Deshacer una venta capturada por error. Las de pedidos web no se borran aquí."""
     from . import catalogo
     vt = db.get(Venta, vid)
     if not vt or not vt.producto_id:
         raise HTTPException(404)
     p = _producto_mio(db, v, vt.producto_id)
-    if vt.pedido_id:
+    if vt.pedido_id and not vt.es_devolucion:
         return RedirectResponse(f"/vendedor/producto/{p.id}?error=" + quote(
             "Esta venta viene de un pedido de la tienda en línea; escríbenos si hay que corregirla.") + "#ventas", 303)
     catalogo.borrar_venta(db, vt)
     db.commit()
     return RedirectResponse(f"/vendedor/producto/{p.id}?ok=venta_borrada#ventas", 303)
+
+
+@router_panel.post("/venta/{vid}/devolucion")
+def venta_devolucion(vid: int, cantidad: str = Form("1"), monto: str = Form(""), nota: str = Form(""),
+                     volver: str = Form(""), v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    """El cliente regresa piezas; el vendedor le regresa dinero. Las piezas vuelven a su inventario."""
+    from . import catalogo
+    vt = db.get(Venta, vid)
+    if not vt or not vt.producto_id:
+        raise HTTPException(404)
+    p = _producto_mio(db, v, vt.producto_id)
+    monto_pieza = _entero(monto)
+    try:
+        catalogo.registrar_devolucion(db, vt, _entero(cantidad) or 1,
+                                      vt.precio_unitario if monto_pieza is None else monto_pieza,
+                                      nota=nota or "Devolución")
+    except ValueError as e:
+        return RedirectResponse(f"/vendedor/producto/{p.id}?error=" + quote(str(e)) + "#ventas", 303)
+    db.commit()
+    return RedirectResponse(f"/vendedor/producto/{p.id}?ok=devolucion#ventas", 303)
+
+
+# ---------------------------------------------------------------- pedidos con productos del vendedor
+def _pedidos_mios(db, v: Vendedor):
+    from .db import Pedido, PedidoItem
+    ids = select(PedidoItem.pedido_id).join(Producto, Producto.id == PedidoItem.producto_id) \
+        .where(Producto.vendedor_id == v.id)
+    return or_(Pedido.id.in_(ids), Pedido.tienda_id == v.id)
+
+
+def _pedido_mio(db, v: Vendedor, pid: int):
+    from .db import Pedido
+    p = db.scalar(select(Pedido).where(Pedido.id == pid, _pedidos_mios(db, v)))
+    if not p:
+        raise HTTPException(404)
+    mios = {i.id for i in p.items if i.producto and i.producto.vendedor_id == v.id}
+    # Solo lo administra si TODAS sus piezas son de este vendedor; si va mezclado, lo lleva Rey Basar.
+    puede = bool(p.items) and len(mios) == len(p.items)
+    return p, mios, puede
+
+
+@router_panel.get("/pedidos", response_class=HTMLResponse)
+def mis_pedidos(request: Request, estado: str = "", v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    from .db import ESTADOS_PEDIDO, Pedido
+    cond = _pedidos_mios(db, v)
+    q = select(Pedido).options(selectinload(Pedido.items)).where(cond).order_by(Pedido.id.desc())
+    por_cobrar = (Pedido.pagado.is_(False), Pedido.estado.in_(("confirmado", "entregado")))
+    if estado == "por_cobrar":
+        q = q.where(*por_cobrar)
+    elif estado:
+        q = q.where(Pedido.estado == estado)
+    conteo = dict(db.execute(select(Pedido.estado, func.count()).where(cond).group_by(Pedido.estado)).all())
+    conteo["por_cobrar"] = db.scalar(select(func.count()).select_from(Pedido).where(cond, *por_cobrar))
+    return render(request, "admin/pedidos.html", pedidos=list(db.scalars(q)), estado=estado,
+                  estados=ESTADOS_PEDIDO, conteo=conteo, tiendas={}, B="/vendedor", layout="vendedor/base.html", v=v)
+
+
+@router_panel.get("/pedidos/{pid}", response_class=HTMLResponse)
+def mi_pedido(request: Request, pid: int, error: str = "", v: Vendedor = Depends(vendedor_requerido),
+              db=Depends(get_db)):
+    from .db import ESTADOS_PEDIDO, METODOS_PAGO
+    p, mios, puede = _pedido_mio(db, v, pid)
+    tel = f"52{p.telefono}" if len(p.telefono) == 10 else p.telefono
+    return render(request, "admin/pedido.html", p=p, estados=ESTADOS_PEDIDO, wa_cliente=f"https://wa.me/{tel}",
+                  metodos=METODOS_PAGO, hoy=datetime.now().strftime("%Y-%m-%d"), B="/vendedor",
+                  layout="vendedor/base.html", v=v, mios=mios, puede=puede,
+                  error="Ya no hay piezas suficientes para reactivar este pedido." if error == "sin_piezas" else "")
+
+
+@router_panel.post("/pedidos/{pid}/estado")
+def mi_pedido_estado(pid: int, estado: str = Form(...), v: Vendedor = Depends(vendedor_requerido),
+                     db=Depends(get_db)):
+    from .admin_extra import aplicar_estado
+    from .db import ESTADOS_PEDIDO
+    p, _, puede = _pedido_mio(db, v, pid)
+    if not puede or estado not in dict(ESTADOS_PEDIDO):
+        raise HTTPException(403, "Este pedido incluye productos de otros vendedores; lo administra Rey Basar.")
+    if not aplicar_estado(db, p, estado):
+        return RedirectResponse(f"/vendedor/pedidos/{pid}?error=sin_piezas", 303)
+    db.commit()
+    return RedirectResponse(f"/vendedor/pedidos/{pid}", 303)
+
+
+@router_panel.post("/pedidos/{pid}/pago")
+def mi_pedido_pago(pid: int, metodo: str = Form("efectivo"), monto: str = Form(""), fecha: str = Form(""),
+                   nota: str = Form(""), v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    from .admin_extra import aplicar_pago
+    p, _, puede = _pedido_mio(db, v, pid)
+    if not puede:
+        raise HTTPException(403, "Este pedido incluye productos de otros vendedores; lo administra Rey Basar.")
+    aplicar_pago(p, metodo, monto, fecha, nota)
+    db.commit()
+    return RedirectResponse(f"/vendedor/pedidos/{pid}?ok=pago", 303)
+
+
+@router_panel.post("/pedidos/{pid}/pago/deshacer")
+def mi_pedido_pago_deshacer(pid: int, v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    from .admin_extra import quitar_pago
+    p, _, puede = _pedido_mio(db, v, pid)
+    if not puede:
+        raise HTTPException(403, "Este pedido incluye productos de otros vendedores; lo administra Rey Basar.")
+    quitar_pago(p)
+    db.commit()
+    return RedirectResponse(f"/vendedor/pedidos/{pid}", 303)
 
 
 def _foto_mia(db, v: Vendedor, fid: int):

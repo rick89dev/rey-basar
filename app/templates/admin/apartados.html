@@ -1,8 +1,9 @@
-{% extends "admin/base.html" %}
+{% extends layout or "admin/base.html" %}
 {% block contenido %}
+{% set B = B or "/admin" %}
 <style>.ap-barra{background:#eee;height:8px;min-width:90px;border-radius:4px;overflow:hidden}.ap-barra i{display:block;height:100%;background:#1faa53}.estado.vencido{background:#c62828;color:#fff}</style>
-<div class="res-cab"><h1>Apartados</h1><a href="/admin/apartados/nuevo" class="btn-negro">+ NUEVO APARTADO</a></div>
-<p class="ad-ayuda">Cuando alguien te aparta una pieza, regístralo aquí ligado al cliente (si no está dado de alta, lo das de alta ahí mismo con nombre y WhatsApp) y ve anotando sus abonos. Mientras está apartada, nadie más la puede comprar. El cliente ve su apartado en <b>Mi cuenta</b>.</p>
+<div class="res-cab"><h1>Apartados</h1><a href="{{ B }}/apartados/nuevo" class="btn-negro">+ NUEVO APARTADO</a></div>
+{% if v %}<p class="ad-ayuda">Cuando alguien te aparta una de tus piezas, regístrala aquí con su nombre y teléfono y ve anotando sus abonos. Mientras está apartada, nadie más la puede comprar; cuando termina de pagar se registra la venta sola.</p>{% else %}<p class="ad-ayuda">Cuando alguien te aparta una pieza, regístralo aquí ligado al cliente (si no está dado de alta, lo das de alta ahí mismo con nombre y WhatsApp) y ve anotando sus abonos. Mientras está apartada, nadie más la puede comprar. El cliente ve su apartado en <b>Mi cuenta</b>.</p>{% endif %}
 {% if totales.abonado or totales.saldo %}<p>En apartados activos: <b>{{ totales.abonado|pesos }}</b> abonado · <b>{{ totales.saldo|pesos }}</b> por cobrar.</p>{% endif %}
 <div class="filtros ad-tabs">
   {% for k, n in estados %}<a href="?estado={{ k }}" class="{{ 'on' if estado == k }}">{{ 'Activos' if k == 'activo' else n ~ 's' }} ({{ conteo.get(k, 0) }})</a>{% endfor %}
@@ -14,8 +15,8 @@
   <thead><tr><th>Folio</th><th>Cliente</th><th>Producto</th><th>Total</th><th>Abonado</th><th>Saldo</th><th>Estado</th></tr></thead>
   <tbody>
   {% for a in apartados %}
-  <tr onclick="location='/admin/apartados/{{ a.id }}'" style="cursor:pointer">
-    <td><a href="/admin/apartados/{{ a.id }}"><b>{{ a.folio }}</b></a><br><small>{{ a.creado.strftime('%d/%m/%Y') }}</small></td>
+  <tr onclick="location='{{ B }}/apartados/{{ a.id }}'" style="cursor:pointer">
+    <td><a href="{{ B }}/apartados/{{ a.id }}"><b>{{ a.folio }}</b></a><br><small>{{ a.creado.strftime('%d/%m/%Y') }}</small></td>
     <td>{{ a.cliente.nombre if a.cliente else a.nombre }}<br><small>{{ a.cliente.telefono if a.cliente else a.telefono }}</small></td>
     <td>{{ a.producto_nombre }}<br><small>{{ a.producto_sku }}{% if a.cantidad > 1 %} · {{ a.cantidad }} piezas{% endif %}</small></td>
     <td>{{ a.precio|pesos }}</td>
@@ -27,5 +28,5 @@
   {% endfor %}
   </tbody>
 </table>
-{% else %}<div class="vacio"><img src="/static/img/conejo-300.webp" alt=""><p>No hay apartados {{ 'con esa búsqueda' if q else 'aquí todavía' }}.</p><a href="/admin/apartados/nuevo" class="btn-negro">+ NUEVO APARTADO</a></div>{% endif %}
+{% else %}<div class="vacio"><img src="/static/img/conejo-300.webp" alt=""><p>No hay apartados {{ 'con esa búsqueda' if q else 'aquí todavía' }}.</p><a href="{{ B }}/apartados/nuevo" class="btn-negro">+ NUEVO APARTADO</a></div>{% endif %}
 {% endblock %}

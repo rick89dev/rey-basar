@@ -1,11 +1,12 @@
 {% extends "vendedor/base.html" %}
 {% block contenido %}
-{% if ok == 'foto' %}<p class="ok">Fotos actualizadas ✓</p>{% elif ok == 'venta' %}<p class="ok">Venta registrada ✓</p>{% elif ok == 'venta_borrada' %}<p class="ok">Venta borrada ✓ La pieza regresó al inventario.</p>{% elif ok %}<p class="ok">Cambios guardados ✓</p>{% endif %}
+{% if ok == 'foto' %}<p class="ok">Fotos actualizadas ✓</p>{% elif ok == 'venta' %}<p class="ok">Venta registrada ✓</p>{% elif ok == 'devolucion' %}<p class="ok">Devolución registrada ✓ La pieza regresó al inventario.</p>{% elif ok == 'venta_borrada' %}<p class="ok">Venta borrada ✓ La pieza regresó al inventario.</p>{% elif ok %}<p class="ok">Cambios guardados ✓</p>{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 <div class="res-cab">
   <h1>{{ p.nombre if p else 'Nuevo producto' }}</h1>
   <div class="res-acciones">{% if p and p.visible and not p.vendido %}<a href="/producto/{{ p.slug }}" target="_blank" class="btn-negro-borde">VER EN LA TIENDA</a>{% endif %}<a href="/vendedor/catalogo" class="btn-negro-borde">‹ CATÁLOGO</a></div>
 </div>
+{% if p and p.disponibles and not p.en_revision %}<p><a href="/vendedor/apartados/nuevo?producto={{ p.id }}" class="btn-negro-borde">APARTAR ESTE PRODUCTO</a></p>{% endif %}
 {% if p and p.en_revision %}<p class="ad-ayuda">⏳ <b>En revisión.</b> Rey Basar lo está revisando; en cuanto lo apruebe aparece en la tienda.</p>{% elif p and not p.visible %}<p class="ad-ayuda">Este producto está <b>oculto</b> en la tienda. Escríbenos si quieres que se vuelva a mostrar.</p>{% endif %}
 
 {% if p and p.fotos %}
@@ -38,18 +39,7 @@
   {% else %}<p class="ad-ayuda">{% if p.vendido %}Ya vendiste todas las piezas.{% else %}Las piezas restantes están apartadas.{% endif %} Si tienes más, aumenta “Piezas”.</p>{% endif %}
   {% if ventas %}
   <ul class="vf-lista">
-    {% for vt in ventas %}
-    <li class="vf {{ 'devol' if vt.es_devolucion }}">
-      <div class="vf-info"><small>{{ vt.fecha.strftime('%d/%m/%Y %H:%M') }} ·
-        {% if vt.es_devolucion %}<span class="tag rojo-tag">DEVOLUCIÓN</span>{% elif vt.pedido_id %}Tienda en línea{% else %}En persona{% endif %}
-        {% if vt.nota %} · {{ vt.nota }}{% endif %}</small></div>
-      <div class="vf-num">
-        <b class="{{ 'neg' if vt.es_devolucion }}">{{ '−' if vt.es_devolucion }}{{ (vt.total|abs)|pesos }}</b>
-        <small>{{ vt.cantidad|abs }} × {{ vt.precio_unitario|pesos }}</small>
-      </div>
-      <div class="vf-acc">{% if not vt.pedido_id %}<form method="post" action="/vendedor/venta/{{ vt.id }}/borrar" onsubmit="return confirm('¿Borrar esta venta? Úsalo solo si la capturaste por error.')"><button class="mini rojo">Borrar</button></form>{% endif %}</div>
-    </li>
-    {% endfor %}
+    {% for v in ventas %}{% with volver='producto', mostrar_producto=false, B='/vendedor' %}{% include "admin/_venta_fila.html" %}{% endwith %}{% endfor %}
   </ul>
   {% else %}<p>Aún no hay ventas de este producto.</p>{% endif %}
 </section>

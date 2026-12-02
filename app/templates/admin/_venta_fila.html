@@ -1,9 +1,9 @@
 {# Una venta como tarjeta (sirve en celular y escritorio). Requiere v, volver, mostrar_producto #}
 <li class="vf {{ 'devol' if v.es_devolucion }}">
   <div class="vf-info">
-    {% if mostrar_producto %}<a href="{{ '/admin/producto/%d' % v.producto_id if v.producto_id else '#' }}"><b>{{ v.nombre }}</b></a> <small>{{ v.sku }}</small><br>{% endif %}
+    {% if mostrar_producto %}<a href="{{ (B or '/admin') ~ '/producto/%d' % v.producto_id if v.producto_id else '#' }}"><b>{{ v.nombre }}</b></a> <small>{{ v.sku }}</small><br>{% endif %}
     <small>{{ v.fecha.strftime('%d/%m/%Y %H:%M') }} ·
-      {% if v.es_devolucion %}<span class="tag rojo-tag">DEVOLUCIÓN</span>{% elif v.pedido_id %}<a href="/admin/pedidos/{{ v.pedido_id }}">Web P-{{ '%05d'|format(v.pedido_id) }}</a>{% else %}En persona{% endif %}
+      {% if v.es_devolucion %}<span class="tag rojo-tag">DEVOLUCIÓN</span>{% elif v.pedido_id %}<a href="{{ B or '/admin' }}/pedidos/{{ v.pedido_id }}">Web P-{{ '%05d'|format(v.pedido_id) }}</a>{% else %}En persona{% endif %}
       {% if v.devueltas and not v.es_devolucion %} · <span class="tag gris">{{ v.devueltas }} devuelta(s)</span>{% endif %}
       {% if v.nota %} · {{ v.nota }}{% endif %}</small>
   </div>

@@ -1,11 +1,13 @@
-{% extends "admin/base.html" %}
+{% extends layout or "admin/base.html" %}
 {% block contenido %}
-<a href="/admin/apartados" class="volver">‹ Apartados</a>
+{% set B = B or "/admin" %}
+<a href="{{ B }}/apartados" class="volver">‹ Apartados</a>
 <h1>Nuevo apartado</h1>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
-<form method="post" action="/admin/apartados/nuevo" class="ad-form">
+<form method="post" action="{{ B }}/apartados/nuevo" class="ad-form">
   <fieldset style="display:block;grid-column:1/-1;border:1px solid #e3e3e3;padding:12px 14px;margin:0">
     <legend style="font-weight:600;padding:0 6px">Cliente</legend>
+{% if v %}<input type="hidden" name="nuevo" value="1">{% else %}
     <div style="display:flex;gap:18px;margin-bottom:10px">
       <label class="radio"><input type="radio" name="nuevo" value="1" {{ 'checked' if not cli }} onchange="apCli(true)"> Sin cuenta (nombre y teléfono)</label>
       <label class="radio"><input type="radio" name="nuevo" value="" {{ 'checked' if cli }} onchange="apCli(false)"> Cliente con cuenta</label>
@@ -16,7 +18,8 @@
       <datalist id="ap-clientes">{% for u in clientes %}<option value="{{ [u.nombre, u.telefono, '#' ~ u.id]|select|join(' · ') }}">{{ u.correo }}</option>{% endfor %}</datalist>
       <div id="apFicha" class="ap-ficha" hidden></div>
     </div>
-    <div id="apNuevo" style="display:none;grid-template-columns:repeat(2,1fr);gap:12px">
+{% endif %}
+    <div id="apNuevo" style="display:{{ 'grid' if v else 'none' }};grid-template-columns:repeat(2,1fr);gap:12px">
       <label>Nombre<input name="nuevo_nombre" maxlength="120" placeholder="Nombre y apellido"></label>
       <label>Teléfono / WhatsApp<input name="nuevo_telefono" inputmode="tel" placeholder="10 dígitos"></label>
     </div>
@@ -37,6 +40,7 @@
 <p class="ad-ayuda" style="margin-top:14px">No hace falta que la persona tenga cuenta: con <b>Sin cuenta</b> basta su nombre y teléfono. Solo se puede apartar lo que está disponible. Si es pieza única, deja de verse en la tienda mientras esté apartada; si hay varias, solo se descuentan las apartadas. Cuando los abonos completan el total, el apartado se liquida solo y se registra la venta. Si la persona crea su cuenta con ese mismo teléfono, verá su apartado en <b>Mi cuenta</b>.</p>
 <style>.ap-ficha{margin-top:10px;background:#f5f5f5;border-left:4px solid #eb5202;padding:10px 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px 18px;font-size:14px}.ap-ficha b{display:block;font-size:12px;color:#777;font-weight:600}</style>
 <script>
+{% if not v %}
 const AP_CLIENTES={ {%- for u in clientes %}"{{ u.id }}":{{ {"nombre":u.nombre,"telefono":u.telefono,"correo":u.correo,"entrega":u.direccion,"desde":u.creado.strftime('%d/%m/%Y'),"pedidos":pedidos_por.get(u.id,0),"apartados":apartados_por.get(u.id,0)}|tojson }}{{ "," if not loop.last }}{% endfor -%} };
 function apFicha(){const v=document.getElementById('apCliente').value, m=v.match(/#(\d+)\s*$/), f=document.getElementById('apFicha'), c=m&&AP_CLIENTES[m[1]];
   if(!c){f.hidden=true;return;}
@@ -48,6 +52,7 @@ apFicha();
 function apCli(n){document.getElementById('apExiste').style.display=n?'none':'';document.getElementById('apNuevo').style.display=n?'grid':'none';
   document.getElementById('apCliente').required=!n;document.querySelector('[name=nuevo_nombre]').required=n;document.querySelector('[name=nuevo_telefono]').required=n;}
 apCli({{ 'false' if cli else 'true' }});
+{% endif %}
 document.getElementById('apProd').addEventListener('change',e=>{
   const o=[...document.querySelectorAll('#ap-productos option')].find(o=>o.value===e.target.value);
   if(o){document.getElementById('apPrecio').placeholder=o.dataset.precio;document.getElementById('apCant').max=o.dataset.max;}

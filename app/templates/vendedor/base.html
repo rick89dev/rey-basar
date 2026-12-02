@@ -36,6 +36,8 @@
         <a href="/vendedor/otros/comision" class="{{ 'activo' if ruta == '/vendedor/otros/comision' }}">Mayor comisión</a>
       </div>
     </div>
+    <a href="/vendedor/pedidos" class="{{ 'activo' if ruta.startswith('/vendedor/pedidos') }}">{{ icono('pedidos') }}<span>Pedidos</span></a>
+    <a href="/vendedor/apartados" class="{{ 'activo' if ruta.startswith('/vendedor/apartados') }}">{{ icono('apartados') }}<span>Apartados</span></a>
     <a href="/vendedor/gastos" class="{{ 'activo' if ruta.startswith('/vendedor/gastos') }}">{{ icono('gastos') }}<span>Mis gastos</span></a>
   </nav>
 </aside>

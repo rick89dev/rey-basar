@@ -1,6 +1,6 @@
 {% extends "vendedor/base.html" %}
 {% block contenido %}
-{% if ok == 'guardado' %}<p class="ok">Producto guardado ✓ Ya está publicado en la tienda. {% if request.query_params.get('pid') %}<a href="/vendedor/producto/{{ request.query_params.get('pid')|int }}">Abrirlo de nuevo</a>{% endif %}</p>{% elif ok == 'incluido' %}<p class="ok">Producto incluido ✓</p>{% elif ok == 'eliminado' %}<p class="ok">Producto eliminado ✓</p>{% elif ok == 'quitado' %}<p class="ok">Producto quitado de tu catálogo.</p>{% endif %}
+{% if ok == 'guardado' %}<p class="ok">Producto guardado ✓ Ya está publicado en la tienda. {% if request.query_params.get('pid') %}<a href="/vendedor/producto/{{ request.query_params.get('pid')|int }}">Abrirlo de nuevo</a>{% endif %}</p>{% elif ok == 'venta' %}<p class="ok">Venta registrada ✓</p>{% elif ok == 'incluido' %}<p class="ok">Producto incluido ✓</p>{% elif ok == 'eliminado' %}<p class="ok">Producto eliminado ✓</p>{% elif ok == 'quitado' %}<p class="ok">Producto quitado de tu catálogo.</p>{% endif %}
 <div class="res-cab"><h1>Catálogo</h1><div class="res-acciones">
   {% if tab == 'otros' %}<a href="/vendedor/otros" class="btn-negro">+ AGREGAR PRODUCTOS DE OTROS</a>{% else %}<a href="/vendedor/nuevo" class="btn-negro">+ NUEVO PRODUCTO</a>{% endif %}
 </div></div>
@@ -43,7 +43,9 @@
     <td>{% if p.margen is not none %}<span class="{{ 'neg' if p.margen < 0 }}">{{ p.margen|pesos }}</span>{% if p.margen_pct is not none %}<br><small>{{ p.margen_pct }}%</small>{% endif %}{% else %}—{% endif %}</td>
     <td><b>{{ p.disponibles }}</b> de {{ p.piezas }}<br><small>{{ p.vendidas }} vendida(s)</small></td>
     <td>{{ p.inversion_vendedor|pesos if p.costo is not none else '—' }}</td>
-    <td><a href="/vendedor/producto/{{ p.id }}" class="mini">Editar</a></td>
+    <td><a href="/vendedor/producto/{{ p.id }}" class="mini">Editar</a>
+      {% if p.disponibles and not p.en_revision %}<form method="post" action="/vendedor/producto/{{ p.id }}/venta" style="margin-top:6px"><input type="hidden" name="volver" value="lista"><button class="mini" title="Registra 1 pieza vendida a {{ p.precio|pesos }}">Vender 1</button></form>
+      <a href="/vendedor/apartados/nuevo?producto={{ p.id }}" class="mini-link">apartar</a>{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>

@@ -10,6 +10,7 @@ anota qué se hizo con lo abonado.
 Cliente: lo ve en Mi cuenta (su cuenta ligada, o cualquier cuenta con el mismo WhatsApp)."""
 import re
 from datetime import datetime
+from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -20,9 +21,11 @@ from . import catalogo
 from .admin_extra import solo_admin
 from .cuenta import requiere_usuario
 from .db import ESTADOS_APARTADO, METODOS_PAGO, SIN_CORREO, Abono, Apartado, Pedido, Producto, Usuario, Venta
+from .vendedores import vendedor_requerido
 from .web import get_db, o404, render
 
 router_admin = APIRouter(prefix="/admin/apartados")
+router_vendedor = APIRouter(prefix="/vendedor/apartados")  # mismo flujo, solo con los productos del vendedor
 
 # Qué se hace con lo abonado cuando un apartado vence o se cancela (se anota en las notas).
 DESTINOS_ABONADO = [("devuelto", "se le devolvió"), ("a_favor", "queda como saldo a favor del cliente"),
@@ -48,16 +51,46 @@ def _fecha(valor: str) -> datetime | None:
         return None
 
 
-def _volver(aid: int, **q) -> RedirectResponse:
+class Ctx(SimpleNamespace):
+    """Quién está usando Apartados: el admin (ve todo) o un vendedor (solo apartados de SUS productos)."""
+
+
+def contexto(request: Request, db=Depends(get_db)) -> Ctx:
+    if request.url.path.startswith("/vendedor"):
+        v = vendedor_requerido(request, db)
+        return Ctx(base="/vendedor", layout="vendedor/base.html", v=v)
+    solo_admin(request, db)
+    return Ctx(base="/admin", layout="admin/base.html", v=None)
+
+
+def _apartado(db, c: Ctx, aid: int) -> Apartado:
+    a = o404(db.get(Apartado, aid))
+    if c.v and (not a.producto or a.producto.vendedor_id != c.v.id):  # el de otro: como si no existiera
+        raise HTTPException(404)
+    return a
+
+
+def _de_vendedor(consulta, c: Ctx):
+    if c.v:
+        consulta = consulta.join(Producto, Producto.id == Apartado.producto_id).where(Producto.vendedor_id == c.v.id)
+    return consulta
+
+
+def _ver(c: Ctx, request: Request, plantilla: str, **datos):
+    return render(request, plantilla, B=c.base, layout=c.layout, v=c.v, **datos)
+
+
+def _volver(c: Ctx, aid: int, **q) -> RedirectResponse:
     extra = "&".join(f"{k}={v}" for k, v in q.items())
-    return RedirectResponse(f"/admin/apartados/{aid}" + (f"?{extra}" if extra else ""), 303)
+    return RedirectResponse(f"{c.base}/apartados/{aid}" + (f"?{extra}" if extra else ""), 303)
 
 
 # ---------------------------------------------------------------- admin
 @router_admin.get("", response_class=HTMLResponse)
-def lista(request: Request, estado: str = "activo", q: str = "", yo: Usuario = Depends(solo_admin),
+@router_vendedor.get("", response_class=HTMLResponse)
+def lista(request: Request, estado: str = "activo", q: str = "", c: Ctx = Depends(contexto),
           db=Depends(get_db)):
-    consulta = select(Apartado).options(selectinload(Apartado.abonos)).order_by(Apartado.id.desc())
+    consulta = _de_vendedor(select(Apartado).options(selectinload(Apartado.abonos)).order_by(Apartado.id.desc()), c)
     if estado in dict(ESTADOS_APARTADO):
         consulta = consulta.where(Apartado.estado == estado)
     if q.strip():
@@ -65,26 +98,35 @@ def lista(request: Request, estado: str = "activo", q: str = "", yo: Usuario = D
         consulta = consulta.where(or_(Apartado.nombre.ilike(like), Apartado.telefono.ilike(like),
                                       Apartado.producto_nombre.ilike(like), Apartado.producto_sku.ilike(like)))
     apartados = list(db.scalars(consulta))
-    conteo = dict(db.execute(select(Apartado.estado, func.count()).group_by(Apartado.estado)).all())
-    activos = list(db.scalars(select(Apartado).options(selectinload(Apartado.abonos))
-                              .where(Apartado.estado == "activo")))
+    conteo = dict(db.execute(_de_vendedor(select(Apartado.estado, func.count()), c).group_by(Apartado.estado)).all())
+    activos = list(db.scalars(_de_vendedor(select(Apartado).options(selectinload(Apartado.abonos))
+                                           .where(Apartado.estado == "activo"), c)))
     totales = {"abonado": sum(a.pagado for a in activos), "saldo": sum(a.saldo for a in activos)}
-    return render(request, "admin/apartados.html", apartados=apartados, estado=estado, q=q,
+    return _ver(c, request, "admin/apartados.html", apartados=apartados, estado=estado, q=q,
                   estados=ESTADOS_APARTADO, conteo=conteo, totales=totales)
 
 
 @router_admin.get("/nuevo", response_class=HTMLResponse)
-def nuevo_form(request: Request, producto: str = "", cliente: str = "", error: str = "", yo: Usuario = Depends(solo_admin),
+@router_vendedor.get("/nuevo", response_class=HTMLResponse)
+def nuevo_form(request: Request, producto: str = "", cliente: str = "", error: str = "", c: Ctx = Depends(contexto),
                db=Depends(get_db)):
-    disponibles = list(db.scalars(select(Producto).where(Producto.vendido.is_(False), Producto.apartado.is_(False))
-                                  .order_by(Producto.id.desc())))
+    consulta = select(Producto).where(Producto.vendido.is_(False), Producto.apartado.is_(False))
+    if c.v:
+        consulta = consulta.where(Producto.vendedor_id == c.v.id)
+    disponibles = list(db.scalars(consulta.order_by(Producto.id.desc())))
     elegido = db.get(Producto, int(producto)) if producto.isdigit() else None
+    if elegido and c.v and elegido.vendedor_id != c.v.id:
+        elegido = None
+    if c.v:  # el vendedor no ve las cuentas de clientes de la tienda: solo nombre y teléfono
+        return _ver(c, request, "admin/apartado_nuevo.html", disponibles=disponibles, elegido=elegido,
+                    clientes=[], cli=None, error=error, metodos=METODOS_PAGO, pedidos_por={}, apartados_por={},
+                    hoy=datetime.now().strftime("%Y-%m-%d"))
     cli = db.get(Usuario, int(cliente)) if cliente.isdigit() else None
-    return render(request, "admin/apartado_nuevo.html", disponibles=disponibles, elegido=elegido,
-                  clientes=_clientes(db), cli=cli, error=error, metodos=METODOS_PAGO,
-                  pedidos_por=dict(db.execute(select(Pedido.usuario_id, func.count()).group_by(Pedido.usuario_id)).all()),
-                  apartados_por=dict(db.execute(select(Apartado.usuario_id, func.count()).group_by(Apartado.usuario_id)).all()),
-                  hoy=datetime.now().strftime("%Y-%m-%d"))
+    return _ver(c, request, "admin/apartado_nuevo.html", disponibles=disponibles, elegido=elegido,
+                clientes=_clientes(db), cli=cli, error=error, metodos=METODOS_PAGO,
+                pedidos_por=dict(db.execute(select(Pedido.usuario_id, func.count()).group_by(Pedido.usuario_id)).all()),
+                apartados_por=dict(db.execute(select(Apartado.usuario_id, func.count()).group_by(Apartado.usuario_id)).all()),
+                hoy=datetime.now().strftime("%Y-%m-%d"))
 
 
 def _clientes(db) -> list[Usuario]:
@@ -141,15 +183,20 @@ def _producto_de(texto: str, db) -> Producto | None:
 
 
 @router_admin.post("/nuevo")
+@router_vendedor.post("/nuevo")
 def crear(producto: str = Form(...), cliente: str = Form(""), nuevo: str = Form(""), nuevo_nombre: str = Form(""),
           nuevo_telefono: str = Form(""), nuevo_email: str = Form(""), cantidad: str = Form("1"),
           precio: str = Form(""), fecha_limite: str = Form(""), notas: str = Form(""), abono: str = Form(""),
-          metodo: str = Form("efectivo"), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+          metodo: str = Form("efectivo"), c: Ctx = Depends(contexto), db=Depends(get_db)):
     def error(msg: str) -> RedirectResponse:
         from urllib.parse import quote
-        return RedirectResponse(f"/admin/apartados/nuevo?error={quote(msg)}", 303)
+        return RedirectResponse(f"{c.base}/apartados/nuevo?error={quote(msg)}", 303)
 
     p = _producto_de(producto, db)
+    if p and c.v and p.vendedor_id != c.v.id:
+        p = None
+    if c.v:
+        nuevo = "1"  # el vendedor siempre captura nombre y teléfono
     if not p:
         return error("Elige el producto que te apartaron (escribe su SKU, p. ej. RB-0012).")
     if nuevo:  # sin cuenta: solo nombre y teléfono, no se crea usuario
@@ -187,37 +234,42 @@ def crear(producto: str = Form(...), cliente: str = Form(""), nuevo: str = Form(
     if a.saldo <= 0:  # pagó todo de una vez
         _liquidar(db, a)
         db.commit()
-        return _volver(a.id, ok="liquidado")
+        return _volver(c, a.id, ok="liquidado")
     db.commit()
-    return _volver(a.id, ok="nuevo")
+    return _volver(c, a.id, ok="nuevo")
 
 
 @router_admin.get("/{aid}", response_class=HTMLResponse)
-def ver(request: Request, aid: int, ok: str = "", error: str = "", yo: Usuario = Depends(solo_admin),
+@router_vendedor.get("/{aid}", response_class=HTMLResponse)
+def ver(request: Request, aid: int, ok: str = "", error: str = "", c: Ctx = Depends(contexto),
         db=Depends(get_db)):
-    a = o404(db.get(Apartado, aid))
+    a = _apartado(db, c, aid)
     tel = f"52{a.telefono}" if len(a.telefono) == 10 else a.telefono
     otros = []
     if a.usuario_id:
         otros = list(db.scalars(select(Apartado).where(Apartado.usuario_id == a.usuario_id, Apartado.id != a.id)
                                 .order_by(Apartado.id.desc())))
-    return render(request, "admin/apartado.html", a=a, metodos=METODOS_PAGO, estados=ESTADOS_APARTADO,
-                  destinos=DESTINOS_ABONADO,
-                  hoy=datetime.now().strftime("%Y-%m-%d"), wa=f"https://wa.me/{tel}", otros=otros,
-                  clientes=_clientes(db), etiqueta=etiqueta_cliente, ok=ok, error=error)
+    if c.v:
+        otros = [o for o in otros if o.producto and o.producto.vendedor_id == c.v.id]
+    return _ver(c, request, "admin/apartado.html", a=a, metodos=METODOS_PAGO, estados=ESTADOS_APARTADO,
+                destinos=DESTINOS_ABONADO,
+                hoy=datetime.now().strftime("%Y-%m-%d"), wa=f"https://wa.me/{tel}", otros=otros,
+                clientes=[] if c.v else _clientes(db), etiqueta=etiqueta_cliente, ok=ok, error=error)
 
 
 @router_admin.post("/{aid}/datos")
+@router_vendedor.post("/{aid}/datos")
 def guardar_datos(aid: int, nombre: str = Form(""), telefono: str = Form(""), cliente: str = Form(""),
                   precio: str = Form(...), fecha_limite: str = Form(""), notas: str = Form(""),
-                  yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    a = o404(db.get(Apartado, aid))
+                  c: Ctx = Depends(contexto), db=Depends(get_db)):
+    a = _apartado(db, c, aid)
     nombre, tel = " ".join(nombre.split())[:120], _telefono(telefono)
     if len(nombre) < 2 or len(tel) != 10:
-        return _volver(aid, error="datos")
+        return _volver(c, aid, error="datos")
     a.nombre, a.telefono = nombre, tel
-    u = _cliente_de(cliente, db) if cliente.strip() else None  # cuenta ligada: opcional
-    a.usuario_id = u.id if u else None
+    if not c.v:  # cuenta ligada: opcional, solo la cambia el admin
+        u = _cliente_de(cliente, db) if cliente.strip() else None
+        a.usuario_id = u.id if u else None
     try:
         a.precio = _monto(precio)
     except ValueError:
@@ -225,23 +277,24 @@ def guardar_datos(aid: int, nombre: str = Form(""), telefono: str = Form(""), cl
     a.fecha_limite = _fecha(fecha_limite)
     a.notas = notas.strip()
     db.commit()
-    return _volver(aid, ok="datos")
+    return _volver(c, aid, ok="datos")
 
 
 @router_admin.post("/{aid}/abono")
+@router_vendedor.post("/{aid}/abono")
 def agregar_abono(aid: int, monto: str = Form(...), metodo: str = Form("efectivo"), fecha: str = Form(""),
-                  nota: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    a = o404(db.get(Apartado, aid))
+                  nota: str = Form(""), c: Ctx = Depends(contexto), db=Depends(get_db)):
+    a = _apartado(db, c, aid)
     if a.estado != "activo":
-        return _volver(aid, error="cerrado")
+        return _volver(c, aid, error="cerrado")
     try:
         cantidad = _monto(monto)
     except ValueError:
-        return _volver(aid, error="monto")
+        return _volver(c, aid, error="monto")
     if cantidad <= 0:
-        return _volver(aid, error="monto")
+        return _volver(c, aid, error="monto")
     if cantidad > a.saldo:
-        return _volver(aid, error="excede")
+        return _volver(c, aid, error="excede")
     f = _fecha(fecha)
     if f and f.date() == datetime.now().date():
         f = datetime.now()
@@ -251,32 +304,34 @@ def agregar_abono(aid: int, monto: str = Form(...), metodo: str = Form("efectivo
     if a.saldo <= 0:  # quedó en $0: se marca vendido solo
         _liquidar(db, a)
         db.commit()
-        return _volver(aid, ok="liquidado")
+        return _volver(c, aid, ok="liquidado")
     db.commit()
-    return _volver(aid, ok="abono")
+    return _volver(c, aid, ok="abono")
 
 
 @router_admin.post("/{aid}/abono/{bid}/borrar")
-def borrar_abono(aid: int, bid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    a = o404(db.get(Apartado, aid))
+@router_vendedor.post("/{aid}/abono/{bid}/borrar")
+def borrar_abono(aid: int, bid: int, c: Ctx = Depends(contexto), db=Depends(get_db)):
+    a = _apartado(db, c, aid)
     b = db.get(Abono, bid)
     if b and b.apartado_id == a.id and a.estado == "activo":
         db.delete(b)
         db.commit()
-    return _volver(aid)
+    return _volver(c, aid)
 
 
 @router_admin.post("/{aid}/liquidar")
-def liquidar(aid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+@router_vendedor.post("/{aid}/liquidar")
+def liquidar(aid: int, c: Ctx = Depends(contexto), db=Depends(get_db)):
     """Pago completo: se entrega y se registra la venta (cuenta en el resumen)."""
-    a = o404(db.get(Apartado, aid))
+    a = _apartado(db, c, aid)
     if a.estado != "activo":
-        return _volver(aid)
+        return _volver(c, aid)
     if a.saldo > 0:
-        return _volver(aid, error="saldo")
+        return _volver(c, aid, error="saldo")
     _liquidar(db, a)
     db.commit()
-    return _volver(aid, ok="liquidado")
+    return _volver(c, aid, ok="liquidado")
 
 
 def _liquidar(db, a: Apartado) -> None:
@@ -290,12 +345,13 @@ def _liquidar(db, a: Apartado) -> None:
 
 
 @router_admin.post("/{aid}/cancelar")
-def cancelar(aid: int, abonado: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+@router_vendedor.post("/{aid}/cancelar")
+def cancelar(aid: int, abonado: str = Form(""), c: Ctx = Depends(contexto), db=Depends(get_db)):
     """Vencido o cancelado: la pieza vuelve a la tienda. Los abonos quedan anotados como historial
     y se anota qué se hizo con lo abonado (lo decide el admin)."""
-    a = o404(db.get(Apartado, aid))
+    a = _apartado(db, c, aid)
     if a.estado != "activo":
-        return _volver(aid)
+        return _volver(c, aid)
     if a.pagado and abonado in dict(DESTINOS_ABONADO):
         motivo = "Vencido" if a.vencido else "Cancelado"
         linea = f"{motivo} el {datetime.now():%d/%m/%Y}: lo abonado ({a.pagado:,} pesos) {dict(DESTINOS_ABONADO)[abonado]}."
@@ -305,22 +361,23 @@ def cancelar(aid: int, abonado: str = Form(""), yo: Usuario = Depends(solo_admin
     if a.producto:
         catalogo.recalcular(db, a.producto)
     db.commit()
-    return _volver(aid, ok="cancelado")
+    return _volver(c, aid, ok="cancelado")
 
 
 @router_admin.post("/{aid}/reabrir")
-def reabrir(aid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+@router_vendedor.post("/{aid}/reabrir")
+def reabrir(aid: int, c: Ctx = Depends(contexto), db=Depends(get_db)):
     """Deshace liquidar o cancelar (por si fue un error). Borra la venta que generó."""
-    a = o404(db.get(Apartado, aid))
+    a = _apartado(db, c, aid)
     if a.estado == "activo":
-        return _volver(aid)
+        return _volver(c, aid)
     if a.estado == "cancelado" and a.producto and a.producto.disponibles < a.cantidad:
-        return _volver(aid, error="sin_piezas")
+        return _volver(c, aid, error="sin_piezas")
     if a.venta_id:
         v = db.get(Venta, a.venta_id)
         if v:
             if v.devoluciones:
-                return _volver(aid, error="devolucion")
+                return _volver(c, aid, error="devolucion")
             db.delete(v)
         a.venta_id = None
     a.estado, a.cerrado = "activo", None
@@ -328,18 +385,19 @@ def reabrir(aid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     if a.producto:
         catalogo.recalcular(db, a.producto)
     db.commit()
-    return _volver(aid, ok="reabierto")
+    return _volver(c, aid, ok="reabierto")
 
 
 @router_admin.post("/{aid}/eliminar")
-def eliminar(aid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+@router_vendedor.post("/{aid}/eliminar")
+def eliminar(aid: int, c: Ctx = Depends(contexto), db=Depends(get_db)):
     """Solo apartados cancelados (para limpiar errores de captura)."""
-    a = o404(db.get(Apartado, aid))
+    a = _apartado(db, c, aid)
     if a.estado != "cancelado":
-        return _volver(aid)
+        return _volver(c, aid)
     db.delete(a)
     db.commit()
-    return RedirectResponse("/admin/apartados?estado=cancelado", 303)
+    return RedirectResponse(f"{c.base}/apartados?estado=cancelado", 303)
 
 
 # ---------------------------------------------------------------- cliente (Mi cuenta)
@@ -355,7 +413,7 @@ def apartados_de(db, u: Usuario) -> list[Apartado]:
 
 @router_cliente.get("/cuenta/apartados/{aid}", response_class=HTMLResponse)
 def ver_cliente(request: Request, aid: int, u: Usuario = Depends(requiere_usuario), db=Depends(get_db)):
-    a = o404(db.get(Apartado, aid))
+    a = _apartado(db, c, aid)
     mismo_tel = len(a.telefono) == 10 and a.telefono == _telefono(u.telefono)
     if a.usuario_id != u.id and not mismo_tel and not u.es_admin:
         raise HTTPException(404)

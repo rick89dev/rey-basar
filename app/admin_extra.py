@@ -54,21 +54,14 @@ def pedido(request: Request, pid: int, error: str = "", yo: Usuario = Depends(so
                   error="Ya no hay piezas suficientes para reactivar este pedido." if error == "sin_piezas" else "")
 
 
-@router.post("/pedidos/{pid}/estado")
-def cambiar_estado(pid: int, estado: str = Form(...), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    """
-    Nuevo / Confirmado: las piezas quedan apartadas.
-    Entregado: se registran las ventas (cuentan en tu resumen de inversión).
-    Cancelado: se liberan las piezas (y se deshacen las ventas si ya estaba entregado).
-    """
-    p = o404(db.get(Pedido, pid))
-    if estado not in dict(ESTADOS_PEDIDO):
-        raise HTTPException(400)
+def aplicar_estado(db, p: Pedido, estado: str) -> bool:
+    """Cambia el estado del pedido y ajusta ventas e inventario. False si no hay piezas para reactivarlo.
+    Lo usan el admin y el vendedor (en pedidos que son solo suyos)."""
     if p.estado == "cancelado" and estado != "cancelado":
         # reactivar un pedido cancelado: sus piezas pudieron venderse mientras tanto
         for item in p.items:
             if item.producto and item.producto.disponibles < item.cantidad:
-                return RedirectResponse(f"/admin/pedidos/{pid}?error=sin_piezas", 303)
+                return False
     p.estado = estado
     db.flush()
     for v in db.scalars(select(Venta).where(Venta.pedido_id == p.id)).all():
@@ -80,14 +73,10 @@ def cambiar_estado(pid: int, estado: str = Form(...), yo: Usuario = Depends(solo
                                      revendedor_id=item.revendedor_id, comision_reventa=item.comision_reventa or 0)
         elif item.producto:
             catalogo.recalcular(db, item.producto)
-    db.commit()
-    return RedirectResponse(f"/admin/pedidos/{pid}", 303)
+    return True
 
 
-@router.post("/pedidos/{pid}/pago")
-def registrar_pago(pid: int, metodo: str = Form("efectivo"), monto: str = Form(""), fecha: str = Form(""),
-                   nota: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    p = o404(db.get(Pedido, pid))
+def aplicar_pago(p: Pedido, metodo: str, monto: str, fecha: str, nota: str) -> None:
     try:
         cantidad = _monto(monto) if monto.strip() else p.total
     except ValueError:
@@ -97,6 +86,33 @@ def registrar_pago(pid: int, metodo: str = Form("efectivo"), monto: str = Form("
     p.monto_pagado = cantidad
     p.fecha_pago = _fecha(fecha)
     p.nota_pago = nota.strip()[:250]
+
+
+def quitar_pago(p: Pedido) -> None:
+    p.pagado, p.metodo_pago, p.monto_pagado, p.fecha_pago, p.nota_pago = False, "", 0, None, ""
+
+
+@router.post("/pedidos/{pid}/estado")
+def cambiar_estado(pid: int, estado: str = Form(...), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    """
+    Nuevo / Confirmado: las piezas quedan apartadas.
+    Entregado: se registran las ventas (cuentan en tu resumen de inversión).
+    Cancelado: se liberan las piezas (y se deshacen las ventas si ya estaba entregado).
+    """
+    p = o404(db.get(Pedido, pid))
+    if estado not in dict(ESTADOS_PEDIDO):
+        raise HTTPException(400)
+    if not aplicar_estado(db, p, estado):
+        return RedirectResponse(f"/admin/pedidos/{pid}?error=sin_piezas", 303)
+    db.commit()
+    return RedirectResponse(f"/admin/pedidos/{pid}", 303)
+
+
+@router.post("/pedidos/{pid}/pago")
+def registrar_pago(pid: int, metodo: str = Form("efectivo"), monto: str = Form(""), fecha: str = Form(""),
+                   nota: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    p = o404(db.get(Pedido, pid))
+    aplicar_pago(p, metodo, monto, fecha, nota)
     db.commit()
     return RedirectResponse(f"/admin/pedidos/{pid}?ok=pago", 303)
 
@@ -104,7 +120,7 @@ def registrar_pago(pid: int, metodo: str = Form("efectivo"), monto: str = Form("
 @router.post("/pedidos/{pid}/pago/deshacer")
 def deshacer_pago(pid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     p = o404(db.get(Pedido, pid))
-    p.pagado, p.metodo_pago, p.monto_pagado, p.fecha_pago, p.nota_pago = False, "", 0, None, ""
+    quitar_pago(p)
     db.commit()
     return RedirectResponse(f"/admin/pedidos/{pid}", 303)
 
