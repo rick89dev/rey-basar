@@ -595,12 +595,15 @@ from .vendedores import router_publico as router_tienda_vendedor  # noqa: E402
 from .categorias_admin import router as router_categorias  # noqa: E402
 from .portada_admin import router as router_portada  # noqa: E402
 from .proveedores_admin import router as router_proveedores  # noqa: E402
+from .apartados import router_admin as router_apartados, router_cliente as router_apartados_cliente  # noqa: E402
 
 app.include_router(router_cuenta)
 app.include_router(router_admin_extra)
 app.include_router(router_categorias)
 app.include_router(router_portada)
 app.include_router(router_proveedores)
+app.include_router(router_apartados)
+app.include_router(router_apartados_cliente)
 app.include_router(router_contratos)
 app.include_router(router_marketing)
 app.include_router(router_admin_vendedores)

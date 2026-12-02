@@ -50,7 +50,8 @@
     <td><b>{{ p.disponibles }}</b> de {{ p.piezas }}<br><small>{{ p.vendidas }} vendida(s){% if p.apartadas %} · {{ p.apartadas }} apartada(s){% endif %}</small></td>
     <td>{{ p.invertido|pesos if p.invertido else '—' }}</td>
     <td>{% if p.disponibles %}<form method="post" action="/admin/producto/{{ p.id }}/venta"><input type="hidden" name="volver" value="lista"><button class="mini" title="Registra 1 pieza vendida a {{ p.precio|pesos }}">Vender 1</button></form>
-      <a href="/admin/producto/{{ p.id }}#vender" class="mini-link">otro precio</a>{% endif %}</td>
+      <a href="/admin/producto/{{ p.id }}#vender" class="mini-link">otro precio</a>
+      <a href="/admin/apartados/nuevo?producto={{ p.id }}" class="mini-link">apartar</a>{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>

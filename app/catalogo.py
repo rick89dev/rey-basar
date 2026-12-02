@@ -142,6 +142,8 @@ def _base():
     activos = select(Vendedor.id).where(Vendedor.activo.is_(True))
     q = (select(Producto).options(selectinload(Producto.fotos))
          .where(Producto.visible.is_(True), Producto.vendido.is_(False),
+                # Apartado (todas sus piezas en apartados o pedidos abiertos): no sale en la tienda
+                Producto.apartado.is_(False),
                 or_(Producto.vendedor_id.is_(None), Producto.vendedor_id.in_(activos))))
     m = marca_actual.get()
     if not m.es_rb:  # tienda con marca propia: solo su catálogo
@@ -250,6 +252,9 @@ def recalcular(db: Session, p: Producto) -> None:
     p.apartadas = db.scalar(select(func.coalesce(func.sum(PedidoItem.cantidad), 0))
                             .join(Pedido, Pedido.id == PedidoItem.pedido_id)
                             .where(PedidoItem.producto_id == p.id, Pedido.estado.in_(PEDIDO_ABIERTO))) or 0
+    from .db import Apartado  # apartados con abonos (Admin › Apartados): la pieza no se vende a nadie más
+    p.apartadas += db.scalar(select(func.coalesce(func.sum(Apartado.cantidad), 0))
+                             .where(Apartado.producto_id == p.id, Apartado.estado == "activo")) or 0
     p.vendido = p.vendidas >= (p.piezas or 0)
     p.apartado = not p.vendido and p.disponibles == 0
 

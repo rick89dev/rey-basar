@@ -2,6 +2,7 @@
 {% block contenido %}
 <a href="/admin/productos" class="volver">‹ Productos</a>
 <h1>{% if p %}{{ p.sku }} · {{ p.nombre }}{% else %}Nuevo producto{% endif %}</h1>
+{% if p and p.disponibles and not p.en_revision %}<p><a href="/admin/apartados/nuevo?producto={{ p.id }}" class="btn-negro-borde">APARTAR ESTE PRODUCTO</a></p>{% endif %}
 {% if ok == 'venta' %}<p class="ok">Venta registrada ✓</p>
 {% elif ok == 'devolucion' %}<p class="ok">Devolución registrada ✓ La pieza regresó al inventario.</p>
 {% elif ok %}<p class="ok">Guardado ✓ {% if p and p.visible %}<a href="/producto/{{ p.slug }}" target="_blank">Ver en la tienda</a>{% endif %}</p>{% endif %}
