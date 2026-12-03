@@ -26,12 +26,12 @@
           <label>Punto de entrega que te queda bien <small>(opcional)</small><input name="direccion" value="{{ usuario.direccion }}" placeholder="Ej. Plaza Galerías, centro, cerca de mi trabajo…"></label>
           <label>Notas <small>(opcional)</small><textarea name="notas" rows="2" placeholder="Días u horario que te acomodan, forma de pago…"></textarea></label>
           <button class="btn-negro ancho" id="cEnviar">HACER PEDIDO</button>
-          <small>Apartamos tus piezas y te contactamos por WhatsApp para acordar entrega y pago. Al pedir aceptas los <a class="subraya" href="/terminos-y-condiciones" target="_blank">Términos y condiciones</a>.</small>
+          <small>Te contactamos por WhatsApp para acordar entrega y pago. Las piezas quedan apartadas para ti cuando registramos tu pago. Al pedir aceptas los <a class="subraya" href="/terminos-y-condiciones" target="_blank">Términos y condiciones</a>.</small>
         </div>
       </form>
       {% else %}
       <div class="c-login">
-        <p><b>Inicia sesión para hacer tu pedido.</b> Así apartamos tus piezas y guardamos tu dirección.</p>
+        <p><b>Inicia sesión para hacer tu pedido.</b> Así guardamos tu pedido y tu dirección.</p>
         <a href="/cuenta/entrar?siguiente=/carrito" class="btn-negro ancho">INICIAR SESIÓN</a>
         <a href="/cuenta/registro?siguiente=/carrito" class="btn-negro-borde ancho">CREAR CUENTA</a>
         <small>Entregamos solo en {{ cfg.ENTREGA_CIUDAD }}; el punto de entrega lo acordamos contigo.</small>

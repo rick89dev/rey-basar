@@ -580,13 +580,14 @@ def mis_pedidos(request: Request, estado: str = "", v: Vendedor = Depends(vended
 @router_panel.get("/pedidos/{pid}", response_class=HTMLResponse)
 def mi_pedido(request: Request, pid: int, error: str = "", v: Vendedor = Depends(vendedor_requerido),
               db=Depends(get_db)):
+    from .admin_extra import ERRORES_PEDIDO
     from .db import ESTADOS_PEDIDO, METODOS_PAGO
     p, mios, puede = _pedido_mio(db, v, pid)
     tel = f"52{p.telefono}" if len(p.telefono) == 10 else p.telefono
     return render(request, "admin/pedido.html", p=p, estados=ESTADOS_PEDIDO, wa_cliente=f"https://wa.me/{tel}",
                   metodos=METODOS_PAGO, hoy=datetime.now().strftime("%Y-%m-%d"), B="/vendedor",
                   layout="vendedor/base.html", v=v, mios=mios, puede=puede,
-                  error="Ya no hay piezas suficientes para reactivar este pedido." if error == "sin_piezas" else "")
+                  error=ERRORES_PEDIDO.get(error, ""))
 
 
 @router_panel.post("/pedidos/{pid}/estado")
@@ -610,7 +611,8 @@ def mi_pedido_pago(pid: int, metodo: str = Form("efectivo"), monto: str = Form("
     p, _, puede = _pedido_mio(db, v, pid)
     if not puede:
         raise HTTPException(403, "Este pedido incluye productos de otros vendedores; lo administra Rey Basar.")
-    aplicar_pago(p, metodo, monto, fecha, nota)
+    if not aplicar_pago(db, p, metodo, monto, fecha, nota):
+        return RedirectResponse(f"/vendedor/pedidos/{pid}?error=sin_piezas_pago", 303)
     db.commit()
     return RedirectResponse(f"/vendedor/pedidos/{pid}?ok=pago", 303)
 
@@ -621,7 +623,7 @@ def mi_pedido_pago_deshacer(pid: int, v: Vendedor = Depends(vendedor_requerido),
     p, _, puede = _pedido_mio(db, v, pid)
     if not puede:
         raise HTTPException(403, "Este pedido incluye productos de otros vendedores; lo administra Rey Basar.")
-    quitar_pago(p)
+    quitar_pago(db, p)
     db.commit()
     return RedirectResponse(f"/vendedor/pedidos/{pid}", 303)
 

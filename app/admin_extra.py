@@ -51,17 +51,22 @@ def pedido(request: Request, pid: int, error: str = "", yo: Usuario = Depends(so
     tel = f"52{p.telefono}" if len(p.telefono) == 10 else p.telefono
     return render(request, "admin/pedido.html", p=p, estados=ESTADOS_PEDIDO, wa_cliente=f"https://wa.me/{tel}",
                   metodos=METODOS_PAGO, hoy=datetime.now().strftime("%Y-%m-%d"),
-                  error="Ya no hay piezas suficientes para reactivar este pedido." if error == "sin_piezas" else "")
+                  error=ERRORES_PEDIDO.get(error, ""))
+
+
+ERRORES_PEDIDO = {
+    "sin_piezas": "Ya no hay piezas suficientes para este pedido: otra persona compró alguna mientras seguía sin pagar.",
+    "sin_piezas_pago": "No se registró el pago: ya no hay piezas suficientes (otra persona compró alguna mientras el pedido seguía sin pagar).",
+}
 
 
 def aplicar_estado(db, p: Pedido, estado: str) -> bool:
     """Cambia el estado del pedido y ajusta ventas e inventario. False si no hay piezas para reactivarlo.
     Lo usan el admin y el vendedor (en pedidos que son solo suyos)."""
-    if p.estado == "cancelado" and estado != "cancelado":
-        # reactivar un pedido cancelado: sus piezas pudieron venderse mientras tanto
-        for item in p.items:
-            if item.producto and item.producto.disponibles < item.cantidad:
-                return False
+    if estado != "cancelado" and (p.estado == "cancelado" or (estado == "entregado" and p.estado != "entregado")):
+        # reactivar un cancelado o entregar uno sin pagar: sus piezas pudieron venderse mientras tanto
+        if not catalogo.hay_piezas(p):
+            return False
     p.estado = estado
     db.flush()
     for v in db.scalars(select(Venta).where(Venta.pedido_id == p.id)).all():
@@ -76,7 +81,11 @@ def aplicar_estado(db, p: Pedido, estado: str) -> bool:
     return True
 
 
-def aplicar_pago(p: Pedido, metodo: str, monto: str, fecha: str, nota: str) -> None:
+def aplicar_pago(db, p: Pedido, metodo: str, monto: str, fecha: str, nota: str) -> bool:
+    """Registra el pago. Al pagarse, el pedido aparta sus piezas (antes no reserva nada).
+    False si ya no hay piezas (otra persona las compró mientras el pedido seguía sin pagar)."""
+    if p.estado in ("nuevo", "confirmado") and not catalogo.hay_piezas(p):
+        return False
     try:
         cantidad = _monto(monto) if monto.strip() else p.total
     except ValueError:
@@ -86,10 +95,20 @@ def aplicar_pago(p: Pedido, metodo: str, monto: str, fecha: str, nota: str) -> N
     p.monto_pagado = cantidad
     p.fecha_pago = _fecha(fecha)
     p.nota_pago = nota.strip()[:250]
+    _recalcular_items(db, p)
+    return True
 
 
-def quitar_pago(p: Pedido) -> None:
+def quitar_pago(db, p: Pedido) -> None:
     p.pagado, p.metodo_pago, p.monto_pagado, p.fecha_pago, p.nota_pago = False, "", 0, None, ""
+    _recalcular_items(db, p)
+
+
+def _recalcular_items(db, p: Pedido) -> None:
+    db.flush()
+    for item in p.items:
+        if item.producto:
+            catalogo.recalcular(db, item.producto)
 
 
 @router.post("/pedidos/{pid}/estado")
@@ -112,7 +131,8 @@ def cambiar_estado(pid: int, estado: str = Form(...), yo: Usuario = Depends(solo
 def registrar_pago(pid: int, metodo: str = Form("efectivo"), monto: str = Form(""), fecha: str = Form(""),
                    nota: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     p = o404(db.get(Pedido, pid))
-    aplicar_pago(p, metodo, monto, fecha, nota)
+    if not aplicar_pago(db, p, metodo, monto, fecha, nota):
+        return RedirectResponse(f"/admin/pedidos/{pid}?error=sin_piezas_pago", 303)
     db.commit()
     return RedirectResponse(f"/admin/pedidos/{pid}?ok=pago", 303)
 
@@ -120,7 +140,7 @@ def registrar_pago(pid: int, metodo: str = Form("efectivo"), monto: str = Form("
 @router.post("/pedidos/{pid}/pago/deshacer")
 def deshacer_pago(pid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     p = o404(db.get(Pedido, pid))
-    quitar_pago(p)
+    quitar_pago(db, p)
     db.commit()
     return RedirectResponse(f"/admin/pedidos/{pid}", 303)
 

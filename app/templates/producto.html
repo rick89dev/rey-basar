@@ -37,7 +37,7 @@
       {% if p.vendido %}
       <div class="agotado">Esta pieza ya se vendió</div>
       {% elif p.apartado %}
-      <div class="agotado">Pieza apartada en un pedido</div>
+      <div class="agotado">Pieza apartada</div>
       <p><a class="subraya" target="_blank" rel="noopener" href="https://wa.me/{{ M.whatsapp }}?text={{ quote('Hola ' ~ M.nombre ~ ', ¿me avisan si se libera ' ~ p.nombre ~ ' (' ~ p.sku ~ ')?') }}">Avísame si se libera</a></p>
       {% else %}
       <div class="pdp-botones">

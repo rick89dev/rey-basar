@@ -43,7 +43,7 @@
     <form method="post" action="{{ B }}/pedidos/{{ p.id }}/estado" class="estados-btns">
       {% for k, n in estados %}{% if k != p.estado %}<button name="estado" value="{{ k }}" class="mini {{ 'rojo' if k == 'cancelado' }}">{{ n }}</button>{% endif %}{% endfor %}
     </form>
-    <small><b>Entregado</b> registra las ventas (cuentan en tu resumen). <b>Cancelado</b> regresa las piezas a la venta.</small>
+    <small>Mientras no se registra el pago, el pedido <b>no aparta</b> las piezas: siguen a la venta. Al registrar el pago quedan apartadas. <b>Entregado</b> registra las ventas (cuentan en tu resumen). <b>Cancelado</b> regresa las piezas a la venta.</small>
 {% endif %}
   </aside>
 </div>

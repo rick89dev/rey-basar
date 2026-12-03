@@ -245,13 +245,23 @@ from .db import Pedido, PedidoItem, Venta  # noqa: E402
 PEDIDO_ABIERTO = ("nuevo", "confirmado")
 
 
+def hay_piezas(pedido: Pedido) -> bool:
+    """¿Siguen disponibles las piezas de este pedido? Un pedido sin pagar no reserva nada, así que
+    otra persona pudo comprarlas mientras; uno pagado y abierto ya tiene las suyas reservadas."""
+    propias = pedido.pagado and pedido.estado in PEDIDO_ABIERTO
+    return all(i.producto.disponibles + (i.cantidad if propias else 0) >= i.cantidad
+               for i in pedido.items if i.producto)
+
+
 def recalcular(db: Session, p: Producto) -> None:
     """Actualiza vendidas/apartadas y las banderas vendido/apartado a partir de ventas y pedidos."""
     p.vendidas = db.scalar(select(func.coalesce(func.sum(Venta.cantidad), 0))
                            .where(Venta.producto_id == p.id)) or 0
     p.apartadas = db.scalar(select(func.coalesce(func.sum(PedidoItem.cantidad), 0))
                             .join(Pedido, Pedido.id == PedidoItem.pedido_id)
-                            .where(PedidoItem.producto_id == p.id, Pedido.estado.in_(PEDIDO_ABIERTO))) or 0
+                            .where(PedidoItem.producto_id == p.id, Pedido.estado.in_(PEDIDO_ABIERTO),
+                                   # un pedido solo reserva piezas cuando ya está pagado
+                                   Pedido.pagado.is_(True))) or 0
     from .db import Apartado  # apartados con abonos (Admin › Apartados): la pieza no se vende a nadie más
     p.apartadas += db.scalar(select(func.coalesce(func.sum(Apartado.cantidad), 0))
                              .where(Apartado.producto_id == p.id, Apartado.estado == "activo")) or 0
