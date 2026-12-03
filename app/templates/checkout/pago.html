@@ -22,7 +22,8 @@
       <p>{{ datos.nombre }}<br>{{ datos.direccion }}<br>Col. {{ datos.colonia }}, C.P. {{ datos.cp }}<br>{{ datos.municipio }}, {{ datos.entidad }}<br>Tel. {{ datos.telefono }}{% if datos.referencias %}<br><small>Ref: {{ datos.referencias }}</small>{% endif %}</p>
       <a href="/checkout" class="subraya">Editar</a></div>
     <div><h3>Método de envío</h3>
-      <p>{% if tipo == 'local' %}Entrega local en {{ cfg.ENTREGA_CIUDAD }}{% else %}Envío nacional por paquetería{% endif %}<br><b>{{ envio|pesos if envio else 'Gratis' }}</b></p></div>
+      <p>{% if tipo == 'local' %}Entrega local en {{ cfg.ENTREGA_CIUDAD }}{% else %}{{ opcion.paqueteria }} · {{ opcion.descripcion }}{% if opcion.estimado %}<br><small>Entrega estimada: {{ opcion.estimado }}</small>{% endif %}{% endif %}<br><b>{{ envio|pesos if envio else 'Gratis' }}</b></p>
+      <a href="/checkout" class="subraya">Cambiar</a></div>
   </div>
   <label>Comentarios del pedido <small>(opcional)</small><textarea name="notas" rows="2" placeholder="Horario que te acomoda, algo que debamos saber…"></textarea></label>
   <label class="acepto"><input type="checkbox" name="acepto" value="1" required> <span>Acepto los <a class="subraya" href="/terminos-y-condiciones" target="_blank">Términos y condiciones</a> y el <a class="subraya" href="/aviso-de-privacidad" target="_blank">Aviso de privacidad</a>.</span></label>

@@ -423,6 +423,9 @@ async def admin_crear(request: Request, db=Depends(get_db), fotos: list[UploadFi
         raise HTTPException(400, "Ese proveedor no existe.")
     datos = [await f.read() for f in fotos if f.filename]
     p = catalogo.crear(db, fotos=datos, creado_por="admin", **campos)
+    from .envia import medidas_desde_form
+    medidas_desde_form(p, await request.form())
+    db.commit()
     return RedirectResponse(f"/admin/productos?ok=guardado&pid={p.id}", 303)
 
 
@@ -459,6 +462,8 @@ async def admin_guardar(request: Request, pid: int, db=Depends(get_db),
         return RedirectResponse(f"/admin/producto/{pid}?error=" + quote(
             f"No puedes dejar {campos['piezas']} piezas: ya hay {comprometidas} vendidas o apartadas."), 303)
     catalogo.actualizar(db, p, **campos)
+    from .envia import medidas_desde_form
+    medidas_desde_form(p, await request.form())
     catalogo.recalcular(db, p)
     db.commit()
     datos = [await f.read() for f in fotos if f.filename]

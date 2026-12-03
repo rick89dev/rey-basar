@@ -839,3 +839,20 @@ a.fz-tarjeta:hover,.fz-tarjeta.activa{outline:2px solid var(--oro)}
   .co-form,.co-dir{grid-template-columns:1fr}
   .co-sig{grid-column:1/-1;justify-self:stretch}
 }
+.pagos-form h3{margin:18px 0 4px}
+.pagos-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.pagos-paq input{width:90px}
+.pagos-probar{margin:10px 0 30px}
+.co-paqueterias{flex-direction:column;align-items:stretch;gap:8px}
+.co-paqueterias>small{color:#555}
+.co-nota{margin:0;color:#444}
+.co-opcion{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;border:1px solid #ccc;padding:10px 12px;font-weight:400;flex-direction:row;cursor:pointer}
+.co-opcion:has(input:checked){border-color:#000;box-shadow:0 0 0 1px #000}
+.co-opcion input{width:18px;height:18px;margin:0}
+.co-opcion small{display:block;color:#555}
+.pagos-form{display:block}
+.pagos-form>section{margin-bottom:16px}
+.pagos-form>section>label{margin-bottom:12px}
+.pagos-paq{width:auto;max-width:100%;display:block;overflow-x:auto}
+.co-opcion>span{display:block}
+.co-opcion>b{min-width:0;font-size:17px}

@@ -444,6 +444,9 @@ async def producto_nuevo(request: Request, v: Vendedor = Depends(vendedor_requer
     datos = [await x.read() for x in form.getlist("fotos") if getattr(x, "filename", "")]
     p = catalogo.crear(db, fotos=datos, creado_por=f"vendedor:{v.id}", origen="vendedor", vendedor_id=v.id,
                        visible=True, en_revision=False, **campos)
+    from .envia import medidas_desde_form
+    medidas_desde_form(p, form)
+    db.commit()
     return RedirectResponse(f"/vendedor/catalogo?ok=guardado&pid={p.id}", 303)
 
 
@@ -475,6 +478,8 @@ async def producto_editar(request: Request, pid: int, v: Vendedor = Depends(vend
         return render(request, "vendedor/editar.html", v=v, p=p, f=f, error=error,
                       ventas=catalogo.ventas_de(db, pid), status_code=400)
     catalogo.actualizar(db, p, **campos)
+    from .envia import medidas_desde_form
+    medidas_desde_form(p, form)
     catalogo.recalcular(db, p)
     db.commit()
     datos = [await x.read() for x in form.getlist("fotos") if getattr(x, "filename", "")]

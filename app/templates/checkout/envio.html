@@ -25,11 +25,15 @@
   <h2 class="co-ancho">Método de envío</h2>
   <div class="co-ancho">
     <div class="co-metodo" data-tipo="local"><b>{{ local|pesos if local else 'Gratis' }}</b><span>Entrega local en {{ cfg.ENTREGA_CIUDAD }}<small>Acordamos contigo el día y la hora por WhatsApp.</small></span></div>
-    <div class="co-metodo" data-tipo="nacional" hidden><b>{{ nacional|pesos }}</b><span>Envío nacional por paquetería<small>Te mandamos la guía de rastreo cuando salga tu paquete.</small></span></div>
+    <div class="co-metodo co-paqueterias" data-tipo="nacional" hidden>
+      <p id="coCotizando" class="co-nota">Escribe tu código postal, ciudad y estado para ver las paqueterías.</p>
+      <div id="coOpciones"></div>
+      <small>Te mandamos la guía de rastreo cuando salga tu paquete.</small>
+    </div>
   </div>
   <button class="btn-negro co-ancho co-sig">SIGUIENTE</button>
 </form>
 {% endblock %}
 {% block scripts %}
-<script>RB.checkout({paso: 1, ciudad: {{ cfg.ENTREGA_CIUDAD|tojson }}, estado: {{ cfg.ENTREGA_ESTADO|tojson }}, local: {{ local }}, nacional: {{ nacional }}});</script>
+<script>RB.checkout({paso: 1, ciudad: {{ cfg.ENTREGA_CIUDAD|tojson }}, estado: {{ cfg.ENTREGA_ESTADO|tojson }}, local: {{ local }}, elegida: {{ (datos.envio.id if datos.envio else '')|tojson }}});</script>
 {% endblock %}

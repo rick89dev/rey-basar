@@ -148,17 +148,50 @@ const RB = (() => {
       $("#coTotal").textContent = pesos(sub + (env || 0));
     };
     if (opc.paso === 1) {
-      // Método de envío según la ciudad y el estado que escribe el cliente
+      // Método de envío: local (gratis) o paqueterías cotizadas en el servidor con Envia.com
       const f = $("#coForm"), norm = t => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, "").trim();
       const tipo = () => norm(f.municipio.value).startsWith(norm(opc.ciudad)) && norm(f.entidad.value) === norm(opc.estado) ? "local" : "nacional";
-      const pintar = () => {
-        const t = tipo();
-        $$(".co-metodo").forEach(el => el.hidden = el.dataset.tipo !== t);
-        pintarEnvio(t === "local" ? opc.local : opc.nacional);
+      const caja = $("#coOpciones"), nota = $("#coCotizando");
+      let opciones = [], ultima = "", t = null, elegida = opc.elegida || "";
+      const precioElegido = () => { const o = opciones.find(x => x.id === elegida); return o ? o.precio : null; };
+      const pintarOpciones = () => {
+        caja.innerHTML = opciones.map(o => `<label class="co-opcion"><input type="radio" name="envio_opcion" value="${o.id}" ${o.id === elegida ? "checked" : ""}>
+          <span><b>${o.paqueteria}</b> · ${o.descripcion}${o.estimado ? `<small>Entrega estimada: ${o.estimado}</small>` : ""}</span><b>${pesos(o.precio)}</b></label>`).join("");
+        $$("input", caja).forEach(r => r.onchange = () => { elegida = r.value; pintarEnvio(precioElegido()); });
+        pintarEnvio(precioElegido());
       };
-      f.municipio.addEventListener("input", pintar); f.entidad.addEventListener("change", pintar);
+      const cotizar = async () => {
+        const firma = [f.cp.value, f.municipio.value, f.entidad.value].join("|");
+        if (firma === ultima) return;
+        if (!/^\d{5}$/.test(f.cp.value.trim()) || f.municipio.value.trim().length < 3 || !f.entidad.value) {
+          opciones = []; caja.innerHTML = ""; nota.hidden = false; nota.textContent = "Escribe tu código postal, ciudad y estado para ver las paqueterías."; pintarEnvio(null); ultima = ""; return;
+        }
+        ultima = firma; nota.hidden = false; nota.textContent = "Cotizando paqueterías…"; caja.innerHTML = ""; pintarEnvio(null);
+        try {
+          const r = await fetch("/api/cotizar-envio", { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ cp: f.cp.value, colonia: f.colonia.value, municipio: f.municipio.value, entidad: f.entidad.value,
+              items: c.map(p => ({ id: +p.id, cantidad: cant(p) })) }) });
+          const j = await r.json();
+          if (firma !== ultima) return;  // llegó tarde: el cliente ya cambió la dirección
+          if (!r.ok) { nota.textContent = j.error || "No pudimos cotizar el envío."; ultima = ""; return; }
+          opciones = j.opciones || [];
+          if (!opciones.some(o => o.id === elegida)) elegida = opciones.length ? opciones[0].id : "";
+          nota.hidden = !j.aviso; nota.textContent = j.aviso || "";
+          pintarOpciones();
+        } catch { nota.textContent = "No hay conexión. Inténtalo de nuevo."; ultima = ""; }
+      };
+      const pintar = () => {
+        const tp = tipo();
+        $$(".co-metodo").forEach(el => el.hidden = el.dataset.tipo !== tp);
+        if (tp === "local") pintarEnvio(opc.local);
+        else { pintarEnvio(precioElegido()); clearTimeout(t); t = setTimeout(cotizar, 500); }
+      };
+      ["municipio", "cp"].forEach(n => f[n].addEventListener("input", pintar)); f.entidad.addEventListener("change", pintar);
       pintar();
-      f.addEventListener("submit", () => ga("add_shipping_info", { currency: "MXN", value: sub, shipping_tier: tipo(), items: c.map(p => gaItem(p, cant(p))) }));
+      f.addEventListener("submit", e => {
+        if (tipo() === "nacional" && !elegida) { e.preventDefault(); aviso("Espera a que carguen las paqueterías y elige una."); return; }
+        ga("add_shipping_info", { currency: "MXN", value: sub, shipping_tier: tipo() === "local" ? "local" : elegida, items: c.map(p => gaItem(p, cant(p))) });
+      });
       return;
     }
     pintarEnvio(opc.envio);

@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy.types import TypeDecorator
-from sqlalchemy import (Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint,
+from sqlalchemy import (Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint,
                         create_engine)
 from sqlalchemy.orm import (DeclarativeBase, Mapped, mapped_column, relationship,
                             sessionmaker)
@@ -55,6 +55,11 @@ class Producto(Base):
     condicion: Mapped[str] = mapped_column(String(10), default="usado", index=True)
     talla: Mapped[str] = mapped_column(String(30), default="")
     marca: Mapped[str] = mapped_column(String(60), default="")
+    # Envío (opcional; 0 = usar el paquete típico de su categoría, ver envia.py)
+    peso_kg: Mapped[float] = mapped_column(Float, default=0)
+    largo_cm: Mapped[float] = mapped_column(Float, default=0)
+    ancho_cm: Mapped[float] = mapped_column(Float, default=0)
+    alto_cm: Mapped[float] = mapped_column(Float, default=0)
     precio: Mapped[int] = mapped_column(Dinero)
     precio_antes: Mapped[int | None] = mapped_column(Dinero, nullable=True)
     costo: Mapped[int | None] = mapped_column(Dinero, nullable=True)
@@ -507,6 +512,10 @@ class Pedido(Base):
     entidad: Mapped[str] = mapped_column(String(40), default="")
     envio_tipo: Mapped[str] = mapped_column(String(12), default="")  # local | nacional ("" = pedidos viejos)
     forma_pago: Mapped[str] = mapped_column(String(20), default="")  # contra_entrega | transferencia
+    # Paquetería cotizada con Envia.com (envío nacional)
+    envio_carrier: Mapped[str] = mapped_column(String(30), default="")
+    envio_servicio: Mapped[str] = mapped_column(String(60), default="")
+    envio_detalle: Mapped[str] = mapped_column(String(160), default="")
     subtotal: Mapped[int] = mapped_column(Dinero, default=0)
     envio: Mapped[int] = mapped_column(Dinero, default=0)
     total: Mapped[int] = mapped_column(Dinero, default=0)
@@ -542,6 +551,8 @@ class Pedido(Base):
     @property
     def envio_nombre(self) -> str:
         from .config import ENTREGA_CIUDAD
+        if self.envio_tipo == "nacional" and self.envio_detalle:
+            return self.envio_detalle
         return {"local": f"Entrega local en {ENTREGA_CIUDAD}", "nacional": "Envío nacional"}.get(self.envio_tipo, "")
 
     @property

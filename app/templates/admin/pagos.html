@@ -1,16 +1,52 @@
 {% extends "admin/base.html" %}
 {% block contenido %}
 <div class="res-cab"><h1>Envío y pagos</h1></div>
-{% if ok %}<p class="ok">Guardado ✓ El checkout ya muestra estos datos.</p>{% endif %}
+{% if ok %}<p class="ok">Guardado ✓ El checkout ya usa estos datos.</p>{% endif %}
+{% if prueba %}<div class="{{ 'ok' if prueba.ok else 'error' }}"><b>{{ prueba.mensaje }}</b>
+  {% if prueba.paqueterias %}<br>Paqueterías habilitadas en tu cuenta:
+  <ul>{% for n, servs in prueba.paqueterias %}<li><b>{{ n }}</b>{% if servs %}: {{ servs|join(', ') }}{% endif %}</li>{% endfor %}</ul>
+  Usa esos nombres (en minúsculas) en "Paqueterías a cotizar".{% endif %}</div>{% endif %}
+<form method="post" action="/admin/pagos" class="ad-form pagos-form">
 <section class="res-bloque">
   <h2>Envío</h2>
-  <p class="ad-ayuda">Entrega local en <b>{{ cfg.ENTREGA_CIUDAD }}, {{ cfg.ENTREGA_ESTADO }}</b>: {{ local|pesos if local else 'gratis' }}. Resto del país: <b>{{ nacional|pesos }}</b> por pedido. El cotizador de paqueterías llegará después.</p>
+  <p class="ad-ayuda">Entrega local en <b>{{ cfg.ENTREGA_CIUDAD }}, {{ cfg.ENTREGA_ESTADO }}</b>: {{ local|pesos if local else 'gratis' }}, con pago contra entrega.
+  Al resto del país el cliente elige paquetería y paga el precio exacto que cotiza Envia.com. Si Envia.com no está configurado o no responde, se cobra la tarifa fija de <b>{{ nacional|pesos }}</b>.
+  {% if activo %}<br>✓ <b>Cotizador activo.</b>{% else %}<br>⚠️ <b>Cotizador apagado:</b> falta el token o la dirección de origen.{% endif %}</p>
+
+  <h3>Envia.com</h3>
+  <label>Token de la API <small>{% if token_mask %}(guardado: {{ token_mask }}; déjalo vacío para conservarlo){% else %}(Envia → Developer → API Keys){% endif %}</small>
+    <input name="envia_token" type="password" autocomplete="off" placeholder="{{ 'Pega un token nuevo para reemplazarlo' if token_mask else 'Pega aquí tu token' }}"></label>
+  {% if token_mask %}<label class="radio"><span><input type="checkbox" name="borrar_token" value="1"> Borrar el token guardado</span></label>{% endif %}
+  <label>Ambiente <small>(el token de pruebas solo sirve en pruebas y el de producción solo en producción)</small>
+    <select name="envia_ambiente"><option value="produccion" {{ 'selected' if ambiente == 'produccion' }}>Producción (cotizaciones reales)</option><option value="pruebas" {{ 'selected' if ambiente == 'pruebas' }}>Pruebas (sandbox)</option></select></label>
+  <label>Paqueterías a cotizar <small>(separadas por coma)</small><input name="envia_paqueterias" value="{{ paqueterias }}"></label>
+
+  <h3>Dirección de origen <small>(de donde sale el paquete)</small></h3>
+  <div class="pagos-grid">
+  {% for k, n in campos_origen %}
+    {% if k == 'entidad' %}
+    <label>{{ n }}<select name="origen_entidad"><option value="">Elige…</option>{% for e in entidades %}<option {{ 'selected' if e == origen.entidad }}>{{ e }}</option>{% endfor %}</select></label>
+    {% else %}
+    <label>{{ n }}{% if k in ('email', 'referencias') %} <small>(opcional)</small>{% endif %}<input name="origen_{{ k }}" value="{{ origen[k] }}"{% if k == 'cp' %} inputmode="numeric" maxlength="5"{% endif %}></label>
+    {% endif %}
+  {% endfor %}
+  </div>
+
+  <h3>Paquete típico por categoría</h3>
+  <p class="ad-ayuda">Se usa cuando el producto no trae su propio peso y medidas. Un pedido con varias piezas se cotiza como una sola caja: se suman los pesos y los altos.</p>
+  <table class="ad-tabla pagos-paq">
+    <thead><tr><th>Categoría</th><th>Peso (kg)</th><th>Largo (cm)</th><th>Ancho (cm)</th><th>Alto (cm)</th></tr></thead>
+    <tbody>{% for k, n in CATEGORIAS %}{% set v = paquetes[k] %}<tr><td>{{ n }}</td>
+      {% for x in ('kg', 'l', 'w', 'h') %}<td><input name="paq_{{ k }}_{{ x }}" type="number" min="0.01" step="0.01" value="{{ v[loop.index0]|round(2) }}"></td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+</section>
+<section class="res-bloque">
   <h2>Formas de pago</h2>
   <p class="ad-ayuda"><b>Pago contra entrega</b>: solo se ofrece con entrega local. <b>Transferencia bancaria</b>: se ofrece en todo el país.</p>
-  <form method="post" action="/admin/pagos" class="ad-form">
-    <label>Instrucciones de transferencia bancaria <small>(el cliente las ve al elegir transferencia y en la confirmación de su pedido)</small>
-      <textarea name="transferencia" rows="6" placeholder="Banco: …&#10;Titular: …&#10;CLABE: …&#10;Número de tarjeta: …">{{ transferencia }}</textarea></label>
-    <button class="btn-negro">GUARDAR</button>
-  </form>
+  <label>Instrucciones de transferencia bancaria <small>(el cliente las ve al elegir transferencia y en la confirmación de su pedido)</small>
+    <textarea name="transferencia" rows="6" placeholder="Banco: …&#10;Titular: …&#10;CLABE: …&#10;Número de tarjeta: …">{{ transferencia }}</textarea></label>
+  <button class="btn-negro">GUARDAR</button>
 </section>
+</form>
+<form method="post" action="/admin/pagos/probar" class="pagos-probar"><button class="btn-negro-borde">PROBAR CONEXIÓN CON ENVIA.COM</button> <small>Guarda primero si cambiaste el token o el ambiente.</small></form>
 {% endblock %}

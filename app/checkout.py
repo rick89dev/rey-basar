@@ -1,7 +1,9 @@
 """Checkout por pasos, como Magento: carrito → 1. Envío (dirección) → 2. Pago → pedido recibido.
 
 - Se puede comprar como invitado (correo + teléfono) o con cuenta (datos ya llenos).
-- Envío: gratis con entrega local en ENTREGA_CIUDAD; tarifa fija ENVIO_NACIONAL_COSTO al resto del país.
+- Envío: gratis con entrega local en ENTREGA_CIUDAD; al resto del país el cliente elige paquetería y paga
+  el precio exacto que cotiza Envia.com (envia.py). Si Envia no está configurado o no responde,
+  se cobra la tarifa fija ENVIO_NACIONAL_COSTO.
 - Pago: contra entrega (solo entrega local) o transferencia bancaria. El pago real lo registra el
   admin o el vendedor en el pedido; hasta entonces el pedido no aparta piezas.
 - La dirección vive en la sesión entre pasos (el carrito sigue en localStorage del navegador).
@@ -10,12 +12,13 @@ import re
 import unicodedata
 
 from fastapi import APIRouter, Depends, Form, Request
+import json
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from . import catalogo, config
+from . import catalogo, config, envia
 from .admin_extra import solo_admin
 from .auth import usuario_actual
 from .db import ENTIDADES, FORMAS_PAGO, Ajuste, Pedido, PedidoItem, Producto, Usuario
@@ -46,6 +49,32 @@ def costo_envio(tipo: str) -> int:
 def formas_pago(tipo: str) -> list[tuple[str, str]]:
     """Contra entrega solo cuando entregamos nosotros (entrega local)."""
     return [(k, n) for k, n in FORMAS_PAGO if k != "contra_entrega" or tipo == "local"]
+
+
+OPCION_FIJA = "fijo"
+
+
+def opcion_fija() -> dict:
+    return {"id": OPCION_FIJA, "carrier": "", "servicio": "", "paqueteria": "Envío nacional",
+            "descripcion": "Paquetería", "estimado": "3 a 7 días hábiles", "dias": None,
+            "precio": config.ENVIO_NACIONAL_COSTO}
+
+
+def _firma(items: list) -> str:
+    """Huella del carrito para saber si cambió después de cotizar."""
+    return ",".join(f"{i}x{c}" for i, c in sorted(items))
+
+
+def _items_validos(db, lista) -> list:
+    """[(producto, cantidad)] de lo que sigue en la tienda (para armar el paquete)."""
+    pedidas: dict[int, int] = {}
+    for it in lista[:30]:
+        if it.cantidad > 0:
+            pedidas[it.id] = pedidas.get(it.id, 0) + min(it.cantidad, 99)
+    if not pedidas:
+        return []
+    ps = db.scalars(select(Producto).where(Producto.id.in_(list(pedidas)))).all()
+    return [(p, pedidas[p.id]) for p in ps if p.visible and catalogo.en_tienda(db, p)]
 
 
 def instrucciones_transferencia(db) -> str:
@@ -111,10 +140,58 @@ async def guardar_envio(request: Request, db=Depends(get_db)):
     for k, n in (("nombre", 120), ("direccion", 250), ("colonia", 120), ("municipio", 60), ("referencias", 250)):
         d[k] = d[k][:n]
     error = _validar(d)
+    d["envio"] = None
+    if not error and tipo_envio(d["municipio"], d["entidad"]) == "nacional":
+        d["envio"] = _opcion_elegida(request, d, str(form.get("envio_opcion", "")))
+        if not d["envio"]:
+            error = "Elige cómo quieres que te enviemos tu pedido."
     if error:
         return render(request, "checkout/envio.html", status_code=400, **_ctx_envio(request, db, d, error))
     request.session["checkout"] = d
     return RedirectResponse("/checkout/pago", 303)
+
+
+class ItemIn(BaseModel):
+    id: int
+    cantidad: int = 1
+
+
+class CotizarIn(BaseModel):
+    items: list[ItemIn] = []
+    cp: str = ""
+    colonia: str = ""
+    municipio: str = ""
+    entidad: str = ""
+
+
+@router.post("/api/cotizar-envio")
+def cotizar_envio(datos: CotizarIn, request: Request, db=Depends(get_db)):
+    """Opciones de envío para la dirección del paso 1. Las guarda en la sesión: el precio que se cobra
+    sale de aquí, nunca del navegador."""
+    cp = re.sub(r"\D", "", datos.cp)[:5]
+    tipo = tipo_envio(datos.municipio, datos.entidad)
+    if tipo == "local":
+        return {"tipo": "local", "opciones": []}
+    if len(cp) != 5 or datos.entidad not in ENTIDADES or len(datos.municipio.strip()) < 3:
+        return JSONResponse({"error": "Escribe tu código postal, ciudad y estado para ver las paqueterías."}, 400)
+    items = _items_validos(db, datos.items)
+    if not items:
+        return JSONResponse({"error": "Tu carrito está vacío.", "url": "/carrito"}, 400)
+    destino = {"cp": cp, "colonia": datos.colonia.strip(), "municipio": datos.municipio.strip(), "entidad": datos.entidad}
+    opciones, errores = envia.cotizar(db, destino, items)
+    if not opciones:
+        opciones = [opcion_fija()]
+    request.session["cotizacion"] = {"firma": _firma([(p.id, c) for p, c in items]), "cp": cp,
+                                     "entidad": datos.entidad, "opciones": opciones}
+    return {"tipo": "nacional", "opciones": opciones, "aviso": "" if opciones[0]["id"] != OPCION_FIJA else
+            "Por ahora no pudimos cotizar con las paqueterías; te cobramos la tarifa fija de envío nacional."}
+
+
+def _opcion_elegida(request: Request, d: dict, oid: str) -> dict | None:
+    cot = request.session.get("cotizacion") or {}
+    if cot.get("cp") != d.get("cp") or cot.get("entidad") != d.get("entidad"):
+        return None
+    return next((o for o in cot.get("opciones", []) if o["id"] == oid), None)
 
 
 # ---------------------------------------------------------------- paso 2: pago
@@ -124,13 +201,11 @@ def paso_pago(request: Request, db=Depends(get_db)):
     if not d or _validar(d):
         return RedirectResponse("/checkout", 303)
     tipo = tipo_envio(d["municipio"], d["entidad"])
-    return render(request, "checkout/pago.html", datos=d, paso=2, tipo=tipo, envio=costo_envio(tipo),
+    if tipo == "nacional" and not d.get("envio"):
+        return RedirectResponse("/checkout", 303)
+    envio = d["envio"]["precio"] if tipo == "nacional" else costo_envio(tipo)
+    return render(request, "checkout/pago.html", datos=d, paso=2, tipo=tipo, envio=envio, opcion=d.get("envio"),
                   formas=formas_pago(tipo), transferencia=instrucciones_transferencia(db))
-
-
-class ItemIn(BaseModel):
-    id: int
-    cantidad: int = 1
 
 
 class PedidoIn(BaseModel):
@@ -170,12 +245,22 @@ def crear_pedido(datos: PedidoIn, request: Request, db=Depends(get_db)):
                              "disponibles": faltan, "no_disponibles": [int(k) for k, v in faltan.items() if v == 0]}, 409)
     validos = [productos[pid] for pid in pedidas]
     subtotal = sum(p.precio * pedidas[p.id] for p in validos)
-    envio = costo_envio(tipo)
+    opcion = d.get("envio") or {}
+    if tipo == "nacional":
+        cot = request.session.get("cotizacion") or {}
+        if not opcion or cot.get("firma") != _firma(list(pedidas.items())):
+            return JSONResponse({"error": "Tu carrito cambió; vuelve a elegir la paquetería.", "url": "/checkout"}, 409)
+        envio = opcion["precio"]
+    else:
+        envio = costo_envio(tipo)
     u = usuario_actual(request, db)
     pedido = Pedido(usuario_id=u.id if u else None, nombre=d["nombre"], email=d["email"], telefono=d["telefono"],
                     direccion=d["direccion"], colonia=d["colonia"], cp=d["cp"], municipio=d["municipio"],
                     entidad=d["entidad"], referencias=d["referencias"], notas=datos.notas.strip()[:1000],
                     envio_tipo=tipo, forma_pago=datos.forma_pago,
+                    envio_carrier=opcion.get("carrier", "")[:30], envio_servicio=opcion.get("servicio", "")[:60],
+                    envio_detalle=(f"{opcion['paqueteria']} · {opcion['descripcion']}"
+                                   + (f" ({opcion['estimado']})" if opcion.get("estimado") else ""))[:160] if opcion else "",
                     subtotal=subtotal, envio=envio, total=subtotal + envio)
     # Reventa: si el cliente llegó por la tienda de un vendedor que incluyó este producto ajeno,
     # ese vendedor gana la comisión que ofrece el dueño.
@@ -211,19 +296,44 @@ def crear_pedido(datos: PedidoIn, request: Request, db=Depends(get_db)):
             "whatsapp": mensaje_whatsapp(pedido)}
 
 
-# ---------------------------------------------------------------- admin: métodos de pago
+# ---------------------------------------------------------------- admin: envío y pagos
+def _ctx_admin(db, **extra):
+    tk = envia.token(db)
+    return dict(transferencia=instrucciones_transferencia(db), local=costo_envio("local"),
+                nacional=costo_envio("nacional"), token_mask=("••••" + tk[-4:]) if tk else "",
+                ambiente=envia.ambiente(db), paqueterias=",".join(envia.paqueterias(db)),
+                origen=envia.origen(db), campos_origen=envia.CAMPOS_ORIGEN, entidades=ENTIDADES,
+                paquetes=envia.paquetes(db), activo=envia.activo(db), **extra)
+
+
 @router.get("/admin/pagos", response_class=HTMLResponse)
 def admin_pagos(request: Request, ok: int = 0, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    return render(request, "admin/pagos.html", transferencia=instrucciones_transferencia(db), ok=ok,
-                  local=costo_envio("local"), nacional=costo_envio("nacional"))
+    return render(request, "admin/pagos.html", ok=ok, prueba=None, **_ctx_admin(db))
 
 
 @router.post("/admin/pagos")
-def admin_pagos_guardar(transferencia: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    a = db.get(Ajuste, AJUSTE_TRANSFERENCIA)
-    if a is None:
-        db.add(Ajuste(clave=AJUSTE_TRANSFERENCIA, valor=transferencia.strip()[:2000]))
-    else:
-        a.valor = transferencia.strip()[:2000]
+async def admin_pagos_guardar(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    f = await request.form()
+    envia.guardar_ajuste(db, AJUSTE_TRANSFERENCIA, str(f.get("transferencia", "")).strip()[:2000])
+    nuevo_token = str(f.get("envia_token", "")).strip()
+    if f.get("borrar_token"):
+        envia.guardar_ajuste(db, "envia_token", "")
+    elif nuevo_token:  # vacío = conservar el que ya está guardado
+        envia.guardar_ajuste(db, "envia_token", nuevo_token[:300])
+    envia.guardar_ajuste(db, "envia_ambiente", "pruebas" if f.get("envia_ambiente") == "pruebas" else "produccion")
+    carriers = ",".join(x.strip().lower() for x in str(f.get("envia_paqueterias", "")).split(",") if x.strip())
+    envia.guardar_ajuste(db, "envia_paqueterias", carriers[:200] or envia.PAQUETERIAS_DEFECTO)
+    o = {k: str(f.get(f"origen_{k}", "")).strip()[:160] for k, _ in envia.CAMPOS_ORIGEN}
+    o["cp"] = re.sub(r"\D", "", o["cp"])[:5]
+    envia.guardar_ajuste(db, "envia_origen", json.dumps(o, ensure_ascii=False))
+    paq = {}
+    for k, _ in config.CATEGORIAS:
+        paq[k] = [envia._num(f.get(f"paq_{k}_{x}")) or d for x, d in zip(("kg", "l", "w", "h"), envia.paquetes(db)[k])]
+    envia.guardar_ajuste(db, "envia_paquetes", json.dumps(paq))
     db.commit()
     return RedirectResponse("/admin/pagos?ok=1", 303)
+
+
+@router.post("/admin/pagos/probar", response_class=HTMLResponse)
+def admin_pagos_probar(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    return render(request, "admin/pagos.html", ok=0, prueba=envia.probar(db), **_ctx_admin(db))

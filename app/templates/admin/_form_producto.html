@@ -20,6 +20,13 @@
   <label>Talla<input name="talla" value="{{ V('talla', '') }}" placeholder="M, 10, 25 MX…"></label>
   <label>Marca<input name="marca" value="{{ V('marca', '') }}"></label>
   <fieldset class="ancho precios">
+    <legend>Envío <small>(opcional: si lo dejas vacío se usa el paquete típico de la categoría)</small></legend>
+    <label>Peso (kg)<input name="peso_kg" type="number" min="0" step="0.01" value="{{ V('peso_kg', '') if V('peso_kg', '')|trim not in ('0', '0.0') else '' }}" placeholder="Ej. 0.8"></label>
+    <label>Largo (cm)<input name="largo_cm" type="number" min="0" step="0.1" value="{{ V('largo_cm', '') if V('largo_cm', '')|trim not in ('0', '0.0') else '' }}"></label>
+    <label>Ancho (cm)<input name="ancho_cm" type="number" min="0" step="0.1" value="{{ V('ancho_cm', '') if V('ancho_cm', '')|trim not in ('0', '0.0') else '' }}"></label>
+    <label>Alto (cm)<input name="alto_cm" type="number" min="0" step="0.1" value="{{ V('alto_cm', '') if V('alto_cm', '')|trim not in ('0', '0.0') else '' }}"></label>
+  </fieldset>
+  <fieldset class="ancho precios">
     <legend>Precio e inventario</legend>
     {% if not es_vendedor %}<label>Origen<select name="origen" id="origen">{% for k, n in cfg.ORIGENES %}<option value="{{ k }}" {{ 'selected' if p and p.origen == k }}>{{ n }}</option>{% endfor %}</select></label>{% endif %}
     {% if not es_vendedor %}<label id="campoProveedor">Proveedor <small>(dónde lo compré)</small><select name="proveedor_id" id="fProveedor"><option value="">— sin proveedor —</option>{% for pv in proveedores or [] %}{% if pv.activo or (p and p.proveedor_id == pv.id) %}<option value="{{ pv.id }}" {{ 'selected' if p and p.proveedor_id == pv.id }}>{{ pv.nombre }}{% if not pv.activo %} (inactivo){% endif %}</option>{% endif %}{% endfor %}</select><small><a href="/admin/proveedores?editar=nuevo#editar" target="_blank">+ Nuevo proveedor</a><small> (se abre en otra pestaña; al guardarlo, recarga esta)</small></small></label>{% endif %}
