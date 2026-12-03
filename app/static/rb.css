@@ -790,3 +790,52 @@ a.fz-tarjeta:hover,.fz-tarjeta.activa{outline:2px solid var(--oro)}
 .res-acciones{align-items:stretch}.res-acciones>a,.res-acciones>button{display:inline-flex;align-items:center;justify-content:center}
 .mk-fb-texto a{color:#1b5fc4;word-break:break-all}
 .mk-item.sobre-item{outline:3px dashed var(--oro);outline-offset:1px}
+
+/* ---------- Checkout por pasos (1. Envío, 2. Revisión y pago), como Magento ---------- */
+.co{padding:14px 20px 40px;max-width:1128px;margin:0 auto}
+.co-pasos{display:flex;list-style:none;margin:6px 0 26px;padding:0;counter-reset:p}
+.co-pasos li{flex:1;position:relative;padding-top:14px;border-top:4px solid #ddd;font-weight:600;color:#777}
+.co-pasos li.on,.co-pasos li.hecho{border-color:#000;color:#000}
+.co-pasos li span{display:inline-grid;place-items:center;width:26px;height:26px;margin-right:6px;border-radius:50%;background:#ddd;color:#fff;font-size:14px}
+.co-pasos li.on span,.co-pasos li.hecho span{background:#000}
+.co-in{display:grid;grid-template-columns:1fr 360px;gap:40px;align-items:start}
+.co h1{font-size:24px;margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid #ddd}
+.co h2{font-size:20px;margin:16px 0 0;padding-bottom:8px;border-bottom:1px solid #ddd}
+.co-form{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px}
+.co-form .co-ancho{grid-column:1/-1}
+.co-form small{font-weight:400;color:#555}
+.co-sig{justify-self:end;grid-column:2}
+.co-login,.co-cuenta{background:#f3f3f3;padding:10px 14px;margin:0 0 16px}
+.co-cuenta{grid-column:1/-1;margin:0}
+.co-metodo{display:flex;gap:18px;align-items:center;border:1px solid #000;padding:12px 16px;background:#fff}
+.co-metodo[hidden]{display:none}
+.co-metodo b{font-size:18px;min-width:70px}
+.co-metodo span{display:flex;flex-direction:column}
+.co-resumen{position:sticky;top:100px}
+.co-resumen summary{cursor:pointer;font-weight:600;padding:6px 0}
+.co-items{list-style:none;margin:8px 0 0;padding:0;max-height:330px;overflow:auto}
+.co-items li{display:grid;grid-template-columns:54px 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #ddd;font-size:14px}
+.co-items img{width:54px;height:64px;object-fit:contain;background:#fff}
+.co-items small{display:block;color:#555}
+.co-editar{font-size:14px;align-self:flex-start}
+.co-pago{display:flex;flex-direction:column;gap:14px}
+.co-forma{display:block;border:1px solid #bbb;padding:12px 16px;background:#fff;cursor:pointer;font-weight:400}
+.co-forma.on{border-color:#000;box-shadow:0 0 0 1px #000}
+.co-forma-cab{display:flex;align-items:center;gap:10px;font-size:17px}
+.co-forma-cab input{width:18px;height:18px;margin:0}
+.co-forma-det p{margin:10px 0 0;font-size:15px}
+.co-banco{white-space:pre-line;background:#f3f3f3;padding:10px 12px;font-family:ui-monospace,Menlo,monospace;font-size:14px!important}
+.co-dir{display:grid;grid-template-columns:1fr 1fr;gap:18px;border-top:1px solid #ddd;padding-top:14px}
+.co-dir h3{margin:0 0 6px;font-size:15px;text-transform:uppercase;letter-spacing:.06em}
+.co-dir p{margin:0 0 6px}
+.co .acepto{flex-direction:row;gap:8px;font-weight:400}
+.c-envio-nota{line-height:1.5}
+.pago-instr{background:#fff;border:1px solid #000;padding:12px 14px}
+.pago-instr p{margin:6px 0}
+@media (max-width:820px){
+  .co-in{grid-template-columns:1fr;gap:24px}
+  .co-resumen{position:static;order:-1}
+  .co-resumen details:not([open])~p:not(.total){display:none}
+  .co-form,.co-dir{grid-template-columns:1fr}
+  .co-sig{grid-column:1/-1;justify-self:stretch}
+}

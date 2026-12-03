@@ -63,6 +63,11 @@ TIKTOK = os.getenv("REYBASAR_TIKTOK", "https://www.tiktok.com/@_reybasar")
 ENTREGA_CIUDAD = os.getenv("REYBASAR_ENTREGA_CIUDAD", "Cuernavaca")
 ENTREGA_COSTO = int(os.getenv("REYBASAR_ENTREGA_COSTO", "0"))  # 0 = se confirma por WhatsApp
 ENTREGA_GRATIS_DESDE = int(os.getenv("REYBASAR_ENTREGA_GRATIS_DESDE", "0"))  # 0 = sin promoción
+# Checkout (dic 2026): envío gratis en la ciudad (entrega local) y tarifa fija al resto del país.
+# Pago contra entrega solo con entrega local. El cotizador de paqueterías llegará después.
+ENTREGA_ESTADO = os.getenv("REYBASAR_ENTREGA_ESTADO", "Morelos")
+ENVIO_LOCAL_COSTO = int(os.getenv("REYBASAR_ENVIO_LOCAL_COSTO", "0"))
+ENVIO_NACIONAL_COSTO = int(os.getenv("REYBASAR_ENVIO_NACIONAL_COSTO", "200"))
 
 # Quiero vender. Consignación: lo que recibe el vendedor se acuerda pieza por pieza (sin %).
 # Compra directa de usados: % del precio de venta estimado, si la pieza está en buenas condiciones.

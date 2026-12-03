@@ -1,0 +1,16 @@
+{% extends "admin/base.html" %}
+{% block contenido %}
+<div class="res-cab"><h1>Envío y pagos</h1></div>
+{% if ok %}<p class="ok">Guardado ✓ El checkout ya muestra estos datos.</p>{% endif %}
+<section class="res-bloque">
+  <h2>Envío</h2>
+  <p class="ad-ayuda">Entrega local en <b>{{ cfg.ENTREGA_CIUDAD }}, {{ cfg.ENTREGA_ESTADO }}</b>: {{ local|pesos if local else 'gratis' }}. Resto del país: <b>{{ nacional|pesos }}</b> por pedido. El cotizador de paqueterías llegará después.</p>
+  <h2>Formas de pago</h2>
+  <p class="ad-ayuda"><b>Pago contra entrega</b>: solo se ofrece con entrega local. <b>Transferencia bancaria</b>: se ofrece en todo el país.</p>
+  <form method="post" action="/admin/pagos" class="ad-form">
+    <label>Instrucciones de transferencia bancaria <small>(el cliente las ve al elegir transferencia y en la confirmación de su pedido)</small>
+      <textarea name="transferencia" rows="6" placeholder="Banco: …&#10;Titular: …&#10;CLABE: …&#10;Número de tarjeta: …">{{ transferencia }}</textarea></label>
+    <button class="btn-negro">GUARDAR</button>
+  </form>
+</section>
+{% endblock %}

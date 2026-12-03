@@ -96,12 +96,13 @@ const RB = (() => {
     if (inp && +enCarrito() >= max) inp.disabled = true;
   }
 
+  // Lista del carrito (cantidades y quitar). El pedido se hace en el checkout por pasos (/checkout).
   function pintarCarrito(opc, revisado) {
-    const { costo, gratisDesde, wa } = opc;
     const c = leer();
     $("#carritoVacio").hidden = !!c.length;
     $("#carritoLleno").hidden = !c.length;
     if (!c.length) return;
+    if (!revisado && /ajustado=1/.test(location.search)) aviso("Algunas piezas ya no están disponibles en esa cantidad; ajustamos tu carrito.");
     // Las piezas son únicas: quitar las que ya se apartaron o vendieron
     if (!revisado) {
       fetch("/api/disponibles?ids=" + c.map(p => p.id).join(",")).then(r => r.json()).then(d => {
@@ -124,30 +125,64 @@ const RB = (() => {
       guardar(n); pintarCarrito(opc, true);
     });
     const sub = c.reduce((s, p) => s + p.precio * cant(p), 0);
-    const env = gratisDesde && sub >= gratisDesde ? 0 : costo;
     $("#cSub").textContent = pesos(sub);
-    $("#cEnvio").textContent = env ? pesos(env) : (costo ? "Gratis" : "Por acordar");
-    $("#cTotal").textContent = pesos(sub + env);
+    $("#cTotal").textContent = pesos(sub);
+    const ir = $("#cPagar");
+    if (ir && !ir.dataset.listo) {
+      ir.dataset.listo = 1;
+      ir.onclick = () => { const l = leer(); ga("begin_checkout", { currency: "MXN", value: l.reduce((s, p) => s + p.precio * cant(p), 0), items: l.map(p => gaItem(p, cant(p))) }); };
+    }
+  }
 
-    const f = $("#cForm"); if (!f || f.dataset.listo) return;
-    f.dataset.listo = 1;
+  // Checkout por pasos (1. Envío, 2. Pago): resumen del carrito a un lado y, en el paso 2, hacer el pedido.
+  function checkout(opc) {
+    const c = leer();
+    if (!c.length) { location.href = "/carrito"; return; }
+    const sub = c.reduce((s, p) => s + p.precio * cant(p), 0);
+    $("#coItems").innerHTML = c.map(p => `<li><img src="${p.foto || "/static/img/conejo.png"}" alt=""><div><b>${p.nombre}</b><small>${cant(p) > 1 ? cant(p) + " × " : ""}${pesos(p.precio)}${p.talla ? " · Talla " + p.talla : ""}</small></div><b>${pesos(p.precio * cant(p))}</b></li>`).join("");
+    $("#coN").textContent = c.reduce((s, p) => s + cant(p), 0);
+    if (innerWidth < 820) $(".co-resumen details").open = false;  // en celular el resumen va cerrado arriba
+    $("#coSub").textContent = pesos(sub);
+    const pintarEnvio = env => {
+      $("#coEnvio").textContent = env === null ? "Siguiente paso" : env ? pesos(env) : "Gratis";
+      $("#coTotal").textContent = pesos(sub + (env || 0));
+    };
+    if (opc.paso === 1) {
+      // Método de envío según la ciudad y el estado que escribe el cliente
+      const f = $("#coForm"), norm = t => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, "").trim();
+      const tipo = () => norm(f.municipio.value).startsWith(norm(opc.ciudad)) && norm(f.entidad.value) === norm(opc.estado) ? "local" : "nacional";
+      const pintar = () => {
+        const t = tipo();
+        $$(".co-metodo").forEach(el => el.hidden = el.dataset.tipo !== t);
+        pintarEnvio(t === "local" ? opc.local : opc.nacional);
+      };
+      f.municipio.addEventListener("input", pintar); f.entidad.addEventListener("change", pintar);
+      pintar();
+      f.addEventListener("submit", () => ga("add_shipping_info", { currency: "MXN", value: sub, shipping_tier: tipo(), items: c.map(p => gaItem(p, cant(p))) }));
+      return;
+    }
+    pintarEnvio(opc.envio);
+    const f = $("#coPago");
+    const verFormas = () => $$(".co-forma").forEach(el => { const r = $("input", el); el.classList.toggle("on", r.checked); const d = $(".co-forma-det", el); if (d) d.hidden = !r.checked; });
+    $$("input[name=forma_pago]", f).forEach(r => r.onchange = verFormas); verFormas();
     f.onsubmit = async e => {
       e.preventDefault();
       const d = Object.fromEntries(new FormData(f));
+      if (!d.forma_pago) { aviso("Elige una forma de pago."); return; }
       const lista = leer();
-      ga("begin_checkout", { currency: "MXN", value: lista.reduce((s, p) => s + p.precio * cant(p), 0),
-        items: lista.map(p => gaItem(p, cant(p))) });
-      const btn = $("#cEnviar"); btn.disabled = true; btn.textContent = "ENVIANDO…";
+      ga("add_payment_info", { currency: "MXN", value: sub, payment_type: d.forma_pago, items: lista.map(p => gaItem(p, cant(p))) });
+      const btn = $("#coEnviar"), txt = btn.textContent; btn.disabled = true; btn.textContent = "ENVIANDO…";
       try {
         const r = await fetch("/api/pedidos", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...d, items: leer().map(p => ({ id: +p.id, cantidad: cant(p) })) }) });
+          body: JSON.stringify({ forma_pago: d.forma_pago, notas: d.notas || "", acepto: !!d.acepto,
+            items: lista.map(p => ({ id: +p.id, cantidad: cant(p) })) }) });
         const j = await r.json();
         if (r.ok) { guardar([]); location.href = j.url; return; }
-        if (j.login) { location.href = "/cuenta/entrar?siguiente=/carrito"; return; }
-        if (j.disponibles) { ajustar(j.disponibles); aviso(j.error); pintarCarrito(opc, true); }
-        else aviso(j.error || "No se pudo hacer el pedido.");
+        if (j.disponibles) { ajustar(j.disponibles); location.href = "/carrito?ajustado=1"; return; }
+        if (j.url) { location.href = j.url; return; }
+        aviso(j.error || "No se pudo hacer el pedido.");
       } catch { aviso("No hay conexión. Inténtalo de nuevo."); }
-      btn.disabled = false; btn.textContent = "HACER PEDIDO";
+      btn.disabled = false; btn.textContent = txt;
     };
   }
 
@@ -242,5 +277,5 @@ const RB = (() => {
   }
 
   document.addEventListener("DOMContentLoaded", () => { contador(); hero(); banners(); galeria(); agregar(); tienda(); });
-  return { pintarCarrito, vender };
+  return { pintarCarrito, checkout, vender };
 })();

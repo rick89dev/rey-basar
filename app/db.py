@@ -392,6 +392,9 @@ class Usuario(Base):
     municipio: Mapped[str] = mapped_column(String(60), default="")
     direccion: Mapped[str] = mapped_column(String(250), default="")
     referencias: Mapped[str] = mapped_column(String(250), default="")
+    colonia: Mapped[str] = mapped_column(String(120), default="")
+    cp: Mapped[str] = mapped_column(String(5), default="")
+    entidad: Mapped[str] = mapped_column(String(40), default="")  # estado de la República
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
     creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
@@ -472,6 +475,15 @@ class CatalogoVendedor(Base):
 METODOS_PAGO = [("efectivo", "Efectivo"), ("transferencia", "Transferencia"), ("deposito", "Depósito"),
                 ("otro", "Otro")]
 
+# Formas de pago que elige el cliente en el checkout (el pago real lo registra el admin o el vendedor).
+FORMAS_PAGO = [("contra_entrega", "Pago contra entrega"), ("transferencia", "Transferencia bancaria")]
+# Estados de la República para la dirección de envío
+ENTIDADES = ["Aguascalientes", "Baja California", "Baja California Sur", "Campeche", "Chiapas", "Chihuahua",
+             "Ciudad de México", "Coahuila", "Colima", "Durango", "Estado de México", "Guanajuato", "Guerrero",
+             "Hidalgo", "Jalisco", "Michoacán", "Morelos", "Nayarit", "Nuevo León", "Oaxaca", "Puebla", "Querétaro",
+             "Quintana Roo", "San Luis Potosí", "Sinaloa", "Sonora", "Tabasco", "Tamaulipas", "Tlaxcala", "Veracruz",
+             "Yucatán", "Zacatecas"]
+
 ESTADOS_PEDIDO = [("nuevo", "Nuevo"), ("confirmado", "Confirmado"), ("entregado", "Entregado"),
                   ("cancelado", "Cancelado")]
 
@@ -488,6 +500,13 @@ class Pedido(Base):
     direccion: Mapped[str] = mapped_column(String(250))
     referencias: Mapped[str] = mapped_column(String(250), default="")
     notas: Mapped[str] = mapped_column(Text, default="")
+    # Checkout por pasos (dic 2026): dirección completa, envío y forma de pago elegidos por el cliente
+    email: Mapped[str] = mapped_column(String(160), default="")
+    colonia: Mapped[str] = mapped_column(String(120), default="")
+    cp: Mapped[str] = mapped_column(String(5), default="")
+    entidad: Mapped[str] = mapped_column(String(40), default="")
+    envio_tipo: Mapped[str] = mapped_column(String(12), default="")  # local | nacional ("" = pedidos viejos)
+    forma_pago: Mapped[str] = mapped_column(String(20), default="")  # contra_entrega | transferencia
     subtotal: Mapped[int] = mapped_column(Dinero, default=0)
     envio: Mapped[int] = mapped_column(Dinero, default=0)
     total: Mapped[int] = mapped_column(Dinero, default=0)
@@ -515,6 +534,22 @@ class Pedido(Base):
     @property
     def metodo_nombre(self) -> str:
         return dict(METODOS_PAGO).get(self.metodo_pago, self.metodo_pago)
+
+    @property
+    def forma_pago_nombre(self) -> str:
+        return dict(FORMAS_PAGO).get(self.forma_pago, "")
+
+    @property
+    def envio_nombre(self) -> str:
+        from .config import ENTREGA_CIUDAD
+        return {"local": f"Entrega local en {ENTREGA_CIUDAD}", "nacional": "Envío nacional"}.get(self.envio_tipo, "")
+
+    @property
+    def direccion_completa(self) -> str:
+        """Calle y número, colonia, CP, municipio y estado (pedidos viejos: solo el punto preferido)."""
+        partes = [self.direccion, self.colonia and f"Col. {self.colonia}",
+                  self.cp and f"C.P. {self.cp}", self.municipio, self.entidad]
+        return ", ".join(x for x in partes if x)
 
     @property
     def por_cobrar(self) -> bool:

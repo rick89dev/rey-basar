@@ -617,6 +617,7 @@ def api_estado(pid: int, visible: bool | None = Form(None), db=Depends(get_db)):
 
 
 from .cuenta import router as router_cuenta  # noqa: E402
+from .checkout import router as router_checkout
 from .admin_extra import router as router_admin_extra  # noqa: E402
 from .marketing import router as router_marketing  # noqa: E402
 from .contratos import router as router_contratos  # noqa: E402
@@ -629,6 +630,7 @@ from .apartados import router_admin as router_apartados, router_cliente as route
 from .apartados import router_vendedor as router_apartados_vendedor  # noqa: E402
 
 app.include_router(router_cuenta)
+app.include_router(router_checkout)
 app.include_router(router_admin_extra)
 app.include_router(router_categorias)
 app.include_router(router_portada)

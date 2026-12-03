@@ -1,0 +1,34 @@
+{% extends "checkout/_base.html" %}
+{% block paso %}
+<h1>Forma de pago</h1>
+<form id="coPago" class="co-pago">
+  {% for k, n in formas %}
+  <label class="co-forma">
+    <span class="co-forma-cab"><input type="radio" name="forma_pago" value="{{ k }}" {{ 'checked' if loop.length == 1 }}> <b>{{ n }}</b></span>
+    <div class="co-forma-det" hidden>
+      {% if k == 'contra_entrega' %}
+      <p>Pagas en efectivo al recibir tu pedido en {{ cfg.ENTREGA_CIUDAD }}. Te escribimos por WhatsApp para acordar el día y la hora.</p>
+      {% else %}
+      {% if transferencia %}<p class="co-banco">{{ transferencia }}</p>{% else %}<p>Al confirmar tu pedido te mandamos los datos bancarios por WhatsApp.</p>{% endif %}
+      <p>Envíanos tu comprobante por WhatsApp con tu número de pedido. Tus piezas quedan apartadas cuando confirmamos el pago.</p>
+      {% endif %}
+    </div>
+  </label>
+  {% endfor %}
+  {% if tipo == 'nacional' %}<p class="ad-ayuda">El pago contra entrega es solo para entregas en {{ cfg.ENTREGA_CIUDAD }}.</p>{% endif %}
+
+  <div class="co-dir">
+    <div><h3>Enviar a</h3>
+      <p>{{ datos.nombre }}<br>{{ datos.direccion }}<br>Col. {{ datos.colonia }}, C.P. {{ datos.cp }}<br>{{ datos.municipio }}, {{ datos.entidad }}<br>Tel. {{ datos.telefono }}{% if datos.referencias %}<br><small>Ref: {{ datos.referencias }}</small>{% endif %}</p>
+      <a href="/checkout" class="subraya">Editar</a></div>
+    <div><h3>Método de envío</h3>
+      <p>{% if tipo == 'local' %}Entrega local en {{ cfg.ENTREGA_CIUDAD }}{% else %}Envío nacional por paquetería{% endif %}<br><b>{{ envio|pesos if envio else 'Gratis' }}</b></p></div>
+  </div>
+  <label>Comentarios del pedido <small>(opcional)</small><textarea name="notas" rows="2" placeholder="Horario que te acomoda, algo que debamos saber…"></textarea></label>
+  <label class="acepto"><input type="checkbox" name="acepto" value="1" required> <span>Acepto los <a class="subraya" href="/terminos-y-condiciones" target="_blank">Términos y condiciones</a> y el <a class="subraya" href="/aviso-de-privacidad" target="_blank">Aviso de privacidad</a>.</span></label>
+  <button class="btn-negro ancho" id="coEnviar">REALIZAR PEDIDO</button>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>RB.checkout({paso: 2, envio: {{ envio }}});</script>
+{% endblock %}

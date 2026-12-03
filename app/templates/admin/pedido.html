@@ -5,7 +5,7 @@
 <h1>{{ p.folio }} <span class="estado {{ p.estado }}">{{ p.estado_nombre }}</span> {% if p.pagado %}<span class="estado pagado">Pagado</span>{% elif p.estado != 'cancelado' %}<span class="estado sinpago">Sin pago</span>{% endif %}</h1>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 {% if request.query_params.get('ok') == 'pago' %}<p class="ok">Pago registrado ✓</p>{% endif %}
-<p>{{ p.creado.strftime('%d/%m/%Y %H:%M') }}{% if p.usuario and not v %} · cuenta: {{ p.usuario.email }}{% endif %}</p>
+<p>{{ p.creado.strftime('%d/%m/%Y %H:%M') }}{% if p.usuario and not v %} · cuenta: {{ p.usuario.email }}{% elif p.email and not v %} · invitado: {{ p.email }}{% endif %}{% if p.forma_pago %} · cliente eligió <b>{{ p.forma_pago_nombre|lower }}</b>{% endif %}</p>
 {% if v and not puede %}<p class="ad-ayuda">Este pedido también incluye productos de otros vendedores, así que lo administra Rey Basar. Aquí solo ves tus piezas.</p>{% endif %}
 <div class="pedido-in">
   <ul class="carrito-lista ad-blanco">
@@ -18,11 +18,15 @@
     <p class="total"><span>Tus piezas</span><b>{{ p.items|selectattr('id', 'in', mios)|sum(attribute='total')|pesos }}</b></p>
     {% else %}
     <p><span>Subtotal</span><b>{{ p.subtotal|pesos }}</b></p>
-    <p><span>Entrega</span><b>{{ p.envio|pesos if p.envio else 'Por acordar' }}</b></p>
+    <p><span>Envío</span><b>{{ p.envio|pesos if p.envio else ('Gratis' if p.envio_tipo else 'Por acordar') }}</b></p>
     <p class="total"><span>Total</span><b>{{ p.total|pesos }}</b></p>
     {% endif %}
     <h3>Entregar a</h3>
+    {% if p.envio_tipo %}
+    <small><b>{{ p.envio_nombre }}</b><br><b>{{ p.nombre }}</b> · {{ p.telefono }}{% if p.email and (not v or puede) %} · {{ p.email }}{% endif %}<br>{{ p.direccion }}<br>Col. {{ p.colonia }}, C.P. {{ p.cp }}<br>{{ p.municipio }}, {{ p.entidad }}{% if p.referencias %}<br>Ref: {{ p.referencias }}{% endif %}{% if p.notas %}<br>Notas: {{ p.notas }}{% endif %}</small>
+    {% else %}
     <small><b>{{ p.nombre }}</b> · {{ p.telefono }}<br>{{ p.municipio }}{% if p.direccion %} · punto preferido: <b>{{ p.direccion }}</b>{% else %} · punto por acordar{% endif %}{% if p.referencias %}<br>Ref: {{ p.referencias }}{% endif %}{% if p.notas %}<br>Notas: {{ p.notas }}{% endif %}</small>
+    {% endif %}
     <a href="{{ wa_cliente }}" target="_blank" rel="noopener" class="btn-wa ancho">WHATSAPP AL CLIENTE</a>
 {% if not v or puede %}
     <h3 id="pago">Pago</h3>
@@ -32,7 +36,7 @@
     {% elif p.estado == 'cancelado' %}<small>Pedido cancelado.</small>
     {% else %}
     <form method="post" action="{{ B }}/pedidos/{{ p.id }}/pago" class="form-pago">
-      <label>Método<select name="metodo">{% for k, n in metodos %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+      <label>Método{% set sugerido = {'contra_entrega': 'efectivo', 'transferencia': 'transferencia'}.get(p.forma_pago, '') %}<select name="metodo">{% for k, n in metodos %}<option value="{{ k }}" {{ 'selected' if k == sugerido }}>{{ n }}</option>{% endfor %}</select></label>
       <label>Monto recibido<input name="monto" type="number" min="0" step="0.01" value="{{ p.total }}"></label>
       <label>Fecha<input name="fecha" type="date" value="{{ hoy }}"></label>
       <label>Nota <small>(opcional)</small><input name="nota" placeholder="Ej. folio de transferencia"></label>

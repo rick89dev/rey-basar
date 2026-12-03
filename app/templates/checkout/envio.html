@@ -1,0 +1,35 @@
+{% extends "checkout/_base.html" %}
+{% block paso %}
+<h1>Dirección de envío</h1>
+{% if not usuario %}
+<p class="co-login">¿Ya tienes cuenta? <a class="subraya" href="/cuenta/entrar?siguiente=/checkout">Inicia sesión</a> y llenamos tus datos. También puedes comprar como invitado.</p>
+{% endif %}
+<form id="coForm" method="post" action="/checkout/envio" class="co-form" novalidate>
+  {% if usuario %}
+  <p class="co-cuenta">Comprando como <b>{{ usuario.email }}</b> · <a class="subraya" href="/cuenta/salir?siguiente=/checkout">no soy yo</a></p>
+  {% else %}
+  <label class="co-ancho">Correo electrónico<input name="email" type="email" required value="{{ datos.email or '' }}" autocomplete="email"><small>Para avisarte sobre tu pedido.</small></label>
+  {% endif %}
+  <label class="co-ancho">Nombre completo<input name="nombre" required value="{{ datos.nombre or '' }}" autocomplete="name"></label>
+  <label class="co-ancho">Calle y número<input name="direccion" required value="{{ datos.direccion or '' }}" autocomplete="street-address" placeholder="Ej. Av. Morelos 123, int. 4"></label>
+  <label>Colonia<input name="colonia" required value="{{ datos.colonia or '' }}"></label>
+  <label>Código postal<input name="cp" required inputmode="numeric" maxlength="5" value="{{ datos.cp or '' }}" autocomplete="postal-code"></label>
+  <label>Ciudad o municipio<input name="municipio" required value="{{ datos.municipio or '' }}" autocomplete="address-level2"></label>
+  <label>Estado<select name="entidad" required autocomplete="address-level1">
+    <option value="">Elige…</option>
+    {% for e in entidades %}<option {{ 'selected' if e == datos.entidad }}>{{ e }}</option>{% endfor %}
+  </select></label>
+  <label>Teléfono (WhatsApp)<input name="telefono" required inputmode="tel" value="{{ datos.telefono or '' }}" autocomplete="tel" placeholder="10 dígitos"></label>
+  <label>Referencias <small>(opcional)</small><input name="referencias" value="{{ datos.referencias or '' }}" placeholder="Entre calles, color de la casa…"></label>
+
+  <h2 class="co-ancho">Método de envío</h2>
+  <div class="co-ancho">
+    <div class="co-metodo" data-tipo="local"><b>{{ local|pesos if local else 'Gratis' }}</b><span>Entrega local en {{ cfg.ENTREGA_CIUDAD }}<small>Acordamos contigo el día y la hora por WhatsApp.</small></span></div>
+    <div class="co-metodo" data-tipo="nacional" hidden><b>{{ nacional|pesos }}</b><span>Envío nacional por paquetería<small>Te mandamos la guía de rastreo cuando salga tu paquete.</small></span></div>
+  </div>
+  <button class="btn-negro co-ancho co-sig">SIGUIENTE</button>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>RB.checkout({paso: 1, ciudad: {{ cfg.ENTREGA_CIUDAD|tojson }}, estado: {{ cfg.ENTREGA_ESTADO|tojson }}, local: {{ local }}, nacional: {{ nacional }}});</script>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block titulo %}{{ 'Envío' if paso == 1 else 'Pago' }} · {{ M.nombre }}{% endblock %}
+{% block contenido %}
+<section class="co">
+  <ol class="co-pasos">
+    <li class="{{ 'on' if paso == 1 else 'hecho' }}">{% if paso > 1 %}<a href="/checkout">{% endif %}<span>1</span> Envío{% if paso > 1 %}</a>{% endif %}</li>
+    <li class="{{ 'on' if paso == 2 }}"><span>2</span> Revisión y pago</li>
+  </ol>
+  <p id="cAviso" class="error" {% if not error %}hidden{% endif %}>{{ error }}</p>
+  <div class="co-in">
+    <div class="co-main">{% block paso %}{% endblock %}</div>
+    <aside class="resumen co-resumen">
+      <h2>Resumen del pedido</h2>
+      <details open><summary><span id="coN"></span> artículo(s) en el carrito</summary><ul id="coItems" class="co-items"></ul></details>
+      <p><span>Subtotal</span><b id="coSub"></b></p>
+      <p><span>Envío</span><b id="coEnvio"></b></p>
+      <p class="total"><span>Total</span><b id="coTotal"></b></p>
+      <a href="/carrito" class="subraya co-editar">Editar carrito</a>
+    </aside>
+  </div>
+</section>
+{% endblock %}

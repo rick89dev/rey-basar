@@ -125,29 +125,30 @@ def guardar_cuenta(request: Request, nombre: str = Form(...), telefono: str = Fo
 
 
 @router.get("/cuenta/pedidos/{pid}", response_class=HTMLResponse)
-def ver_pedido(request: Request, pid: int, nuevo: int = 0, u: Usuario = Depends(requiere_usuario),
-               db=Depends(get_db)):
+def ver_pedido(request: Request, pid: int, nuevo: int = 0, db=Depends(get_db)):
+    """El dueño de la cuenta, un admin o (invitado) el navegador donde se hizo el pedido."""
+    u = usuario_actual(request, db)
     p = o404(db.get(Pedido, pid))
-    if p.usuario_id != u.id and not u.es_admin:
+    propio = (u and (p.usuario_id == u.id or u.es_admin)) or pid in request.session.get("mis_pedidos", [])
+    if not propio:
+        if not u:
+            return RedirectResponse(f"/cuenta/entrar?siguiente={quote(request.url.path)}", 303)
         raise HTTPException(404)
-    return render(request, "cuenta/pedido.html", p=p, nuevo=nuevo, wa=mensaje_whatsapp(p))
-
-
-def costo_entrega(subtotal: int) -> int:
-    if config.ENTREGA_GRATIS_DESDE and subtotal >= config.ENTREGA_GRATIS_DESDE:
-        return 0
-    return config.ENTREGA_COSTO
+    from .checkout import instrucciones_transferencia
+    return render(request, "cuenta/pedido.html", p=p, nuevo=nuevo, wa=mensaje_whatsapp(p),
+                  transferencia=instrucciones_transferencia(db) if p.forma_pago == "transferencia" else "")
 
 
 def mensaje_whatsapp(p: Pedido) -> str:
     lineas = "\n".join(f"• {i.cantidad} × {i.nombre} ({i.sku}) {pesos(i.precio)}" if i.cantidad > 1
                        else f"• {i.nombre} ({i.sku}) {pesos(i.precio)}" for i in p.items)
-    envio = pesos(p.envio) if p.envio else ("Gratis" if config.ENTREGA_COSTO else "por acordar")
+    envio = pesos(p.envio) if p.envio else ("gratis" if p.envio_tipo else "por acordar")
     from .marca import marca_actual
     m = marca_actual.get()
     txt = (f"Hola {m.nombre}, hice el pedido *{p.folio}*:\n{lineas}\n\n"
-           f"Total: {pesos(p.total)} (entrega {envio})\n"
-           f"Entrega en {p.municipio}" + (f", punto preferido: {p.direccion}" if p.direccion else ": acordamos el punto")
+           f"Total: {pesos(p.total)} (envío {envio})\n"
+           + (f"Pago: {p.forma_pago_nombre}\n" if p.forma_pago else "")
+           + f"Enviar a: {p.direccion_completa or 'por acordar'}"
            + f"\nNombre: {p.nombre} · Tel. {p.telefono}")
     return f"https://wa.me/{m.whatsapp}?text={quote(txt)}"
 
@@ -166,81 +167,4 @@ def disponibles(ids: str = "", db=Depends(get_db)):
     return {"disponibles": disp, "no_disponibles": [i for i in lista if disp[str(i)] == 0]}
 
 
-class ItemIn(BaseModel):
-    id: int
-    cantidad: int = 1
-
-
-class PedidoIn(BaseModel):
-    items: list[ItemIn] = []
-    ids: list[int] = []   # compatibilidad: carrito viejo (1 pieza por producto)
-    nombre: str
-    telefono: str
-    municipio: str = ""
-    direccion: str = ""
-    referencias: str = ""
-    notas: str = ""
-    guardar_direccion: bool = True
-
-
-@router.post("/api/pedidos")
-def crear_pedido(datos: PedidoIn, request: Request, db=Depends(get_db)):
-    u = usuario_actual(request, db)
-    if not u:
-        return JSONResponse({"error": "Inicia sesión para hacer tu pedido.", "login": True}, 401)
-    pedidas: dict[int, int] = {}
-    for it in (datos.items or [ItemIn(id=i) for i in datos.ids])[:30]:
-        if it.cantidad > 0:
-            pedidas[it.id] = pedidas.get(it.id, 0) + min(it.cantidad, 99)
-    if not pedidas:
-        return JSONResponse({"error": "Tu carrito está vacío."}, 400)
-    tel = _telefono(datos.telefono)
-    if len(datos.nombre.strip()) < 3 or len(tel) != 10:
-        return JSONResponse({"error": "Revisa tu nombre y tu WhatsApp (10 dígitos)."}, 400)
-
-    productos = {p.id: p for p in db.scalars(select(Producto).options(selectinload(Producto.fotos))
-                                              .where(Producto.id.in_(list(pedidas)))).all()}
-    faltan = {}
-    for pid, cant in pedidas.items():
-        p = productos.get(pid)
-        disp = p.disponibles if p and p.visible and not p.vendedor_suspendido and catalogo.en_tienda(db, p) else 0
-        if disp < cant:
-            faltan[str(pid)] = disp
-    if faltan:
-        return JSONResponse({"error": "Algunas piezas ya no están disponibles en esa cantidad; ajustamos tu carrito.",
-                             "disponibles": faltan, "no_disponibles": [int(k) for k, v in faltan.items() if v == 0]}, 409)
-    validos = [productos[pid] for pid in pedidas]
-    subtotal = sum(p.precio * pedidas[p.id] for p in validos)
-    envio = costo_entrega(subtotal)
-    pedido = Pedido(usuario_id=u.id, nombre=datos.nombre.strip()[:120], telefono=tel,
-                    municipio=config.ENTREGA_CIUDAD, direccion=datos.direccion.strip()[:250],
-                    referencias=datos.referencias.strip()[:250], notas=datos.notas.strip()[:1000],
-                    subtotal=subtotal, envio=envio, total=subtotal + envio)
-    # Reventa: si el cliente llegó por la tienda de un vendedor que incluyó este producto ajeno,
-    # ese vendedor gana la comisión que ofrece el dueño.
-    from .db import CatalogoVendedor, Vendedor
-    from .marca import marca_actual
-    tienda = marca_actual.get()
-    pedido.tienda_id = tienda.vid
-    # En su propio dominio, la tienda es siempre la de ese vendedor; en reybasar.mx, la del link /tienda/<slug>.
-    ref = tienda.vid if not tienda.es_rb else request.session.get("ref_vendedor")
-    revende = set()
-    if ref and db.scalar(select(Vendedor.id).where(Vendedor.id == ref, Vendedor.activo.is_(True))):
-        revende = set(db.scalars(select(CatalogoVendedor.producto_id).where(CatalogoVendedor.vendedor_id == ref)))
-    for p in validos:
-        rev = ref if (p.id in revende and p.reventa and p.vendedor_id != ref) else None  # vendedor_id None = de Rey Basar
-        pedido.items.append(PedidoItem(producto_id=p.id, nombre=p.nombre, sku=p.sku, precio=p.precio,
-                                       foto=p.foto or "", talla=p.talla, cantidad=pedidas[p.id],
-                                       revendedor_id=rev, comision_reventa=p.comision_reventa if rev else 0))
-    db.add(pedido)
-    db.flush()
-    for p in validos:
-        catalogo.recalcular(db, p)
-    if datos.guardar_direccion:
-        if pedido.direccion:
-            u.direccion = pedido.direccion
-        if not u.telefono:
-            u.telefono = tel
-    db.commit()
-    return {"id": pedido.id, "folio": pedido.folio, "url": f"/cuenta/pedidos/{pedido.id}?nuevo=1",
-            "whatsapp": mensaje_whatsapp(pedido)}
+# El pedido se crea en el checkout por pasos: ver checkout.py (POST /api/pedidos).

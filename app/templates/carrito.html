@@ -14,33 +14,14 @@
     <aside class="resumen">
       <h2>Resumen</h2>
       <p><span>Subtotal</span><b id="cSub"></b></p>
-      <p><span>Entrega</span><b id="cEnvio"></b></p>
+      <p><span>Envío</span><b>Se calcula al pagar</b></p>
       <p class="total"><span>Total</span><b id="cTotal"></b></p>
-      {% if usuario %}
-      <form id="cForm" class="c-form">
-        <h3>Entrega</h3>
-        <label>Nombre<input name="nombre" required value="{{ usuario.nombre }}" autocomplete="name"></label>
-        <label>WhatsApp<input name="telefono" required inputmode="tel" value="{{ usuario.telefono }}" autocomplete="tel"></label>
-        <p class="c-entrega">📍 <b>Entregas solo en {{ cfg.ENTREGA_CIUDAD }}.</b> El lugar y la hora de entrega los acordamos contigo por WhatsApp.</p>
-        <div id="cZona">
-          <label>Punto de entrega que te queda bien <small>(opcional)</small><input name="direccion" value="{{ usuario.direccion }}" placeholder="Ej. Plaza Galerías, centro, cerca de mi trabajo…"></label>
-          <label>Notas <small>(opcional)</small><textarea name="notas" rows="2" placeholder="Días u horario que te acomodan, forma de pago…"></textarea></label>
-          <button class="btn-negro ancho" id="cEnviar">HACER PEDIDO</button>
-          <small>Te contactamos por WhatsApp para acordar entrega y pago. Las piezas quedan apartadas para ti cuando registramos tu pago. Al pedir aceptas los <a class="subraya" href="/terminos-y-condiciones" target="_blank">Términos y condiciones</a>.</small>
-        </div>
-      </form>
-      {% else %}
-      <div class="c-login">
-        <p><b>Inicia sesión para hacer tu pedido.</b> Así guardamos tu pedido y tu dirección.</p>
-        <a href="/cuenta/entrar?siguiente=/carrito" class="btn-negro ancho">INICIAR SESIÓN</a>
-        <a href="/cuenta/registro?siguiente=/carrito" class="btn-negro-borde ancho">CREAR CUENTA</a>
-        <small>Entregamos solo en {{ cfg.ENTREGA_CIUDAD }}; el punto de entrega lo acordamos contigo.</small>
-      </div>
-      {% endif %}
+      <a href="/checkout" id="cPagar" class="btn-negro ancho">PROCEDER AL PAGO</a>
+      <small class="c-envio-nota">🚚 <b>Envío gratis en {{ cfg.ENTREGA_CIUDAD }}.</b> Al resto del país, {{ cfg.ENVIO_NACIONAL_COSTO|pesos }}.<br>Paga contra entrega o con transferencia bancaria.</small>
     </aside>
   </div>
 </section>
 {% endblock %}
 {% block scripts %}
-<script>RB.pintarCarrito({costo: {{ cfg.ENTREGA_COSTO }}, gratisDesde: {{ cfg.ENTREGA_GRATIS_DESDE }}, wa: "{{ M.whatsapp }}"});</script>
+<script>RB.pintarCarrito({});</script>
 {% endblock %}

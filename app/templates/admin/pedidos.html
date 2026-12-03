@@ -9,14 +9,14 @@
 </div>
 {% if pedidos %}
 <table class="ad-tabla">
-  <thead><tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th>Punto de entrega</th><th>Piezas</th><th>Total</th><th>Estado</th><th>Pago</th></tr></thead>
+  <thead><tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th>Envío</th><th>Piezas</th><th>Total</th><th>Estado</th><th>Pago</th></tr></thead>
   <tbody>
   {% for p in pedidos %}
   <tr onclick="location='{{ B }}/pedidos/{{ p.id }}'" style="cursor:pointer">
     <td><a href="{{ B }}/pedidos/{{ p.id }}"><b>{{ p.folio }}</b></a>{% if p.tienda_id %}<br><small class="estado" title="Pedido hecho en la tienda con marca propia">{{ tiendas.get(p.tienda_id, "Tienda") }}</small>{% endif %}</td>
     <td>{{ p.creado.strftime('%d/%m %H:%M') }}</td>
     <td>{{ p.nombre }}<br><small>{{ p.telefono }}</small></td>
-    <td>{{ p.direccion or 'Por acordar' }}</td>
+    <td>{% if p.envio_tipo %}{{ p.municipio }}, {{ p.entidad }}<br><small>{{ 'Local' if p.envio_tipo == 'local' else 'Nacional' }} · {{ p.forma_pago_nombre }}</small>{% else %}{{ p.direccion or 'Por acordar' }}{% endif %}</td>
     {% if v %}<td>{{ suyo[p.id][0] }}</td>
     <td>{{ suyo[p.id][1]|pesos }}{% if suyo[p.id][0] != p.items|sum(attribute="cantidad") %}<br><small>tus piezas</small>{% endif %}</td>
     {% else %}<td>{{ p.items|sum(attribute="cantidad") }}</td>
