@@ -11,6 +11,8 @@ const RB = (() => {
   // Google Analytics / Tag Manager (si la tienda tiene ID; ver rbEvento en base.html)
   const ga = (evento, datos) => { if (window.rbEvento) rbEvento(evento, datos); };
   const gaItem = (p, n) => ({ item_id: p.sku, item_name: p.nombre, price: +p.precio, quantity: n });
+  // Un doble clic en "Agregar" no debe sumar la pieza dos veces (ni contar dos eventos en GA4/Meta).
+  const dobleClic = el => { const t = Date.now(), r = t - (el._rbClic || 0) < 1000; el._rbClic = t; return r; };
   function contador() {
     const n = leer().reduce((s, x) => s + cant(x), 0), el = $("#cartN");
     if (el) { el.textContent = n; el.hidden = !n; }
@@ -84,6 +86,7 @@ const RB = (() => {
     const pintar = () => { const n = +enCarrito(); if (n) b.textContent = `EN TU CARRITO (${n}) · VER`; };
     pintar();
     b.onclick = () => {
+      if (dobleClic(b)) return;
       if (b.textContent.includes("VER") && (!inp || +enCarrito() >= max)) { location.href = "/carrito"; return; }
       const quiero = inp ? Math.max(1, Math.min(+inp.value || 1, max)) : 1;
       const c = leer(), i = c.findIndex(x => x.id == b.dataset.id);
@@ -293,6 +296,7 @@ const RB = (() => {
       const pintarB = () => { const en = leer().some(x => x.id == btn.dataset.id); btn.classList.toggle("en-carrito", en); txt.textContent = en ? "En tu carrito" : "Añadir"; };
       pintarB();
       btn.onclick = () => {
+        if (dobleClic(btn)) return;
         const c = leer();
         if (c.some(x => x.id == btn.dataset.id)) { location.href = "/carrito"; return; }
         const { id, sku, nombre, precio, foto, slug, talla } = btn.dataset;
