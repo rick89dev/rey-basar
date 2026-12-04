@@ -268,6 +268,10 @@ def crear_pedido(datos: PedidoIn, request: Request, db=Depends(get_db)):
     from .marca import marca_actual
     tienda = marca_actual.get()
     pedido.tienda_id = tienda.vid
+    from .origen import leer as leer_origen
+    o = leer_origen(request.cookies)
+    pedido.origen_canal, pedido.origen_fuente = o["canal"], o["fuente"]
+    pedido.origen_medio, pedido.origen_campana = o["medio"], o["campana"]
     # En su propio dominio, la tienda es siempre la de ese vendedor; en reybasar.mx, la del link /tienda/<slug>.
     ref = tienda.vid if not tienda.es_rb else request.session.get("ref_vendedor")
     revende = set()

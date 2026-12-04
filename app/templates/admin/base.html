@@ -34,6 +34,7 @@
         <a href="/admin/productos?estado=sin_costo" class="{{ 'activo' if request.query_params.get('estado') == 'sin_costo' }}">Sin costo capturado</a>
       </div>
     </div>
+    {{ item('/admin/metricas', 'Métricas', 'metricas') }}
     {{ item('/admin/pedidos', 'Pedidos', 'pedidos') }}
     {{ item('/admin/apartados', 'Apartados', 'apartados') }}
     {{ item('/admin/pagos', 'Envío y pagos', 'gastos') }}

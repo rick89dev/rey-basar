@@ -1,0 +1,433 @@
+"""Admin → Métricas: el tablero que junta los números de la tienda y de Google Analytics.
+
+"Los números son mágicos. No se puede mejorar lo que no se puede medir."
+
+Fase 1 (dic 2026):
+- tienda (base de datos): ventas, pedidos, ticket promedio, ventas por canal (Pedido.origen_*),
+  productos más vendidos;
+- Google Analytics 4 (app/ga4.py): visitas, embudo (visita → producto visto → carrito →
+  inicio de compra → compra), tráfico por canal y productos más vistos;
+- observaciones automáticas (dónde se pierde la gente, qué canal vende más...);
+- archivo para un agente de IA: /metricas/agente.json y /metricas/agente.md con una clave
+  secreta que se genera aquí (el agente no necesita entrar al admin).
+
+Todo sale de resumen(db, dias): la página, el JSON y el Markdown muestran exactamente lo mismo.
+Pensado para reusarse con otros negocios: los datos de conexión viven en Ajustes y cada fuente
+(tienda, GA4 y después Search Console, Meta, TikTok) es una función que regresa un diccionario.
+"""
+import hmac
+import json
+import re
+import secrets
+from collections import defaultdict
+from datetime import date, datetime, time, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from sqlalchemy import select
+
+from . import config, ga4
+from .admin_extra import solo_admin
+from .db import Pedido, Usuario, Venta
+from .envia import _ajuste, guardar_ajuste
+from .origen import CANALES
+from .web import get_db, render
+
+router = APIRouter(prefix="/admin/metricas")
+router_agente = APIRouter()
+
+NEGOCIO = "Rey Basar"
+PERIODOS = (7, 30, 90)
+LEMA = "Los números son mágicos. No se puede mejorar lo que no se puede medir."
+
+EMBUDO = [  # (evento de GA4, nombre del paso)
+    ("session_start", "Visitaron la tienda"),
+    ("view_item", "Vieron un producto"),
+    ("add_to_cart", "Agregaron al carrito"),
+    ("begin_checkout", "Iniciaron la compra"),
+    ("purchase", "Compraron"),
+]
+CANALES_GA = {
+    "Direct": "Directo", "Organic Search": "Google y buscadores (orgánico)", "Paid Search": "Google (anuncios)",
+    "Organic Social": "Redes sociales (orgánico)", "Paid Social": "Redes sociales (anuncios)",
+    "Referral": "Otros sitios", "Email": "Correo", "Unassigned": "Sin asignar", "Organic Shopping": "Shopping (orgánico)",
+    "Paid Shopping": "Shopping (anuncios)", "Organic Video": "Video (orgánico)", "Paid Video": "Video (anuncios)",
+    "Display": "Display (anuncios)", "Cross-network": "Varias redes (anuncios)", "SMS": "SMS",
+    "Paid Other": "Otros anuncios", "Affiliates": "Afiliados", "Audio": "Audio", "Mobile Push Notifications": "Notificaciones",
+}
+PENDIENTES = ["Google Search Console", "Facebook", "Instagram", "TikTok", "Pixel y catálogo de Meta", "Anuncios de Meta"]
+
+DEFINICIONES = {
+    "ventas": "Dinero de piezas vendidas en el periodo (pedidos web entregados + ventas en persona), menos devoluciones. MXN.",
+    "pedidos": "Pedidos hechos en la tienda en línea en el periodo, sin contar cancelados (incluye los que aún no se entregan).",
+    "ticket_promedio": "Total promedio por pedido web (incluye envío). MXN.",
+    "piezas_vendidas": "Piezas vendidas en el periodo, menos devueltas.",
+    "visitantes": "Personas distintas que entraron a la tienda (Google Analytics, totalUsers).",
+    "sesiones": "Visitas a la tienda; una persona puede hacer varias (Google Analytics, sessions).",
+    "usuarios_nuevos": "Visitantes que entraron por primera vez.",
+    "tasa_conversion": "Porcentaje de visitantes que compraron (compradores / visitantes, según Google Analytics).",
+    "embudo": "Personas en cada paso de la compra. pasa_pct = porcentaje que llega al siguiente paso.",
+    "ventas_por_canal": "Ventas de la tienda según por dónde llegó el cliente (utm, clic de anuncio o sitio de origen). "
+                        "'Directo' = sin dato de origen (escribió la dirección o abrió un enlace sin utm, p. ej. WhatsApp). "
+                        "'Sin dato' = pedidos anteriores a que se empezara a medir.",
+    "trafico_por_canal": "Visitas según la clasificación de canales de Google Analytics.",
+    "productos_vistos_sin_venta": "Productos con más vistas que no se vendieron en el periodo: revisar precio, fotos o descripción.",
+    "cambio_pct": "Cambio contra el periodo anterior de la misma duración. null = no hay con qué comparar.",
+}
+
+
+# ---------------------------------------------------------------- utilidades
+def periodo(dias: int, hoy: date | None = None) -> dict:
+    hoy = hoy or date.today()
+    desde = hoy - timedelta(days=dias - 1)
+    ant_hasta = desde - timedelta(days=1)
+    return {"dias": dias, "desde": desde, "hasta": hoy, "ant_desde": ant_hasta - timedelta(days=dias - 1), "ant_hasta": ant_hasta}
+
+
+def cambio(actual, anterior) -> float | None:
+    if actual is None or not anterior:
+        return None
+    return round(100 * (actual - anterior) / anterior, 1)
+
+
+def _n(v) -> float:
+    return round(float(v or 0), 2)
+
+
+def _pct(a, b) -> float | None:
+    return round(100 * a / b, 1) if b else None
+
+
+def _rango(desde: date, hasta: date):
+    return datetime.combine(desde, time.min), datetime.combine(hasta + timedelta(days=1), time.min)
+
+
+# ---------------------------------------------------------------- fuente: la tienda
+def datos_tienda(db, desde: date, hasta: date) -> dict:
+    ini, fin = _rango(desde, hasta)
+    ventas = db.scalars(select(Venta).where(Venta.fecha >= ini, Venta.fecha < fin)).all()
+    pedidos = db.scalars(select(Pedido).where(Pedido.creado >= ini, Pedido.creado < fin,
+                                              Pedido.estado != "cancelado")).all()
+    # canal de cada pedido que tuvo ventas (aunque se haya hecho antes del periodo)
+    ids = {v.pedido_id for v in ventas if v.pedido_id}
+    canal_pedido = {p.id: (p.origen_canal or "sin_dato") for p in
+                    db.scalars(select(Pedido).where(Pedido.id.in_(ids)))} if ids else {}
+    por_canal = defaultdict(lambda: {"ventas": 0.0, "piezas": 0, "pedidos": 0})
+    vendidos = defaultdict(lambda: {"nombre": "", "piezas": 0, "ventas": 0.0})
+    for v in ventas:
+        canal = canal_pedido.get(v.pedido_id, "sin_dato") if v.pedido_id else "en_persona"
+        por_canal[canal]["ventas"] += _n(v.total)
+        por_canal[canal]["piezas"] += v.cantidad
+        s = vendidos[v.sku or v.nombre]
+        s["nombre"] = s["nombre"] or v.nombre
+        s["piezas"] += v.cantidad
+        s["ventas"] += _n(v.total)
+    for p in pedidos:
+        por_canal[p.origen_canal or "sin_dato"]["pedidos"] += 1
+    total = sum(_n(v.total) for v in ventas)
+    canales = sorted(({"canal": k, "nombre": CANALES.get(k, k), "ventas": round(d["ventas"], 2),
+                       "piezas": d["piezas"], "pedidos": d["pedidos"], "porcentaje": _pct(d["ventas"], total)}
+                      for k, d in por_canal.items()), key=lambda c: (-c["ventas"], -c["pedidos"]))
+    top = sorted(({"sku": k, **d, "ventas": round(d["ventas"], 2)} for k, d in vendidos.items() if d["piezas"] > 0),
+                 key=lambda x: (-x["piezas"], -x["ventas"]))
+    total_ped = sum(_n(p.total) for p in pedidos)
+    return {
+        "ventas": round(total, 2),
+        "piezas_vendidas": sum(v.cantidad for v in ventas),
+        "pedidos": len(pedidos),
+        "pedidos_entregados": sum(1 for p in pedidos if p.estado == "entregado"),
+        "ticket_promedio": round(total_ped / len(pedidos), 2) if pedidos else 0,
+        "ventas_por_canal": canales,
+        "mas_vendidos": top[:10],
+        "skus_vendidos": sorted(vendidos),
+    }
+
+
+# ---------------------------------------------------------------- fuente: Google Analytics 4
+def conexion_ga(db) -> tuple[dict | None, str]:
+    texto, prop = _ajuste(db, "ga4_credenciales").strip(), re.sub(r"\D", "", _ajuste(db, "ga4_propiedad"))
+    if not texto or not prop:
+        return None, prop
+    try:
+        return ga4.leer_credenciales(texto), prop
+    except ga4.ErrorGA:
+        return None, prop
+
+
+def datos_ga(cred: dict, prop: str, desde: date, hasta: date, completo: bool = True) -> dict:
+    d, h = desde.isoformat(), hasta.isoformat()
+    t = (ga4.reporte(cred, prop, d, h, ["sessions", "totalUsers", "newUsers", "engagedSessions"]) or [{}])[0]
+    eventos = {f["eventName"]: f for f in ga4.reporte(cred, prop, d, h, ["totalUsers", "eventCount"], ["eventName"],
+                                                       ga4.en_lista("eventName", [e for e, _ in EMBUDO]))}
+    visitantes = int(t.get("totalUsers", 0))
+    pasos = []
+    for i, (ev, nombre) in enumerate(EMBUDO):
+        personas = visitantes if ev == "session_start" else int(eventos.get(ev, {}).get("totalUsers", 0))
+        pasos.append({"paso": nombre, "evento": ev, "personas": personas,
+                      "veces": int(eventos.get(ev, {}).get("eventCount", 0))})
+    for i, p in enumerate(pasos[:-1]):
+        p["pasa_pct"] = _pct(pasos[i + 1]["personas"], p["personas"])
+    r = {
+        "sesiones": int(t.get("sessions", 0)),
+        "visitantes": visitantes,
+        "usuarios_nuevos": int(t.get("newUsers", 0)),
+        "tasa_interaccion": _pct(t.get("engagedSessions", 0), t.get("sessions", 0)),
+        "compradores": pasos[-1]["personas"],
+        "tasa_conversion": _pct(pasos[-1]["personas"], visitantes),
+        "embudo": pasos,
+    }
+    if not completo:
+        return r
+    canales = ga4.reporte(cred, prop, d, h, ["sessions", "totalUsers", "ecommercePurchases", "purchaseRevenue"],
+                          ["sessionDefaultChannelGroup"], orden="sessions", limite=20)
+    r["trafico_por_canal"] = [{"canal": CANALES_GA.get(c["sessionDefaultChannelGroup"], c["sessionDefaultChannelGroup"]),
+                               "sesiones": int(c["sessions"]), "visitantes": int(c["totalUsers"]),
+                               "compras": int(c["ecommercePurchases"]), "ingresos": _n(c["purchaseRevenue"]),
+                               "porcentaje": _pct(c["sessions"], r["sesiones"])} for c in canales]
+    fuentes = ga4.reporte(cred, prop, d, h, ["sessions"], ["sessionSource", "sessionMedium"], orden="sessions", limite=10)
+    r["fuentes"] = [{"fuente": f["sessionSource"], "medio": f["sessionMedium"], "sesiones": int(f["sessions"])} for f in fuentes]
+    items = ga4.reporte(cred, prop, d, h, ["itemsViewed", "itemsAddedToCart", "itemsPurchased"],
+                        ["itemId", "itemName"], orden="itemsViewed", limite=50)
+    r["productos_vistos"] = [{"sku": i["itemId"], "nombre": i["itemName"], "vistas": int(i["itemsViewed"]),
+                              "al_carrito": int(i["itemsAddedToCart"]), "comprados": int(i["itemsPurchased"])}
+                             for i in items if i["itemsViewed"] > 0]
+    return r
+
+
+# ---------------------------------------------------------------- todo junto
+def _comparar(actual: dict, anterior: dict, claves) -> dict:
+    return {k: {"actual": actual.get(k), "anterior": anterior.get(k), "cambio_pct": cambio(actual.get(k), anterior.get(k))}
+            for k in claves}
+
+
+def observaciones(r: dict) -> list[str]:
+    obs = []
+    t = r["tienda"]
+    v = t["ventas"]
+    if v["cambio_pct"] is not None:
+        obs.append(f"Las ventas {'subieron' if v['cambio_pct'] >= 0 else 'bajaron'} {abs(v['cambio_pct'])}% "
+                   f"contra los {r['periodo']['dias']} días anteriores (${v['actual']:,.0f} vs ${v['anterior']:,.0f}).")
+    elif v["actual"] == 0:
+        obs.append("No hubo ventas registradas en el periodo.")
+    canales = [c for c in t["ventas_por_canal"] if c["ventas"] > 0]
+    if canales:
+        c = canales[0]
+        obs.append(f"El canal que más vendió fue {c['nombre']} (${c['ventas']:,.0f}, {c['porcentaje']}% de las ventas).")
+    sin = sum(c["ventas"] for c in canales if c["canal"] in ("directo", "sin_dato"))
+    if v["actual"] and sin / v["actual"] > 0.4:
+        obs.append("Más del 40% de las ventas no tiene canal claro. Usa enlaces con utm al publicar "
+                   "(p. ej. ?utm_source=whatsapp, ?utm_source=instagram&utm_medium=bio) para saber qué funciona.")
+    ga = r.get("google_analytics")
+    if ga and ga.get("embudo"):
+        pasos = [p for p in ga["embudo"][:-1] if p.get("pasa_pct") is not None and p["personas"] >= 5]
+        if pasos:
+            peor = min(pasos, key=lambda p: p["pasa_pct"])
+            sig = ga["embudo"][ga["embudo"].index(peor) + 1]["paso"].lower()
+            obs.append(f"Donde más gente se pierde: de «{peor['paso'].lower()}» a «{sig}» solo pasa el {peor['pasa_pct']}%.")
+        tc = ga.get("tasa_conversion", {})
+        if tc.get("actual") is not None:
+            obs.append(f"De cada 100 visitantes, {tc['actual']} compran (tasa de conversión {tc['actual']}%).")
+        vistos = ga.get("productos_vistos_sin_venta") or []
+        if vistos:
+            obs.append("Muy vistos pero sin venta: " + ", ".join(f"{p['nombre']} ({p['vistas']} vistas)" for p in vistos[:3])
+                       + ". Revisa precio, fotos o descripción.")
+        trafico = ga.get("trafico_por_canal") or []
+        if trafico:
+            obs.append(f"La mayor parte de las visitas llega por {trafico[0]['canal']} ({trafico[0]['porcentaje']}%).")
+    return obs
+
+
+def resumen(db, dias: int = 30) -> dict:
+    dias = dias if dias in PERIODOS else 30
+    p = periodo(dias)
+    act, ant = datos_tienda(db, p["desde"], p["hasta"]), datos_tienda(db, p["ant_desde"], p["ant_hasta"])
+    r = {
+        "negocio": NEGOCIO,
+        "sitio": config.SITIO_URL,
+        "lema": LEMA,
+        "generado": datetime.now().isoformat(timespec="minutes"),
+        "moneda": "MXN",
+        "periodo": {"dias": dias, "desde": p["desde"].isoformat(), "hasta": p["hasta"].isoformat()},
+        "periodo_anterior": {"desde": p["ant_desde"].isoformat(), "hasta": p["ant_hasta"].isoformat()},
+        "tienda": {**_comparar(act, ant, ("ventas", "pedidos", "ticket_promedio", "piezas_vendidas", "pedidos_entregados")),
+                   "ventas_por_canal": act["ventas_por_canal"], "mas_vendidos": act["mas_vendidos"]},
+        "google_analytics": None,
+        "fuentes_conectadas": ["Tienda (base de datos)"],
+        "fuentes_pendientes": list(PENDIENTES),
+        "avisos": [],
+    }
+    cred, prop = conexion_ga(db)
+    if not cred:
+        r["fuentes_pendientes"].insert(0, "Google Analytics 4")
+        r["avisos"].append("Google Analytics no está conectado: falta la cuenta de servicio o el número de propiedad.")
+    else:
+        try:
+            g, ga_ant = datos_ga(cred, prop, p["desde"], p["hasta"]), datos_ga(cred, prop, p["ant_desde"], p["ant_hasta"], False)
+            pasos_ant = {x["evento"]: x for x in ga_ant["embudo"]}
+            for x in g["embudo"]:
+                x["anterior"] = pasos_ant.get(x["evento"], {}).get("personas")
+                x["cambio_pct"] = cambio(x["personas"], x["anterior"])
+            vendidos = set(act["skus_vendidos"])
+            r["google_analytics"] = {
+                **_comparar(g, ga_ant, ("visitantes", "sesiones", "usuarios_nuevos", "compradores", "tasa_conversion", "tasa_interaccion")),
+                "embudo": g["embudo"], "trafico_por_canal": g["trafico_por_canal"], "fuentes": g["fuentes"],
+                "productos_mas_vistos": g["productos_vistos"][:10],
+                "productos_vistos_sin_venta": [x for x in g["productos_vistos"] if x["sku"] not in vendidos and x["comprados"] == 0][:10],
+            }
+            r["fuentes_conectadas"].append("Google Analytics 4")
+        except (ga4.ErrorGA, Exception) as e:  # que un error de Google no tire la página
+            r["avisos"].append(f"Google Analytics respondió con error: {e}")
+    r["observaciones"] = observaciones(r)
+    r["definiciones"] = DEFINICIONES
+    return r
+
+
+# ---------------------------------------------------------------- archivo para la IA (Markdown)
+def _m(v) -> str:
+    return "—" if v is None else f"${v:,.0f}"
+
+
+def _c(x) -> str:
+    return "—" if x is None else (f"+{x}%" if x > 0 else f"{x}%")
+
+
+def a_markdown(r: dict) -> str:
+    pe, pa = r["periodo"], r["periodo_anterior"]
+    t = r["tienda"]
+    L = [f"# Métricas de {r['negocio']}", "",
+         f"> {r['lema']}", "",
+         f"- Sitio: {r['sitio']}",
+         f"- Periodo: {pe['desde']} a {pe['hasta']} ({pe['dias']} días). Se compara con {pa['desde']} a {pa['hasta']}.",
+         f"- Generado: {r['generado']} · Moneda: {r['moneda']}",
+         f"- Fuentes conectadas: {', '.join(r['fuentes_conectadas'])}",
+         f"- Fuentes pendientes: {', '.join(r['fuentes_pendientes'])}", ""]
+    if r["avisos"]:
+        L += ["## Avisos", ""] + [f"- {a}" for a in r["avisos"]] + [""]
+    L += ["## Observaciones", ""] + [f"- {o}" for o in r["observaciones"] or ["Sin observaciones."]] + [""]
+    L += ["## Tienda", "", "| Métrica | Actual | Anterior | Cambio |", "|---|---|---|---|"]
+    for k, nombre, dinero in (("ventas", "Ventas", True), ("pedidos", "Pedidos", False), ("ticket_promedio", "Ticket promedio", True),
+                              ("piezas_vendidas", "Piezas vendidas", False), ("pedidos_entregados", "Pedidos entregados", False)):
+        x = t[k]
+        f = _m if dinero else (lambda v: "—" if v is None else f"{v:,}")
+        L.append(f"| {nombre} | {f(x['actual'])} | {f(x['anterior'])} | {_c(x['cambio_pct'])} |")
+    L += ["", "### Ventas por canal", "", "| Canal | Ventas | % | Piezas | Pedidos |", "|---|---|---|---|---|"]
+    L += [f"| {c['nombre']} | {_m(c['ventas'])} | {c['porcentaje'] if c['porcentaje'] is not None else '—'} | {c['piezas']} | {c['pedidos']} |"
+          for c in t["ventas_por_canal"]] or ["| Sin ventas | — | — | — | — |"]
+    L += ["", "### Más vendidos", "", "| SKU | Producto | Piezas | Ventas |", "|---|---|---|---|"]
+    L += [f"| {p['sku']} | {p['nombre']} | {p['piezas']} | {_m(p['ventas'])} |" for p in t["mas_vendidos"]] or ["| — | Sin ventas | — | — |"]
+    g = r.get("google_analytics")
+    if g:
+        L += ["", "## Google Analytics", "", "| Métrica | Actual | Anterior | Cambio |", "|---|---|---|---|"]
+        for k, nombre, pct in (("visitantes", "Visitantes", False), ("sesiones", "Sesiones", False), ("usuarios_nuevos", "Usuarios nuevos", False),
+                               ("compradores", "Compradores", False), ("tasa_conversion", "Tasa de conversión", True),
+                               ("tasa_interaccion", "Sesiones con interacción", True)):
+            x = g[k]
+            f = (lambda v: "—" if v is None else f"{v}%") if pct else (lambda v: "—" if v is None else f"{v:,}")
+            L.append(f"| {nombre} | {f(x['actual'])} | {f(x['anterior'])} | {_c(x['cambio_pct'])} |")
+        L += ["", "### Embudo", "", "| Paso | Personas | Pasa al siguiente | Anterior | Cambio |", "|---|---|---|---|---|"]
+        L += [f"| {p['paso']} | {p['personas']:,} | {str(p['pasa_pct']) + '%' if p.get('pasa_pct') is not None else '—'} | "
+              f"{p['anterior'] if p.get('anterior') is not None else '—'} | {_c(p.get('cambio_pct'))} |" for p in g["embudo"]]
+        L += ["", "### Tráfico por canal", "", "| Canal | Sesiones | % | Compras | Ingresos |", "|---|---|---|---|---|"]
+        L += [f"| {c['canal']} | {c['sesiones']:,} | {c['porcentaje']} | {c['compras']} | {_m(c['ingresos'])} |" for c in g["trafico_por_canal"]]
+        L += ["", "### Principales fuentes", "", "| Fuente | Medio | Sesiones |", "|---|---|---|"]
+        L += [f"| {f['fuente']} | {f['medio']} | {f['sesiones']:,} |" for f in g["fuentes"]]
+        L += ["", "### Productos más vistos", "", "| SKU | Producto | Vistas | Al carrito | Comprados |", "|---|---|---|---|---|"]
+        L += [f"| {p['sku']} | {p['nombre']} | {p['vistas']} | {p['al_carrito']} | {p['comprados']} |" for p in g["productos_mas_vistos"]]
+        L += ["", "### Muy vistos sin venta", "", "| SKU | Producto | Vistas | Al carrito |", "|---|---|---|---|"]
+        L += [f"| {p['sku']} | {p['nombre']} | {p['vistas']} | {p['al_carrito']} |" for p in g["productos_vistos_sin_venta"]] or ["| — | Ninguno | — | — |"]
+    L += ["", "## Definiciones", ""] + [f"- **{k}**: {v}" for k, v in r["definiciones"].items()]
+    return "\n".join(L) + "\n"
+
+
+# ---------------------------------------------------------------- admin
+def _clave(db) -> str:
+    return _ajuste(db, "metricas_clave_agente").strip()
+
+
+def _ctx(request: Request, db, dias: int, **extra):
+    r = resumen(db, dias)
+    cred, prop = conexion_ga(db)
+    clave = _clave(db)
+    base = str(request.base_url).rstrip("/")
+    if request.headers.get("x-forwarded-proto") == "https":
+        base = base.replace("http://", "https://", 1)
+    return dict(r=r, dias=r["periodo"]["dias"], periodos=PERIODOS, ga_prop=prop,
+                ga_correo=cred["client_email"] if cred else "", ga_guardado=bool(_ajuste(db, "ga4_credenciales").strip()),
+                url_agente=f"{base}/metricas/agente.md?clave={clave}" if clave else "",
+                url_agente_json=f"{base}/metricas/agente.json?clave={clave}" if clave else "", **extra)
+
+
+@router.get("", response_class=HTMLResponse)
+def pagina(request: Request, dias: int = 30, ok: str = "", yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    return render(request, "admin/metricas.html", ok=ok, error="", **_ctx(request, db, dias))
+
+
+@router.post("/conexion", response_class=HTMLResponse)
+async def guardar_conexion(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    f = await request.form()
+    prop = re.sub(r"\D", "", str(f.get("propiedad", "")))[:20]
+    texto = str(f.get("credenciales", "")).strip()
+    archivo = f.get("archivo")
+    if archivo is not None and hasattr(archivo, "read"):
+        contenido = (await archivo.read())[:20000]
+        if contenido:
+            texto = contenido.decode("utf-8", "ignore").strip()
+    if texto:
+        try:
+            ga4.leer_credenciales(texto)
+        except ga4.ErrorGA as e:
+            return render(request, "admin/metricas.html", ok="", error=str(e), **_ctx(request, db, 30))
+        guardar_ajuste(db, "ga4_credenciales", texto)
+    if f.get("borrar"):
+        guardar_ajuste(db, "ga4_credenciales", "")
+    guardar_ajuste(db, "ga4_propiedad", prop)
+    db.commit()
+    ga4.limpiar_cache()
+    return RedirectResponse("/admin/metricas?ok=conexion#conexion", 303)
+
+
+@router.post("/actualizar")
+def actualizar(yo: Usuario = Depends(solo_admin)):
+    ga4.limpiar_cache()
+    return RedirectResponse("/admin/metricas?ok=actualizado", 303)
+
+
+@router.post("/clave")
+async def clave_agente(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    f = await request.form()
+    guardar_ajuste(db, "metricas_clave_agente", "" if f.get("quitar") else secrets.token_urlsafe(24))
+    db.commit()
+    return RedirectResponse("/admin/metricas?ok=clave#agente", 303)
+
+
+@router_agente.get("/admin/metricas.json")
+def admin_json(dias: int = 30, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    return JSONResponse(resumen(db, dias))
+
+
+@router_agente.get("/admin/metricas.md")
+def admin_md(dias: int = 30, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    return PlainTextResponse(a_markdown(resumen(db, dias)), media_type="text/markdown; charset=utf-8")
+
+
+# ---------------------------------------------------------------- para el agente de IA (sin entrar al admin)
+def _validar(db, clave: str) -> None:
+    from .marca import marca_actual
+    guardada = _clave(db)
+    if not marca_actual.get().es_rb or not guardada or not hmac.compare_digest(clave.encode(), guardada.encode()):
+        raise HTTPException(404)
+
+
+_SIN_INDICE = {"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store"}
+
+
+@router_agente.get("/metricas/agente.json")
+def agente_json(clave: str = "", dias: int = 30, db=Depends(get_db)):
+    _validar(db, clave)
+    return JSONResponse(resumen(db, dias), headers=_SIN_INDICE)
+
+
+@router_agente.get("/metricas/agente.md")
+def agente_md(clave: str = "", dias: int = 30, db=Depends(get_db)):
+    _validar(db, clave)
+    return PlainTextResponse(a_markdown(resumen(db, dias)), media_type="text/markdown; charset=utf-8", headers=_SIN_INDICE)

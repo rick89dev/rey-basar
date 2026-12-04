@@ -528,6 +528,12 @@ class Pedido(Base):
     monto_pagado: Mapped[int] = mapped_column(Dinero, default=0)
     fecha_pago: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     nota_pago: Mapped[str] = mapped_column(String(250), default="")
+    # De dónde llegó el cliente (app/origen.py): canal facebook|instagram|tiktok|google|whatsapp|directo...
+    # ("" = pedido anterior a dic 2026, sin dato); medio organico|pagado; fuente y campaña según utm o referer
+    origen_canal: Mapped[str] = mapped_column(String(20), default="", index=True)
+    origen_fuente: Mapped[str] = mapped_column(String(80), default="")
+    origen_medio: Mapped[str] = mapped_column(String(20), default="")
+    origen_campana: Mapped[str] = mapped_column(String(80), default="")
 
     usuario: Mapped[Usuario | None] = relationship()
     items: Mapped[list["PedidoItem"]] = relationship(back_populates="pedido", cascade="all, delete-orphan")
@@ -543,6 +549,12 @@ class Pedido(Base):
     @property
     def metodo_nombre(self) -> str:
         return dict(METODOS_PAGO).get(self.metodo_pago, self.metodo_pago)
+
+    @property
+    def origen_nombre(self) -> str:
+        from .origen import CANALES
+        nombre = CANALES.get(self.origen_canal or "sin_dato", self.origen_canal)
+        return nombre + (" (anuncio)" if self.origen_medio == "pagado" else "")
 
     @property
     def forma_pago_nombre(self) -> str:

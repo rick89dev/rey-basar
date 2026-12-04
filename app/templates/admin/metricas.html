@@ -1,0 +1,166 @@
+{% extends "admin/base.html" %}
+{% macro cambio(x, inverso=false) -%}
+{%- if x is not none -%}<em class="mt-cambio {{ 'sube' if x > 0 else ('baja' if x < 0) }}">{{ '▲' if x > 0 else ('▼' if x < 0 else '=') }} {{ x|abs }}%</em>{%- endif -%}
+{%- endmacro %}
+{% macro num(v) %}{{ '{:,}'.format(v) if v is not none else '—' }}{% endmacro %}
+{% block contenido %}
+<style>
+.mt-lema{font-style:italic;color:#6b625b;margin:2px 0 0}
+.mt-per{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mt-per a{padding:7px 12px;border:1px solid #adadad;background:#fff;color:#41362f;text-decoration:none;font-size:14px}
+.mt-per a.activo{background:#514943;color:#fff;border-color:#514943}
+.mt-tarjetas{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;margin:0 0 20px}
+.mt-tarjetas .fz-tarjeta{display:flex;flex-direction:column;gap:4px;background:#fff}
+.mt-cambio{font-style:normal;font-size:13px;font-weight:600;color:#666}
+.mt-cambio.sube{color:#4d7a12}.mt-cambio.baja{color:#c02b27}
+.mt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:20px}
+.mt-grid>.res-bloque{margin:0}
+.res-bloque{padding:16px 18px;margin:0 0 20px}
+.mt-embudo{list-style:none;padding:0;margin:10px 0 0}
+.mt-embudo li{margin:0 0 10px}
+.mt-embudo .mt-fila{display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.mt-barra{height:22px;background:#f1ece6;margin-top:4px}
+.mt-barra i{display:block;height:100%;background:#eb5202;min-width:2px}
+.mt-pasa{font-size:12px;color:#6b625b;margin:3px 0 0 8px}
+.mt-tabla{width:100%;border-collapse:collapse;font-size:14px}
+.mt-tabla th,.mt-tabla td{padding:7px 8px;border-bottom:1px solid #e3e3e3;text-align:left;vertical-align:top}
+.mt-tabla th{background:#514943;color:#fff;font-weight:600}
+.mt-tabla td.n,.mt-tabla th.n{text-align:right;white-space:nowrap}
+.mt-mini{display:inline-block;height:8px;background:#eb5202;vertical-align:middle;margin-right:6px}
+.mt-obs li{margin:0 0 6px}
+.mt-url{display:flex;gap:6px}.mt-url input{flex:1;min-width:0;font-family:monospace;font-size:13px}
+.mt-scroll{overflow-x:auto}
+</style>
+{% set ga = r.google_analytics %}
+{% set t = r.tienda %}
+<div class="res-cab">
+  <h1>Métricas</h1>
+  <p class="mt-lema">{{ r.lema }}</p>
+  <div class="res-acciones" style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+    <div class="mt-per">{% for d in periodos %}<a href="?dias={{ d }}" class="{{ 'activo' if d == dias }}">Últimos {{ d }} días</a>{% endfor %}</div>
+    <form method="post" action="/admin/metricas/actualizar" style="margin:0"><button class="mini">Actualizar datos de Google</button></form>
+  </div>
+  <small>{{ r.periodo.desde }} a {{ r.periodo.hasta }}, comparado con {{ r.periodo_anterior.desde }} a {{ r.periodo_anterior.hasta }}</small>
+</div>
+{% if ok == 'conexion' %}<p class="ok">Conexión guardada ✓</p>{% elif ok == 'clave' %}<p class="ok">Listo ✓</p>{% elif ok == 'actualizado' %}<p class="ok">Datos de Google actualizados ✓</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% for a in r.avisos %}<p class="ad-ayuda">{{ a }} {% if not ga %}<a href="#conexion">Conectar</a>{% endif %}</p>{% endfor %}
+
+<section class="mt-tarjetas">
+  <div class="fz-tarjeta"><small>Ventas</small><b>{{ t.ventas.actual|pesos or '$0' }}</b>{{ cambio(t.ventas.cambio_pct) }}<span>antes {{ t.ventas.anterior|pesos or '$0' }}</span></div>
+  <div class="fz-tarjeta"><small>Pedidos en línea</small><b>{{ t.pedidos.actual }}</b>{{ cambio(t.pedidos.cambio_pct) }}<span>antes {{ t.pedidos.anterior }}</span></div>
+  <div class="fz-tarjeta"><small>Ticket promedio</small><b>{{ t.ticket_promedio.actual|pesos or '$0' }}</b>{{ cambio(t.ticket_promedio.cambio_pct) }}<span>por pedido en línea</span></div>
+  <div class="fz-tarjeta"><small>Piezas vendidas</small><b>{{ t.piezas_vendidas.actual }}</b>{{ cambio(t.piezas_vendidas.cambio_pct) }}<span>antes {{ t.piezas_vendidas.anterior }}</span></div>
+  {% if ga %}
+  <div class="fz-tarjeta"><small>Visitantes</small><b>{{ num(ga.visitantes.actual) }}</b>{{ cambio(ga.visitantes.cambio_pct) }}<span>{{ num(ga.usuarios_nuevos.actual) }} nuevos</span></div>
+  <div class="fz-tarjeta"><small>Tasa de conversión</small><b>{{ ga.tasa_conversion.actual if ga.tasa_conversion.actual is not none else '—' }}%</b>{{ cambio(ga.tasa_conversion.cambio_pct) }}<span>de cada 100 visitantes, cuántos compran</span></div>
+  {% endif %}
+</section>
+
+{% if r.observaciones %}
+<section class="res-bloque">
+  <h2>Lo que dicen los números</h2>
+  <ul class="mt-obs">{% for o in r.observaciones %}<li>{{ o }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<div class="mt-grid">
+{% if ga %}
+<section class="res-bloque">
+  <h2>Embudo de compra</h2>
+  <p class="ad-ayuda" style="margin:6px 0 0">Cuántas personas llegan a cada paso. Donde la barra cae más es donde se pierde la gente.</p>
+  {% set tope = ga.embudo[0].personas or 1 %}
+  <ol class="mt-embudo">{% for p in ga.embudo %}
+    <li><div class="mt-fila"><span>{{ p.paso }}</span><span><b>{{ num(p.personas) }}</b> {{ cambio(p.cambio_pct) }}</span></div>
+      <div class="mt-barra"><i style="width:{{ [100 * p.personas / tope, 100]|min }}%"></i></div>
+      {% if p.pasa_pct is defined and p.pasa_pct is not none %}<div class="mt-pasa">↓ pasa el {{ p.pasa_pct }}%</div>{% endif %}</li>
+  {% endfor %}</ol>
+</section>
+{% endif %}
+
+<section class="res-bloque">
+  <h2>Ventas por canal</h2>
+  <p class="ad-ayuda" style="margin:6px 0 10px">Por dónde llegó el cliente que compró. Se empezó a medir en diciembre de 2026: los pedidos anteriores salen como «sin dato».</p>
+  {% set tope = (t.ventas_por_canal|map(attribute='ventas')|max) if t.ventas_por_canal else 0 %}
+  <div class="mt-scroll"><table class="mt-tabla"><thead><tr><th>Canal</th><th class="n">Ventas</th><th class="n">%</th><th class="n">Pedidos</th></tr></thead><tbody>
+  {% for c in t.ventas_por_canal %}<tr><td>{% if tope > 0 %}<i class="mt-mini" style="width:{{ (60 * c.ventas / tope)|round|int }}px"></i>{% endif %}{{ c.nombre }}</td><td class="n">{{ c.ventas|pesos or '$0' }}</td><td class="n">{{ c.porcentaje if c.porcentaje is not none else '—' }}</td><td class="n">{{ c.pedidos }}</td></tr>
+  {% else %}<tr><td colspan="4">Sin ventas en el periodo.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+
+{% if ga %}
+<section class="res-bloque">
+  <h2>Visitas por canal</h2>
+  <div class="mt-scroll"><table class="mt-tabla"><thead><tr><th>Canal</th><th class="n">Visitas</th><th class="n">%</th><th class="n">Compras</th></tr></thead><tbody>
+  {% for c in ga.trafico_por_canal %}<tr><td>{{ c.canal }}</td><td class="n">{{ num(c.sesiones) }}</td><td class="n">{{ c.porcentaje }}</td><td class="n">{{ c.compras }}</td></tr>
+  {% else %}<tr><td colspan="4">Sin visitas registradas.</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if ga.fuentes %}<p style="margin:10px 0 0"><small>Principales fuentes: {% for f in ga.fuentes %}{{ f.fuente }} / {{ f.medio }} ({{ f.sesiones }}){{ ', ' if not loop.last }}{% endfor %}</small></p>{% endif %}
+</section>
+{% endif %}
+
+<section class="res-bloque">
+  <h2>Más vendidos</h2>
+  <div class="mt-scroll"><table class="mt-tabla"><thead><tr><th>Producto</th><th class="n">Piezas</th><th class="n">Ventas</th></tr></thead><tbody>
+  {% for p in t.mas_vendidos %}<tr><td><small>{{ p.sku }}</small> {{ p.nombre }}</td><td class="n">{{ p.piezas }}</td><td class="n">{{ p.ventas|pesos }}</td></tr>
+  {% else %}<tr><td colspan="3">Sin ventas en el periodo.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+
+{% if ga %}
+<section class="res-bloque">
+  <h2>Más vistos</h2>
+  <div class="mt-scroll"><table class="mt-tabla"><thead><tr><th>Producto</th><th class="n">Vistas</th><th class="n">Al carrito</th><th class="n">Comprados</th></tr></thead><tbody>
+  {% for p in ga.productos_mas_vistos %}<tr><td><small>{{ p.sku }}</small> {{ p.nombre }}</td><td class="n">{{ p.vistas }}</td><td class="n">{{ p.al_carrito }}</td><td class="n">{{ p.comprados }}</td></tr>
+  {% else %}<tr><td colspan="4">Aún no hay datos de productos vistos.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+
+<section class="res-bloque">
+  <h2>Muy vistos, sin venta</h2>
+  <p class="ad-ayuda" style="margin:6px 0 10px">Le interesan a la gente pero no se venden: revisa precio, fotos o descripción.</p>
+  <div class="mt-scroll"><table class="mt-tabla"><thead><tr><th>Producto</th><th class="n">Vistas</th><th class="n">Al carrito</th></tr></thead><tbody>
+  {% for p in ga.productos_vistos_sin_venta %}<tr><td><small>{{ p.sku }}</small> {{ p.nombre }}</td><td class="n">{{ p.vistas }}</td><td class="n">{{ p.al_carrito }}</td></tr>
+  {% else %}<tr><td colspan="3">Ninguno.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
+</div>
+
+<section class="res-bloque" id="agente" style="margin-top:20px">
+  <h2>Archivo para un agente de IA</h2>
+  <p class="ad-ayuda" style="margin:6px 0 10px">Los mismos números, en un archivo fácil de leer para una IA (un agente de marketing puede leerlo y proponer qué hacer). Trae el periodo, la comparación con el periodo anterior, las observaciones y qué significa cada dato. Agrega <code>&amp;dias=7</code> o <code>&amp;dias=90</code> para otro periodo.</p>
+  <p><a href="/admin/metricas.md?dias={{ dias }}" target="_blank" class="mini">Ver en Markdown</a> <a href="/admin/metricas.json?dias={{ dias }}" target="_blank" class="mini">Ver en JSON</a></p>
+  {% if url_agente %}
+  <p style="margin:12px 0 4px"><b>Enlace para el agente</b> <small>(no necesita entrar al admin; no lo compartas en público)</small></p>
+  <div class="mt-url"><input readonly value="{{ url_agente }}" onclick="this.select()" aria-label="Enlace Markdown"></div>
+  <div class="mt-url" style="margin-top:6px"><input readonly value="{{ url_agente_json }}" onclick="this.select()" aria-label="Enlace JSON"></div>
+  <form method="post" action="/admin/metricas/clave" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+    <button class="mini">Generar otra clave</button><button class="mini" name="quitar" value="1">Desactivar enlace</button></form>
+  {% else %}
+  <form method="post" action="/admin/metricas/clave" style="margin-top:10px"><button class="btn-negro">CREAR ENLACE PARA EL AGENTE</button></form>
+  {% endif %}
+</section>
+
+<section class="res-bloque" id="conexion">
+  <h2>Conexión con Google Analytics</h2>
+  {% if ga_correo %}<p class="ok" style="margin:6px 0 10px">Cuenta de servicio guardada: <b>{{ ga_correo }}</b></p>{% endif %}
+  <details {{ 'open' if not ga_guardado }}><summary>Cómo conectarlo (una sola vez)</summary>
+  <ol style="font-size:14px;line-height:1.5">
+    <li>En <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud</a> crea un proyecto (p. ej. «Rey Basar métricas») y activa la <b>Google Analytics Data API</b>.</li>
+    <li>En <b>IAM y administración → Cuentas de servicio</b> crea una cuenta, entra a ella, pestaña <b>Claves → Agregar clave → JSON</b>. Se descarga un archivo.</li>
+    <li>En <a href="https://analytics.google.com/" target="_blank" rel="noopener">Google Analytics</a> → Administrar → <b>Administración de acceso a la propiedad</b>, agrega el correo de la cuenta de servicio (termina en <i>iam.gserviceaccount.com</i>) con rol <b>Lector</b>.</li>
+    <li>En Analytics → Administrar → <b>Detalles de la propiedad</b> copia el <b>ID de la propiedad</b> (solo números; no es el G-MV81…).</li>
+    <li>Sube aquí el archivo JSON y pega el ID de la propiedad.</li>
+  </ol></details>
+  <form method="post" action="/admin/metricas/conexion" enctype="multipart/form-data" class="ad-form">
+    <label>ID de la propiedad de GA4 <small>(solo números)</small>
+      <input name="propiedad" inputmode="numeric" value="{{ ga_prop }}" placeholder="Ej. 412345678"></label>
+    <label>Archivo JSON de la cuenta de servicio {% if ga_guardado %}<small>(ya hay uno guardado; sube otro solo para reemplazarlo)</small>{% endif %}
+      <input type="file" name="archivo" accept=".json,application/json"></label>
+    {% if ga_guardado %}<label class="radio"><span><input type="checkbox" name="borrar" value="1"> Borrar la cuenta de servicio guardada</span></label>{% endif %}
+    <button class="btn-negro">GUARDAR</button>
+  </form>
+</section>
+<p><small>Fuentes conectadas: {{ r.fuentes_conectadas|join(', ') }}. Próximamente: {{ r.fuentes_pendientes|join(', ') }}.</small></p>
+{% endblock %}

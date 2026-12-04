@@ -18,6 +18,8 @@ app = FastAPI(title="ReyBasar", docs_url=None, redoc_url=None)
 app.add_middleware(SessionMiddleware, secret_key=config.SECRET_KEY, max_age=60 * 60 * 24 * 30,
                    same_site="lax", https_only=config.SECRET_KEY != "cambia-esto-en-produccion")
 from .ruta_admin import RutaAdmin  # noqa: E402
+from .origen import OrigenVisita  # noqa: E402
+app.add_middleware(OrigenVisita)  # recuerda de dónde llegó el visitante (Admin → Métricas)
 app.add_middleware(RutaAdmin)  # dentro de GZip: reescribe el HTML antes de comprimirlo
 app.add_middleware(GZipMiddleware, minimum_size=800)
 from .marca import MarcaPorDominio, marca_actual  # noqa: E402
@@ -634,6 +636,7 @@ from .proveedores_admin import router as router_proveedores  # noqa: E402
 from .apartados import router_admin as router_apartados, router_cliente as router_apartados_cliente  # noqa: E402
 from .apartados import router_vendedor as router_apartados_vendedor  # noqa: E402
 from .facebook_catalogo import router as router_facebook_catalogo  # noqa: E402
+from .metricas import router as router_metricas, router_agente as router_metricas_agente  # noqa: E402
 
 app.include_router(router_cuenta)
 app.include_router(router_checkout)
@@ -650,6 +653,8 @@ app.include_router(router_admin_vendedores)
 app.include_router(router_vendedor)
 app.include_router(router_tienda_vendedor)
 app.include_router(router_facebook_catalogo)
+app.include_router(router_metricas)
+app.include_router(router_metricas_agente)
 
 
 @app.on_event("startup")

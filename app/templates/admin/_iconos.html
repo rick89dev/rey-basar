@@ -2,6 +2,7 @@
 {% macro icono(n) -%}
 <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 {%- if n == 'panel' %}<path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 9h8V3h-8z"/>
+{%- elif n == 'metricas' %}<path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/>
 {%- elif n == 'productos' %}<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/>
 {%- elif n == 'nuevo' %}<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>
 {%- elif n == 'pedidos' %}<path d="M3 4h2l2.4 11.2a1 1 0 001 .8h9.7a1 1 0 001-.8L21 8H6.2"/><circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/>
