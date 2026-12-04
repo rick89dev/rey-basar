@@ -808,3 +808,29 @@ class Ajuste(Base):
 
     clave: Mapped[str] = mapped_column(String(60), primary_key=True)
     valor: Mapped[str] = mapped_column(Text, default="")
+
+
+class ClicWhatsapp(Base):
+    """Admin → Métricas: cada clic a un botón de WhatsApp de la tienda (la conversión principal de un
+    bazar que cierra ventas por chat). Lo manda el navegador al hacer clic (ver rb.js y metricas.py)."""
+    __tablename__ = "clics_whatsapp"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
+    ubicacion: Mapped[str] = mapped_column(String(20), default="sitio")  # producto | apartado | flotante | pie | pedido | sitio
+    producto_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    sku: Mapped[str] = mapped_column(String(40), default="")
+    nombre: Mapped[str] = mapped_column(String(200), default="")
+    ruta: Mapped[str] = mapped_column(String(200), default="")
+    origen_canal: Mapped[str] = mapped_column(String(20), default="")
+
+
+class ClarityDia(Base):
+    """Admin → Métricas: foto diaria de Microsoft Clarity. Su API solo da los últimos 3 días, así que
+    se guarda un resumen por día para poder ver 7, 30 y 90 días (ver app/clarity.py)."""
+    __tablename__ = "clarity_dias"
+
+    fecha: Mapped[str] = mapped_column(String(10), primary_key=True)  # AAAA-MM-DD (día que cubre)
+    datos: Mapped[str] = mapped_column(Text, default="{}")            # JSON con el resumen
+    crudo: Mapped[str] = mapped_column(Text, default="")              # respuesta original de Clarity
+    creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)

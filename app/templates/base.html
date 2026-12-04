@@ -38,7 +38,11 @@
 {#- Pixel de Meta (Admin › Catálogo de Facebook): solo en Rey Basar. Manda las mismas visitas, carritos y
     compras que GA4, con el SKU (RB-0001) que también usa el catálogo de Facebook. -#}
 {% set px = FB_PIXEL if (medir and M.es_rb) else '' %}
-{% if ga or gtm or px %}<script>
+{#- Microsoft Clarity (Admin › Métricas › Conexiones): grabaciones y mapas de calor, solo en Rey Basar. -#}
+{% set cl = CLARITY if (medir and M.es_rb) else '' %}
+{% if cl %}<script>{% if ga_local %}function clarity(){console.log("[Clarity, prueba]", ...arguments)}
+{% else %}(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document,"clarity","script","{{ cl }}");{% endif %}</script>{% endif %}
+{% if ga or gtm or px or cl %}<script>
 window.dataLayer = window.dataLayer || [];
 {% if ga_local %}function gtag(){console.log("[Google Analytics, prueba]", ...arguments)}{% else %}function gtag(){dataLayer.push(arguments)}{% endif %}
 {% if ga %}gtag("js", new Date()); gtag("config", "{{ ga }}");{% endif %}
@@ -52,7 +56,10 @@ const RB_FB = {view_item: "ViewContent", add_to_cart: "AddToCart", begin_checkou
     const fb = {content_type: "product", content_ids: d.items.map(i => i.item_id), currency: d.currency || "MXN", value: d.value,
       contents: d.items.map(i => ({id: i.item_id, quantity: i.quantity || 1})), num_items: d.items.reduce((s, i) => s + (i.quantity || 1), 0)};
     if (d.transaction_id) fbq("track", RB_FB[e], fb, {eventID: d.transaction_id}); else fbq("track", RB_FB[e], fb);
-  }{% endif %}
+  }
+  if (e === "generate_lead" && d.ubicacion !== "pedido")  // escribir después de comprar no es un cliente nuevo
+    fbq("track", "Contact", d.item_id ? {content_type: "product", content_ids: [d.item_id], value: d.value, currency: "MXN"} : {});{% endif %}
+  {% if cl %}clarity("event", e);{% endif %}
   {% if gtm %}dataLayer.push({ecommerce: null});
   dataLayer.push(d.items ? {event: e, ecommerce: d} : Object.assign({event: e}, d));
   {% if ga_local %}console.log("[Tag Manager, prueba]", e, d);{% endif %}{% endif %}
@@ -161,6 +168,7 @@ const RB_FB = {view_item: "ViewContent", add_to_cart: "AddToCart", begin_checkou
 <a class="wa-flotante" href="https://wa.me/{{ M.whatsapp }}?text={{ quote('Hola ' ~ M.nombre ~ ', tengo una pregunta') }}" target="_blank" rel="noopener" aria-label="Escríbenos por WhatsApp">
   <svg viewBox="0 0 24 24" width="30" height="30"><path fill="#fff" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.8 14.2c-.3.7-1.4 1.3-2 1.3-.5.1-1.2.1-3.9-1-3.3-1.4-5.4-4.7-5.5-4.9-.2-.2-1.3-1.7-1.3-3.3s.8-2.3 1.1-2.7c.3-.3.6-.4.8-.4h.6c.2 0 .5 0 .7.5l1 2.2c.1.2.1.4 0 .6l-.3.5-.5.6c-.2.2-.3.4-.1.7.2.3.9 1.6 2 2.5 1.4 1.2 2.5 1.6 2.9 1.8.3.1.5.1.7-.1l1-1.2c.2-.3.5-.3.8-.2l2 1c.3.1.5.2.6.3.1.2.1.9-.2 1.6z"/></svg>
 </a>
+{% if M.es_rb and not staff %}<script>window.RB_WA = 1</script>{% endif %}
 <script src="/static/rb.js?v={{ ASSET_V.js }}"></script>
 {% block scripts %}{% endblock %}
 </body>

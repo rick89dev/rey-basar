@@ -23,7 +23,7 @@
       <p class="total"><span>Te falta</span><b>{{ a.saldo|pesos }}</b></p>
       {% if a.estado == 'activo' and a.fecha_limite %}<small>Fecha límite para liquidar: <b>{{ a.fecha_limite.strftime('%d/%m/%Y') }}</b></small>{% endif %}
       {% if a.estado == 'liquidado' %}<small>¡Liquidado! Gracias por tu compra.</small>{% elif a.estado == 'cancelado' %}<small>Este apartado se canceló.</small>{% endif %}
-      <a href="{{ wa }}" target="_blank" rel="noopener" class="btn-wa ancho">ESCRIBIR POR WHATSAPP</a>
+      <a href="{{ wa }}" data-wa="pedido" target="_blank" rel="noopener" class="btn-wa ancho">ESCRIBIR POR WHATSAPP</a>
     </aside>
   </div>
 </section>

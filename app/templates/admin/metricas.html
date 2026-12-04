@@ -36,6 +36,8 @@
 {% set sc = r.search_console %}
 {% set redes = r.redes %}
 {% set meta = r.meta %}
+{% set wa = r.whatsapp %}
+{% set cl = r.clarity %}
 <div class="res-cab">
   <h1>Métricas</h1>
   <p class="mt-lema">{{ r.lema }}</p>
@@ -53,6 +55,7 @@
   <div class="fz-tarjeta"><small>Ventas</small><b>{{ t.ventas.actual|pesos or '$0' }}</b>{{ cambio(t.ventas.cambio_pct) }}<span>antes {{ t.ventas.anterior|pesos or '$0' }}</span></div>
   <div class="fz-tarjeta"><small>Pedidos en línea</small><b>{{ t.pedidos.actual }}</b>{{ cambio(t.pedidos.cambio_pct) }}<span>antes {{ t.pedidos.anterior }}</span></div>
   <div class="fz-tarjeta"><small>Ticket promedio</small><b>{{ t.ticket_promedio.actual|pesos or '$0' }}</b>{{ cambio(t.ticket_promedio.cambio_pct) }}<span>por pedido en línea</span></div>
+  <div class="fz-tarjeta"><small>Contactos por WhatsApp</small><b>{{ num(wa.contactos.actual) }}</b>{{ cambio(wa.contactos.cambio_pct) }}<span>{% if wa.tasa_contacto is not none %}{{ wa.tasa_contacto }}% de los visitantes{% else %}antes {{ wa.contactos.anterior }}{% endif %}</span></div>
   <div class="fz-tarjeta"><small>Piezas vendidas</small><b>{{ t.piezas_vendidas.actual }}</b>{{ cambio(t.piezas_vendidas.cambio_pct) }}<span>antes {{ t.piezas_vendidas.anterior }}</span></div>
   {% if ga %}
   <div class="fz-tarjeta"><small>Visitantes</small><b>{{ num(ga.visitantes.actual) }}</b>{{ cambio(ga.visitantes.cambio_pct) }}<span>{{ num(ga.usuarios_nuevos.actual) }} nuevos</span></div>
@@ -86,8 +89,24 @@
       <div class="mt-barra"><i style="width:{{ [100 * p.personas / tope, 100]|min }}%"></i></div>
       {% if p.pasa_pct is defined and p.pasa_pct is not none %}<div class="mt-pasa">↓ pasa el {{ p.pasa_pct }}%</div>{% endif %}</li>
   {% endfor %}</ol>
+  <p style="margin:6px 0 0;font-size:14px">Por fuera del carrito: <b>{{ num(wa.contactos.actual) }}</b> personas abrieron WhatsApp para preguntar o comprar{% if wa.tasa_contacto is not none %} ({{ wa.tasa_contacto }}% de los visitantes){% endif %}.</p>
 </section>
 {% endif %}
+
+<section class="res-bloque">
+  <h2>Contactos por WhatsApp</h2>
+  <p class="ad-ayuda" style="margin:6px 0 10px">Clics en los botones de WhatsApp de la tienda (no cuenta al personal). Muchas ventas se cierran por chat, así que esta es tu otra conversión. Se mide desde el 4 de diciembre de 2026.</p>
+  <div class="mt-scroll"><table class="mt-tabla"><thead><tr><th>Dónde hicieron clic</th><th class="n">Clics</th></tr></thead><tbody>
+  {% for u in wa.por_ubicacion %}<tr><td>{{ u.nombre }}</td><td class="n">{{ u.clics }}</td></tr>
+  {% else %}<tr><td colspan="2">Todavía no hay clics registrados.</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if wa.por_canal %}<p style="margin:10px 0 0"><small>Llegaron por: {% for c in wa.por_canal %}{{ c.nombre }} {{ c.clics }} ({{ c.porcentaje }}%){{ ', ' if not loop.last }}{% endfor %}</small></p>{% endif %}
+  {% if wa.productos_mas_preguntados %}
+  <h3 style="margin:14px 0 6px;font-size:15px">Productos más preguntados</h3>
+  <div class="mt-scroll"><table class="mt-tabla"><thead><tr><th>Producto</th><th class="n">Clics</th></tr></thead><tbody>
+  {% for x in wa.productos_mas_preguntados %}<tr><td><small>{{ x.sku }}</small> {{ x.nombre }}</td><td class="n">{{ x.clics }}</td></tr>{% endfor %}
+  </tbody></table></div>{% endif %}
+</section>
 
 <section class="res-bloque">
   <h2>Ventas por canal</h2>
@@ -176,6 +195,27 @@
 </div>
 {% endif %}
 
+{% if cl %}
+<h2 style="margin:24px 0 12px">Cómo navegan en la tienda <small style="font-weight:400">(Microsoft Clarity, {{ cl.dias_con_datos }} día{{ 's' if cl.dias_con_datos != 1 }} con datos)</small></h2>
+<section class="mt-tarjetas">
+  <div class="fz-tarjeta"><small>Sesiones grabadas</small><b>{{ num(cl.sesiones) }}</b><span>{{ cl.paginas_por_sesion }} páginas por visita</span></div>
+  <div class="fz-tarjeta"><small>Bajan en la página</small><b>{{ cl.scroll_promedio }}%</b><span>promedio de scroll</span></div>
+  <div class="fz-tarjeta"><small>Tiempo activo</small><b>{{ (cl.tiempo_activo_seg // 60) }}:{{ '%02d' % (cl.tiempo_activo_seg % 60) }}</b><span>min por día (promedio)</span></div>
+  <div class="fz-tarjeta"><small>Clics de enojo</small><b>{{ cl.clics_enojo.sesiones_pct }}%</b><span>de las visitas ({{ cl.clics_enojo.total }} clics)</span></div>
+  <div class="fz-tarjeta"><small>Clics muertos</small><b>{{ cl.clics_muertos.sesiones_pct }}%</b><span>clic en algo que no responde</span></div>
+  <div class="fz-tarjeta"><small>Regresos rápidos</small><b>{{ cl.regresos_rapidos.sesiones_pct }}%</b><span>entran y se regresan</span></div>
+</section>
+{% if cl.paginas_problema %}
+<section class="res-bloque">
+  <h2>Páginas con más frustración</h2>
+  <p class="ad-ayuda" style="margin:6px 0 10px">Abre las grabaciones de estas páginas en <a href="https://clarity.microsoft.com/projects/view/{{ clarity_proyecto }}/impressions" target="_blank" rel="noopener">Clarity</a> para ver qué intentaban hacer.</p>
+  <div class="mt-scroll"><table class="mt-tabla"><thead><tr><th>Página</th><th class="n">Enojo</th><th class="n">Muertos</th><th class="n">Regresos</th></tr></thead><tbody>
+  {% for x in cl.paginas_problema %}<tr><td style="word-break:break-all">{{ x.url }}</td><td class="n">{{ x.enojo }}</td><td class="n">{{ x.muertos }}</td><td class="n">{{ x.regresos }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
+{% endif %}
+
 <section class="res-bloque" id="agente" style="margin-top:20px">
   <h2>Archivo para un agente de IA</h2>
   <p class="ad-ayuda" style="margin:6px 0 10px">Los mismos números, en un archivo fácil de leer para una IA (un agente de marketing puede leerlo y proponer qué hacer). Trae el periodo, la comparación con el periodo anterior, las observaciones y qué significa cada dato. Agrega <code>&amp;dias=7</code> o <code>&amp;dias=90</code> para otro periodo.</p>
@@ -202,6 +242,7 @@
     <li>En Analytics → Administrar → <b>Detalles de la propiedad</b> copia el <b>ID de la propiedad</b> (solo números; no es el G-MV81…).</li>
     <li>Sube aquí el archivo JSON y pega el ID de la propiedad.</li>
     <li><b>Search Console</b> (misma cuenta de servicio): habilita la <a href="https://console.cloud.google.com/apis/library/searchconsole.googleapis.com" target="_blank" rel="noopener">Google Search Console API</a> y en <a href="https://search.google.com/search-console" target="_blank" rel="noopener">Search Console</a> → Configuración → Usuarios y permisos agrega el correo de la cuenta de servicio con permiso <b>Restringido</b>.</li>
+    <li><b>Microsoft Clarity</b>: en <a href="https://clarity.microsoft.com/" target="_blank" rel="noopener">clarity.microsoft.com</a> crea un proyecto para reybasar.mx. Copia el <b>ID del proyecto</b> (Settings → Overview) y genera un token en <b>Settings → Data export → Generate new API token</b>. Pega ambos aquí.</li>
     <li><b>Facebook e Instagram</b>: en <a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noopener">Usuarios del sistema</a> → reybasar-sync → Asignar activos: la página de Facebook y la cuenta de Instagram (con «Ver estadísticas»). Luego genera un token nuevo con los permisos pages_show_list, pages_read_engagement, read_insights, instagram_basic, instagram_manage_insights, business_management, catalog_management y ads_read, y guárdalo en <a href="/admin/facebook">Catálogo de Facebook</a>.</li>
   </ol></details>
   <form method="post" action="/admin/metricas/conexion" enctype="multipart/form-data" class="ad-form">
@@ -217,6 +258,11 @@
         {% for c in cuentas_ig %}<option value="{{ c.id }}" {{ 'selected' if c.id == ig_elegida }}>@{{ c.usuario or c.id }}{% if c.seguidores is not none %} · {{ c.seguidores }} seguidores{% endif %} ({{ c.origen }})</option>{% endfor %}
         {% if ig_elegida and ig_elegida not in cuentas_ig|map(attribute='id')|list %}<option value="{{ ig_elegida }}" selected>{{ ig_elegida }}</option>{% endif %}
       </select></label>
+    <label>ID del proyecto de Microsoft Clarity <small>(carga Clarity en la tienda; vacío = no se carga)</small>
+      <input name="clarity_proyecto" value="{{ clarity_proyecto }}" placeholder="Ej. abcd1234ef" autocomplete="off"></label>
+    <label>Token de exportación de Clarity {% if clarity_token %}<small>(ya hay uno guardado; pega otro solo para reemplazarlo)</small>{% endif %}
+      <input name="clarity_token" type="password" value="" autocomplete="off" placeholder="{{ '••••••••' if clarity_token else 'Settings → Data export' }}"></label>
+    {% if clarity_token %}<label class="radio"><span><input type="checkbox" name="clarity_borrar" value="1"> Borrar el token de Clarity</span></label>{% endif %}
     <label>Archivo JSON de la cuenta de servicio {% if ga_guardado %}<small>(ya hay uno guardado; sube otro solo para reemplazarlo)</small>{% endif %}
       <input type="file" name="archivo" accept=".json,application/json"></label>
     {% if ga_guardado %}<label class="radio"><span><input type="checkbox" name="borrar" value="1"> Borrar la cuenta de servicio guardada</span></label>{% endif %}
@@ -236,5 +282,13 @@
     </details>{% endfor %}</div>
   {% endif %}
 </section>
+{% if clarity_token %}
+<section class="res-bloque" id="clarity-crudo">
+  <h2>Diagnóstico de Clarity</h2>
+  <p class="ad-ayuda" style="margin:6px 0 10px">Lo que respondió Clarity en la última foto diaria (una por día; su API permite 10 consultas diarias).</p>
+  <a href="/admin/metricas/clarity#clarity-crudo" class="btn-negro">VER RESPUESTA DE CLARITY</a>
+  {% if clarity_crudo %}<pre style="white-space:pre-wrap;word-break:break-word;background:#f7f5f2;padding:8px;font-size:12px;max-height:420px;overflow:auto;margin-top:12px">{{ clarity_crudo }}</pre>{% endif %}
+</section>
+{% endif %}
 <p><small>Fuentes conectadas: {{ r.fuentes_conectadas|join(', ') }}. Próximamente: {{ r.fuentes_pendientes|join(', ') }}.</small></p>
 {% endblock %}

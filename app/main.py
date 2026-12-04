@@ -669,3 +669,5 @@ async def _revisor_programadas():
     from .marketing_ia import soltar_atoradas
     soltar_atoradas()
     app.state.revisor = asyncio.create_task(bucle_programadas())
+    from .clarity import bucle_diario
+    app.state.clarity = asyncio.create_task(bucle_diario())  # foto diaria de Microsoft Clarity

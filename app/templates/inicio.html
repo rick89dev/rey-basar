@@ -80,7 +80,7 @@
     <p>Muy pronto verás aquí ropa y juguetes nuevos y seminuevos. Síguenos para enterarte primero.</p>
     <div class="pronto-btns">
 {% if M.es_rb %}<a href="{{ cfg.FACEBOOK }}" target="_blank" rel="noopener" class="btn-negro">SEGUIR EN FACEBOOK</a>{% endif %}
-      <a href="https://wa.me/{{ M.whatsapp }}?text={{ quote('Hola ' ~ M.nombre ~ ', quiero que me avisen cuando suban piezas nuevas') }}" target="_blank" rel="noopener" class="btn-wa">AVÍSAME POR WHATSAPP</a>
+      <a href="https://wa.me/{{ M.whatsapp }}?text={{ quote('Hola ' ~ M.nombre ~ ', quiero que me avisen cuando suban piezas nuevas') }}" target="_blank" rel="noopener" class="btn-wa" data-wa="avisos">AVÍSAME POR WHATSAPP</a>
     </div>
   </div>
 </section>

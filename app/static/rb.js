@@ -244,12 +244,6 @@ const RB = (() => {
     };
   }
 
-  // Cada clic a WhatsApp (botón flotante, producto, pedido…) cuenta como contacto
-  document.addEventListener("click", e => {
-    const a = e.target.closest && e.target.closest('a[href*="wa.me/"]');
-    if (a && /wa\.me\/\d/.test(a.href)) ga("generate_lead", { metodo: "whatsapp", pagina: location.pathname });
-  });
-
   // ---- Diseño de la tienda (Rey Basar, copiado de Magento): deslizadores, "Añadir" en tarjetas y pie ----
   // Deslizador con scroll-snap: flechas [data-prev]/[data-next], puntos [data-puntos] y avance automático opcional.
   function deslizador(raiz, auto) {
@@ -309,6 +303,24 @@ const RB = (() => {
     });
   }
 
-  document.addEventListener("DOMContentLoaded", () => { contador(); hero(); banners(); galeria(); agregar(); tienda(); });
+  // Clics a WhatsApp = la conversión principal (las ventas se cierran por chat). Va a GA4
+  // (generate_lead, metodo whatsapp), al Pixel de Meta (Contact), a Clarity y a la tienda (Admin › Métricas).
+  // Ubicación: data-wa en el enlace, o se deduce (botón flotante, pie). "wa.me/?text" es compartir, no cuenta.
+  function whatsapp() {
+    document.addEventListener("click", e => {
+      const a = e.target.closest('a[href*="wa.me/"]');
+      if (!a || !/wa\.me\/\d/.test(a.href)) return;
+      const u = a.dataset.wa || (a.closest(".wa-flotante") ? "flotante" : a.closest("footer, .t-pie, .ft") ? "pie" : "sitio");
+      const d = { metodo: "whatsapp", ubicacion: u, pagina: location.pathname };
+      if (a.dataset.sku) { d.item_id = a.dataset.sku; d.item_name = a.dataset.nombre || ""; d.value = +a.dataset.precio || 0; d.currency = "MXN"; }
+      ga("generate_lead", d);
+      if (window.RB_WA) {
+        const cuerpo = JSON.stringify({ u, id: a.dataset.id || "", ruta: location.pathname });
+        try { navigator.sendBeacon("/e/wa", new Blob([cuerpo], { type: "application/json" })); } catch {}
+      }
+    }, true);
+  }
+
+  document.addEventListener("DOMContentLoaded", () => { contador(); hero(); banners(); galeria(); agregar(); tienda(); whatsapp(); });
   return { pintarCarrito, checkout, vender };
 })();

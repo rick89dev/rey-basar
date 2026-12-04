@@ -26,11 +26,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from sqlalchemy import select
 
-from . import config, ga4, gsc, meta_metricas
+from . import clarity, config, ga4, gsc, meta_metricas
 from .admin_extra import solo_admin
-from .db import Pedido, Usuario, Venta
+from .db import ClicWhatsapp, Pedido, Producto, Usuario, Venta
 from .envia import _ajuste, guardar_ajuste
-from .origen import CANALES
+from .origen import CANALES, leer as leer_origen
 from .web import get_db, render
 
 router = APIRouter(prefix="/admin/metricas")
@@ -56,6 +56,9 @@ CANALES_GA = {
     "Paid Other": "Otros anuncios", "Affiliates": "Afiliados", "Audio": "Audio", "Mobile Push Notifications": "Notificaciones",
 }
 PENDIENTES = ["TikTok", "Anuncios de Meta"]
+UBICACIONES_WA = {"producto": "Botón «Preguntar por WhatsApp» del producto", "apartado": "«Avísame si se libera» (pieza apartada)",
+                  "avisos": "«Avísame» de piezas nuevas", "flotante": "Botón flotante", "pie": "Pie de página",
+                  "sitio": "Otros enlaces del sitio", "pedido": "Después de comprar (pedido o apartado)"}
 PAGINA_FB_DEFECTO = "102447424468065"  # página de Facebook Rey Basar
 DOMINIO = "reybasar.mx"
 
@@ -84,6 +87,12 @@ DEFINICIONES = {
     "redes.seguidores_neto": "Nuevos seguidores menos los que dejaron de seguir en el periodo.",
     "redes.clics_en_perfil": "Instagram: toques en el enlace o botones del perfil (llevan a la tienda o a WhatsApp).",
     "meta.pixel": "Eventos que el Pixel de Meta recibió desde la tienda; sirven para que los anuncios encuentren compradores.",
+    "whatsapp": "Clics a botones de WhatsApp de la tienda (medidos por la propia tienda, sin contar al personal). "
+                "contactos = clics antes de comprar (sin contar los de 'después de comprar'); es la conversión principal "
+                "porque muchas ventas se cierran por chat. Un clic abre WhatsApp, no garantiza que la persona escribió.",
+    "clarity": "Microsoft Clarity: cómo navega la gente. clics_enojo = clics repetidos con frustración en el mismo lugar; "
+               "clics_muertos = clics en algo que no responde; regresos_rapidos = entraron a una página y regresaron enseguida; "
+               "scroll_promedio = % de la página que bajan en promedio; sesiones_pct = % de sesiones con ese problema.",
     "meta.catalogo": "Productos en el catálogo de Facebook/Instagram y su revisión (los rechazados no se pueden anunciar).",
 }
 
@@ -155,6 +164,29 @@ def datos_tienda(db, desde: date, hasta: date) -> dict:
     }
 
 
+# ---------------------------------------------------------------- fuente: clics a WhatsApp (tienda)
+def datos_whatsapp(db, desde: date, hasta: date) -> dict:
+    ini, fin = _rango(desde, hasta)
+    clics = db.scalars(select(ClicWhatsapp).where(ClicWhatsapp.fecha >= ini, ClicWhatsapp.fecha < fin)).all()
+    antes = [c for c in clics if c.ubicacion != "pedido"]
+    por_ub, por_canal, prods = defaultdict(int), defaultdict(int), {}
+    for c in clics:
+        por_ub[c.ubicacion] += 1
+    for c in antes:
+        por_canal[c.origen_canal or "directo"] += 1
+        if c.sku:
+            x = prods.setdefault(c.sku, {"sku": c.sku, "nombre": c.nombre, "clics": 0})
+            x["clics"] += 1
+    return {
+        "contactos": len(antes),
+        "por_ubicacion": sorted(({"ubicacion": k, "nombre": UBICACIONES_WA.get(k, k), "clics": n} for k, n in por_ub.items()),
+                                key=lambda x: -x["clics"]),
+        "por_canal": sorted(({"canal": k, "nombre": CANALES.get(k, k), "clics": n, "porcentaje": _pct(n, len(antes))}
+                             for k, n in por_canal.items()), key=lambda x: -x["clics"]),
+        "productos_mas_preguntados": sorted(prods.values(), key=lambda x: -x["clics"])[:10],
+    }
+
+
 # ---------------------------------------------------------------- fuente: Google Analytics 4
 def conexion_ga(db) -> tuple[dict | None, str]:
     texto, prop = _ajuste(db, "ga4_credenciales").strip(), re.sub(r"\D", "", _ajuste(db, "ga4_propiedad"))
@@ -170,7 +202,7 @@ def datos_ga(cred: dict, prop: str, desde: date, hasta: date, completo: bool = T
     d, h = desde.isoformat(), hasta.isoformat()
     t = (ga4.reporte(cred, prop, d, h, ["sessions", "totalUsers", "newUsers", "engagedSessions"]) or [{}])[0]
     eventos = {f["eventName"]: f for f in ga4.reporte(cred, prop, d, h, ["totalUsers", "eventCount"], ["eventName"],
-                                                       ga4.en_lista("eventName", [e for e, _ in EMBUDO]))}
+                                                       ga4.en_lista("eventName", [e for e, _ in EMBUDO] + ["generate_lead"]))}
     visitantes = int(t.get("totalUsers", 0))
     pasos = []
     for i, (ev, nombre) in enumerate(EMBUDO):
@@ -187,6 +219,7 @@ def datos_ga(cred: dict, prop: str, desde: date, hasta: date, completo: bool = T
         "compradores": pasos[-1]["personas"],
         "tasa_conversion": _pct(pasos[-1]["personas"], visitantes),
         "embudo": pasos,
+        "contactos_whatsapp": int(eventos.get("generate_lead", {}).get("totalUsers", 0)),  # personas, según GA4
     }
     if not completo:
         return r
@@ -274,6 +307,24 @@ def observaciones(r: dict) -> list[str]:
         pubs = sum(redes[k]["publicaciones"]["actual"] or 0 for k in ("facebook", "instagram") if k in redes)
         if pubs < r["periodo"]["dias"] / 7:
             obs.append(f"Solo hubo {pubs} publicaciones en redes en el periodo. Publicar con más frecuencia suele subir las visitas.")
+    wa = r.get("whatsapp") or {}
+    if wa.get("contactos"):
+        c = wa["contactos"]
+        obs.append(f"{c['actual']} contactos por WhatsApp en el periodo" + (f" ({'+' if c['cambio_pct'] >= 0 else ''}{c['cambio_pct']}% vs. antes)" if c["cambio_pct"] is not None else "")
+                   + (f"; de cada 100 visitantes, {wa['tasa_contacto']} escriben." if wa.get("tasa_contacto") is not None else "."))
+        top = wa.get("productos_mas_preguntados") or []
+        if top:
+            obs.append("Los productos que más preguntan por WhatsApp: " + ", ".join(f"{x['nombre']} ({x['clics']})" for x in top[:3]) + ".")
+    cl = r.get("clarity")
+    if cl and cl["sesiones"]:
+        if cl["clics_enojo"]["sesiones_pct"] >= 3:
+            obs.append(f"En {cl['clics_enojo']['sesiones_pct']}% de las visitas hubo clics de enojo (algo no responde como esperan).")
+        if cl["clics_muertos"]["sesiones_pct"] >= 10:
+            obs.append(f"En {cl['clics_muertos']['sesiones_pct']}% de las visitas hacen clic en cosas que no son botones o enlaces.")
+        if cl["paginas_problema"]:
+            obs.append(f"La página con más frustración según Clarity: {cl['paginas_problema'][0]['url']}. Revisa sus grabaciones.")
+        if cl["scroll_promedio"] and cl["scroll_promedio"] < 40:
+            obs.append(f"En promedio solo bajan el {cl['scroll_promedio']}% de la página: lo importante debe ir arriba.")
     meta = r.get("meta") or {}
     px = meta.get("pixel")
     if px and not any(e["veces"] for e in px["eventos"]):
@@ -384,7 +435,8 @@ def resumen(db, dias: int = 30) -> dict:
                 x["cambio_pct"] = cambio(x["personas"], x["anterior"])
             vendidos = set(act["skus_vendidos"])
             r["google_analytics"] = {
-                **_comparar(g, ga_ant, ("visitantes", "sesiones", "usuarios_nuevos", "compradores", "tasa_conversion", "tasa_interaccion")),
+                **_comparar(g, ga_ant, ("visitantes", "sesiones", "usuarios_nuevos", "compradores", "tasa_conversion", "tasa_interaccion",
+                                       "contactos_whatsapp")),
                 "embudo": g["embudo"], "trafico_por_canal": g["trafico_por_canal"], "fuentes": g["fuentes"],
                 "productos_mas_vistos": g["productos_vistos"][:10],
                 "productos_vistos_sin_venta": [x for x in g["productos_vistos"] if x["sku"] not in vendidos and x["comprados"] == 0][:10],
@@ -406,6 +458,20 @@ def resumen(db, dias: int = 30) -> dict:
         (r["fuentes_conectadas"] if r["redes"] and k in r["redes"] else r["fuentes_pendientes"]).append(nombre)
     for k, nombre in (("pixel", "Pixel de Meta"), ("catalogo", "Catálogo de Meta")):
         (r["fuentes_conectadas"] if r["meta"] and k in r["meta"] else r["fuentes_pendientes"]).append(nombre)
+    wa, wa_ant = datos_whatsapp(db, p["desde"], p["hasta"]), datos_whatsapp(db, p["ant_desde"], p["ant_hasta"])
+    r["whatsapp"] = {**_comparar(wa, wa_ant, ("contactos",)), **{k: v for k, v in wa.items() if k != "contactos"}}
+    vis = ((r.get("google_analytics") or {}).get("visitantes") or {}).get("actual")
+    r["whatsapp"]["tasa_contacto"] = _pct(wa["contactos"], vis) if vis else None
+    r["clarity"] = None
+    if clarity.token(db) and clarity.proyecto_id(db):
+        r["clarity"] = clarity.resumen_periodo(db, p["desde"], p["hasta"])
+        err = _ajuste(db, "clarity_error")
+        if err:
+            r["avisos"].append(f"Microsoft Clarity: {err}")
+        elif not r["clarity"]:
+            r["avisos"].append("Microsoft Clarity está conectado; la primera foto diaria se guarda en la próxima hora.")
+    (r["fuentes_conectadas"] if r["clarity"] else r["fuentes_pendientes"]).append("Microsoft Clarity")
+    r["fuentes_conectadas"].insert(1, "Clics a WhatsApp (tienda)")
     r["observaciones"] = observaciones(r)
     r["definiciones"] = DEFINICIONES
     return r
@@ -507,6 +573,30 @@ def a_markdown(r: dict) -> str:
             c = meta["catalogo"]
             L += ["", f"Catálogo «{c['nombre']}»: {c['productos']} productos · {c['aprobados']} aprobados · "
                       f"{c['rechazados']} rechazados · {c['en_revision']} en revisión"]
+    wa = r.get("whatsapp")
+    if wa:
+        c = wa["contactos"]
+        L += ["", "## Contactos por WhatsApp", "",
+              f"- Contactos (clics antes de comprar): {c['actual']} (antes {c['anterior']}, {_c(c['cambio_pct'])})"
+              + (f" · {wa['tasa_contacto']}% de los visitantes" if wa.get("tasa_contacto") is not None else ""), "",
+              "| Dónde hicieron clic | Clics |", "|---|---|"]
+        L += [f"| {u['nombre']} | {u['clics']} |" for u in wa["por_ubicacion"]] or ["| — | 0 |"]
+        if wa["por_canal"]:
+            L += ["", "Por canal de llegada: " + ", ".join(f"{x['nombre']} {x['clics']} ({x['porcentaje']}%)" for x in wa["por_canal"])]
+        if wa["productos_mas_preguntados"]:
+            L += ["", "| Producto más preguntado | Clics |", "|---|---|"]
+            L += [f"| {x['sku']} {x['nombre']} | {x['clics']} |" for x in wa["productos_mas_preguntados"]]
+    cl = r.get("clarity")
+    if cl:
+        L += ["", f"## Microsoft Clarity (cómo navegan; {cl['dias_con_datos']} días con datos)", "",
+              f"- Sesiones: {cl['sesiones']:,} · páginas por visita: {cl['paginas_por_sesion']} · scroll promedio: {cl['scroll_promedio']}%",
+              f"- Tiempo activo promedio por día: {cl['tiempo_activo_seg']} s"]
+        for k, n in (("clics_enojo", "Clics de enojo"), ("clics_muertos", "Clics muertos"), ("regresos_rapidos", "Regresos rápidos"),
+                     ("scroll_excesivo", "Scroll excesivo"), ("errores_js", "Errores de JavaScript")):
+            L.append(f"- {n}: {cl[k]['sesiones_pct']}% de las sesiones ({cl[k]['total']})")
+        if cl["paginas_problema"]:
+            L += ["", "| Página con frustración | Enojo | Muertos | Regresos |", "|---|---|---|---|"]
+            L += [f"| {x['url']} | {x['enojo']} | {x['muertos']} | {x['regresos']} |" for x in cl["paginas_problema"]]
     L += ["", "## Definiciones", ""] + [f"- **{k}**: {v}" for k, v in r["definiciones"].items()]
     return "\n".join(L) + "\n"
 
@@ -537,6 +627,8 @@ def _ctx(request: Request, db, dias: int, **extra):
                 ga_correo=cred["client_email"] if cred else "", ga_guardado=bool(_ajuste(db, "ga4_credenciales").strip()),
                 gsc_sitio=_ajuste(db, "gsc_sitio"), fb_pagina=_ajuste(db, "fb_pagina_id", PAGINA_FB_DEFECTO),
                 cuentas_ig=cuentas_ig, ig_elegida=_ajuste(db, "ig_cuenta_id"), diag=extra.pop("diag", None),
+                clarity_proyecto=clarity.proyecto_id(db), clarity_token=bool(clarity.token(db)),
+                clarity_crudo=extra.pop("clarity_crudo", ""),
                 url_agente=f"{base}/metricas/agente.md?clave={clave}" if clave else "",
                 url_agente_json=f"{base}/metricas/agente.json?clave={clave}" if clave else "", **extra)
 
@@ -568,7 +660,18 @@ async def guardar_conexion(request: Request, yo: Usuario = Depends(solo_admin), 
     guardar_ajuste(db, "gsc_sitio", str(f.get("gsc_sitio", "")).strip()[:120])
     guardar_ajuste(db, "fb_pagina_id", re.sub(r"\D", "", str(f.get("fb_pagina_id", "")))[:30])
     guardar_ajuste(db, "ig_cuenta_id", re.sub(r"\D", "", str(f.get("ig_cuenta_id", "")))[:30])
+    # Microsoft Clarity: el ID va en la etiqueta de la tienda; el token solo para leer su API
+    guardar_ajuste(db, "clarity_proyecto", re.sub(r"[^a-z0-9]", "", str(f.get("clarity_proyecto", "")).strip().lower())[:20])
+    tok_cl = str(f.get("clarity_token", "")).strip()
+    if tok_cl:
+        guardar_ajuste(db, "clarity_token", tok_cl[:2000])
+    if f.get("clarity_borrar"):
+        guardar_ajuste(db, "clarity_token", "")
     db.commit()
+    if tok_cl:  # primera foto en cuanto se guarda (si aún no hay una de ayer)
+        err = clarity.tomar_foto(db)
+        guardar_ajuste(db, "clarity_error", err[:300])
+        db.commit()
     _limpiar()
     return RedirectResponse("/admin/metricas?ok=conexion#conexion", 303)
 
@@ -591,6 +694,17 @@ def diagnostico_meta(request: Request, yo: Usuario = Depends(solo_admin), db=Dep
     for d in diag:
         d["texto"] = json.dumps(d["respuesta"], ensure_ascii=False, indent=1)[:2500]
     return render(request, "admin/metricas.html", ok="", error="", **_ctx(request, db, 30, diag=diag))
+
+
+@router.get("/clarity", response_class=HTMLResponse)
+def diagnostico_clarity(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    """Respuesta original de Clarity de la última foto (para revisar si cambió algo)."""
+    crudo = clarity.crudo_ultimo(db)
+    try:
+        crudo = json.dumps(json.loads(crudo), ensure_ascii=False, indent=1)[:6000] if crudo else "Todavía no hay fotos de Clarity."
+    except ValueError:
+        pass
+    return render(request, "admin/metricas.html", ok="", error="", **_ctx(request, db, 30, clarity_crudo=crudo))
 
 
 @router.post("/actualizar")
@@ -638,3 +752,29 @@ def agente_json(clave: str = "", dias: int = 30, db=Depends(get_db)):
 def agente_md(clave: str = "", dias: int = 30, db=Depends(get_db)):
     _validar(db, clave)
     return PlainTextResponse(a_markdown(resumen(db, dias)), media_type="text/markdown; charset=utf-8", headers=_SIN_INDICE)
+
+
+# ---------------------------------------------------------------- clic a WhatsApp (lo manda rb.js)
+_BOT = re.compile(r"bot|crawl|spider|preview|lighthouse|headless", re.I)
+
+
+@router_agente.post("/e/wa", include_in_schema=False)
+async def clic_whatsapp(request: Request, db=Depends(get_db)):
+    from .auth import usuario_staff
+    if _BOT.search(request.headers.get("user-agent", "")) or usuario_staff(request, db):
+        return PlainTextResponse("", 204)
+    try:
+        d = json.loads((await request.body())[:2000] or b"{}")
+    except ValueError:
+        return PlainTextResponse("", 204)
+    ub = str(d.get("u", ""))[:20]
+    c = ClicWhatsapp(ubicacion=ub if ub in UBICACIONES_WA else "sitio", ruta=str(d.get("ruta", ""))[:200],
+                     origen_canal=(leer_origen(request.cookies) or {}).get("canal", "")[:20])
+    pid = str(d.get("id", ""))
+    if pid.isdigit():
+        prod = db.get(Producto, int(pid))
+        if prod:
+            c.producto_id, c.sku, c.nombre = prod.id, prod.sku or "", (prod.nombre or "")[:200]
+    db.add(c)
+    db.commit()
+    return PlainTextResponse("", 204)

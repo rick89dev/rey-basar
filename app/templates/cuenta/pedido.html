@@ -13,7 +13,7 @@
     {% elif p.forma_pago == 'contra_entrega' %}
     <p><b>Pago contra entrega:</b> pagas al recibir tu pedido. Mándanos tu pedido por WhatsApp para acordar el día y la hora:</p>
     {% else %}<p>Para confirmarlo y acordar la entrega y el pago, mándanos tu pedido por WhatsApp:</p>{% endif %}
-    <a href="{{ wa }}" target="_blank" rel="noopener" class="btn-wa">ENVIAR PEDIDO POR WHATSAPP</a>
+    <a href="{{ wa }}" data-wa="pedido" target="_blank" rel="noopener" class="btn-wa">ENVIAR PEDIDO POR WHATSAPP</a>
   </div>
   {% else %}
   <div class="migas"><a href="/cuenta">Mi cuenta</a> › Pedido {{ p.folio }}</div>
@@ -37,7 +37,7 @@
       {% else %}
       <small>{{ p.nombre }} · {{ p.telefono }}<br>{{ p.municipio }}{% if p.direccion %} · punto preferido: {{ p.direccion }}{% endif %}<br>El lugar y la hora se acuerdan por WhatsApp.</small>
       {% endif %}
-      {% if not nuevo %}<a href="{{ wa }}" target="_blank" rel="noopener" class="btn-wa ancho">ESCRIBIR POR WHATSAPP</a>{% endif %}
+      {% if not nuevo %}<a href="{{ wa }}" data-wa="pedido" target="_blank" rel="noopener" class="btn-wa ancho">ESCRIBIR POR WHATSAPP</a>{% endif %}
     </aside>
   </div>
 </section>

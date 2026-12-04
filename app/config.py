@@ -54,7 +54,7 @@ GTM_ID = os.getenv("REYBASAR_GTM_ID", "GTM-NGWLH7NR")
 
 WHATSAPP = os.getenv("REYBASAR_WHATSAPP", "527773525475")
 TELEFONO = os.getenv("REYBASAR_TELEFONO", "(777) 352 54 75")
-ACTUALIZACION_LEGAL = os.getenv("REYBASAR_ACTUALIZACION_LEGAL", "24 de noviembre de 2026")
+ACTUALIZACION_LEGAL = os.getenv("REYBASAR_ACTUALIZACION_LEGAL", "4 de diciembre de 2026")
 FACEBOOK = os.getenv("REYBASAR_FACEBOOK", "https://www.facebook.com/ReyBasarOnline")
 INSTAGRAM = os.getenv("REYBASAR_INSTAGRAM", "https://www.instagram.com/_reybasar/")
 TIKTOK = os.getenv("REYBASAR_TIKTOK", "https://www.tiktok.com/@_reybasar")
