@@ -633,6 +633,7 @@ from .portada_admin import router as router_portada  # noqa: E402
 from .proveedores_admin import router as router_proveedores  # noqa: E402
 from .apartados import router_admin as router_apartados, router_cliente as router_apartados_cliente  # noqa: E402
 from .apartados import router_vendedor as router_apartados_vendedor  # noqa: E402
+from .facebook_catalogo import router as router_facebook_catalogo  # noqa: E402
 
 app.include_router(router_cuenta)
 app.include_router(router_checkout)
@@ -648,6 +649,7 @@ app.include_router(router_marketing)
 app.include_router(router_admin_vendedores)
 app.include_router(router_vendedor)
 app.include_router(router_tienda_vendedor)
+app.include_router(router_facebook_catalogo)
 
 
 @app.on_event("startup")
