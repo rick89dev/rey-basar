@@ -27,12 +27,24 @@
 {% set ga_local = request.url.hostname in ('localhost', '127.0.0.1') %}
 {% set medir = ga_local or not staff %}
 {% set ga = M.ga if medir else '' %}{% set gtm = M.gtm if medir else '' %}
-{% if ga or gtm %}<script>
+{#- Pixel de Meta (Admin › Catálogo de Facebook): solo en Rey Basar. Manda las mismas visitas, carritos y
+    compras que GA4, con el SKU (RB-0001) que también usa el catálogo de Facebook. -#}
+{% set px = FB_PIXEL if (medir and M.es_rb) else '' %}
+{% if ga or gtm or px %}<script>
 window.dataLayer = window.dataLayer || [];
 {% if ga_local %}function gtag(){console.log("[Google Analytics, prueba]", ...arguments)}{% else %}function gtag(){dataLayer.push(arguments)}{% endif %}
 {% if ga %}gtag("js", new Date()); gtag("config", "{{ ga }}");{% endif %}
-function rbEvento(e, d) {
+{% if px %}{% if ga_local %}function fbq(){console.log("[Pixel de Meta, prueba]", ...arguments)}
+{% else %}!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+{% endif %}fbq("init", "{{ px }}"); fbq("track", "PageView");
+const RB_FB = {view_item: "ViewContent", add_to_cart: "AddToCart", begin_checkout: "InitiateCheckout", purchase: "Purchase"};
+{% endif %}function rbEvento(e, d) {
   {% if ga %}gtag("event", e, d);{% endif %}
+  {% if px %}if (RB_FB[e] && d.items) {
+    const fb = {content_type: "product", content_ids: d.items.map(i => i.item_id), currency: d.currency || "MXN", value: d.value,
+      contents: d.items.map(i => ({id: i.item_id, quantity: i.quantity || 1})), num_items: d.items.reduce((s, i) => s + (i.quantity || 1), 0)};
+    if (d.transaction_id) fbq("track", RB_FB[e], fb, {eventID: d.transaction_id}); else fbq("track", RB_FB[e], fb);
+  }{% endif %}
   {% if gtm %}dataLayer.push({ecommerce: null});
   dataLayer.push(d.items ? {event: e, ecommerce: d} : Object.assign({event: e}, d));
   {% if ga_local %}console.log("[Tag Manager, prueba]", e, d);{% endif %}{% endif %}

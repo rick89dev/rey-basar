@@ -8,7 +8,7 @@ Decisiones del usuario (4-dic-2026):
 - el token y el número de catálogo se capturan aquí en el admin, como el token de Envia.
 
 Usa la API de lotes de Meta (POST /{catalog_id}/items_batch): UPDATE crea o actualiza cada
-producto por su id "RB-<id>" y DELETE quita los que se mandaron antes y ya no están.
+producto por su SKU (RB-0001) y DELETE quita los que se mandaron antes y ya no están.
 """
 import json
 import re
@@ -47,6 +47,11 @@ def token(db) -> str:
     return _ajuste(db, "fb_catalogo_token").strip()
 
 
+def pixel_id(db) -> str:
+    """Pixel de Meta de reybasar.mx (Administrador de eventos). Vacío = la tienda no lo carga."""
+    return re.sub(r"\D", "", _ajuste(db, "fb_pixel_id"))[:20]
+
+
 def _precio(v) -> str:
     return f"{float(v or 0):.2f} MXN"
 
@@ -82,7 +87,7 @@ def armar(db) -> tuple[list[dict], list]:
             tipo += " > " + subs[p.subcategoria]
         nombre = _texto(p.nombre, 100)
         d = {
-            "id": f"RB-{p.id}",
+            "id": p.sku,  # RB-0001: el mismo SKU que manda el Pixel y que usa GA4
             "title": nombre,
             "description": _texto(p.descripcion, 5000) or nombre,
             "availability": "in stock",
@@ -165,7 +170,7 @@ def _ctx(db, **extra):
     except ValueError:
         ultimo = {}
     items, sin_foto = armar(db)
-    return dict(cid=catalogo_id(db), token_mask=("••••" + tk[-4:]) if tk else "", ultimo=ultimo,
+    return dict(cid=catalogo_id(db), pixel=pixel_id(db), token_mask=("••••" + tk[-4:]) if tk else "", ultimo=ultimo,
                 disponibles=len(items), sin_foto=sin_foto, **extra)
 
 
@@ -178,6 +183,7 @@ def pagina(request: Request, ok: int = 0, yo: Usuario = Depends(solo_admin), db=
 async def guardar(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     f = await request.form()
     guardar_ajuste(db, "fb_catalogo_id", re.sub(r"\D", "", str(f.get("catalogo_id", "")))[:30])
+    guardar_ajuste(db, "fb_pixel_id", re.sub(r"\D", "", str(f.get("pixel_id", "")))[:20])
     nuevo = str(f.get("token", "")).strip()
     if f.get("borrar_token"):
         guardar_ajuste(db, "fb_catalogo_token", "")

@@ -97,6 +97,9 @@ def render(request: Request, nombre: str, status_code: int = 200, **ctx):
         ctx.setdefault("menu", menu_categorias(db))
         from .marca import marca_actual
         ctx.setdefault("M", marca_actual.get())
+        if ctx["M"].es_rb and nombre.split("/")[0] not in ("admin", "vendedor"):
+            from .facebook_catalogo import pixel_id
+            ctx.setdefault("FB_PIXEL", pixel_id(db))
         if nombre.split("/")[0] not in ("admin", "vendedor"):  # el admin necesita la lista completa
             ctx.setdefault("SUBCATEGORIAS", subcategorias_tienda(db))  # tienda: sin subcategorías vacías
         return templates.TemplateResponse(request, nombre, ctx, status_code=status_code)

@@ -25,7 +25,7 @@
   <h2>Sin foto ({{ sin_foto|length }})</h2>
   <p class="ad-ayuda">Estos productos están a la venta pero no se mandan a Facebook porque no tienen foto. Súbeles una y vuelve a sincronizar.</p>
   <ul class="vf-lista">{% for p in sin_foto %}
-    <li class="vf"><div class="vf-info"><b>RB-{{ p.id }}</b> · {{ p.nombre }}</div>
+    <li class="vf"><div class="vf-info"><b>{{ p.sku }}</b> · {{ p.nombre }}</div>
       <div class="vf-acc"><a href="/admin/producto/{{ p.id }}" class="mini">Editar</a></div></li>{% endfor %}
   </ul>
 </section>
@@ -36,6 +36,8 @@
   <form method="post" action="/admin/facebook" class="ad-form">
     <label>Número de catálogo <small>(Commerce Manager → el número que sale en la dirección)</small>
       <input name="catalogo_id" inputmode="numeric" value="{{ cid }}"></label>
+    <label>Pixel de Meta <small>(Administrador de eventos → Píxel de ReyBasar; mide visitas, carritos y compras en reybasar.mx)</small>
+      <input name="pixel_id" inputmode="numeric" value="{{ pixel }}" placeholder="Ej. 670024083519728"></label>
     <label>Token <small>{% if token_mask %}(guardado: {{ token_mask }}; déjalo vacío para conservarlo){% else %}(Configuración del negocio → Usuarios del sistema → reybasar-sync → Generar token){% endif %}</small>
       <input name="token" type="password" autocomplete="off" placeholder="{{ 'Pega un token nuevo para reemplazarlo' if token_mask else 'Pega aquí tu token' }}"></label>
     {% if token_mask %}<label class="radio"><span><input type="checkbox" name="borrar_token" value="1"> Borrar el token guardado</span></label>{% endif %}
