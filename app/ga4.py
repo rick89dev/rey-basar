@@ -33,14 +33,16 @@ def leer_credenciales(texto: str) -> dict:
     return d
 
 
-def _token(cred: dict) -> str:
-    guardado = _tokens.get(cred["client_email"])
+def _token(cred: dict, alcance: str = ALCANCE) -> str:
+    """Token de acceso de la cuenta de servicio (la misma sirve para GA4 y Search Console)."""
+    llave = (cred["client_email"], alcance)
+    guardado = _tokens.get(llave)
     if guardado and guardado[1] > time.time() + 60:
         return guardado[0]
     import jwt  # pyjwt[crypto]
     ahora = int(time.time())
     try:
-        firma = jwt.encode({"iss": cred["client_email"], "scope": ALCANCE, "aud": TOKEN_URL,
+        firma = jwt.encode({"iss": cred["client_email"], "scope": alcance, "aud": TOKEN_URL,
                             "iat": ahora, "exp": ahora + 3600}, cred["private_key"], algorithm="RS256",
                            headers={"kid": cred.get("private_key_id", "")})
     except Exception as e:  # llave dañada o incompleta
@@ -50,7 +52,7 @@ def _token(cred: dict) -> str:
     d = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
     if r.status_code >= 400 or "access_token" not in d:
         raise ErrorGA("Google rechazó la cuenta de servicio: " + str(d.get("error_description") or d.get("error") or r.status_code))
-    _tokens[cred["client_email"]] = (d["access_token"], ahora + int(d.get("expires_in", 3600)))
+    _tokens[llave] = (d["access_token"], ahora + int(d.get("expires_in", 3600)))
     return d["access_token"]
 
 

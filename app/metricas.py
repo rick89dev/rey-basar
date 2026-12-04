@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from sqlalchemy import select
 
-from . import config, ga4
+from . import config, ga4, gsc, meta_metricas
 from .admin_extra import solo_admin
 from .db import Pedido, Usuario, Venta
 from .envia import _ajuste, guardar_ajuste
@@ -55,7 +55,9 @@ CANALES_GA = {
     "Display": "Display (anuncios)", "Cross-network": "Varias redes (anuncios)", "SMS": "SMS",
     "Paid Other": "Otros anuncios", "Affiliates": "Afiliados", "Audio": "Audio", "Mobile Push Notifications": "Notificaciones",
 }
-PENDIENTES = ["Google Search Console", "Facebook", "Instagram", "TikTok", "Pixel y catálogo de Meta", "Anuncios de Meta"]
+PENDIENTES = ["TikTok", "Anuncios de Meta"]
+PAGINA_FB_DEFECTO = "102447424468065"  # página de Facebook Rey Basar
+DOMINIO = "reybasar.mx"
 
 DEFINICIONES = {
     "ventas": "Dinero de piezas vendidas en el periodo (pedidos web entregados + ventas en persona), menos devoluciones. MXN.",
@@ -73,6 +75,16 @@ DEFINICIONES = {
     "trafico_por_canal": "Visitas según la clasificación de canales de Google Analytics.",
     "productos_vistos_sin_venta": "Productos con más vistas que no se vendieron en el periodo: revisar precio, fotos o descripción.",
     "cambio_pct": "Cambio contra el periodo anterior de la misma duración. null = no hay con qué comparar.",
+    "search_console": "Cómo te encuentran en Google (búsqueda orgánica, no anuncios). impresiones = veces que saliste en "
+                      "resultados; clics = veces que entraron; ctr = clics/impresiones en %; posicion = lugar promedio (1 = primero). "
+                      "Google publica estos datos con 2-3 días de retraso.",
+    "redes.vistas": "Veces que se vio tu contenido (publicaciones, reels, historias) en Facebook o Instagram.",
+    "redes.personas_alcanzadas": "Personas distintas que vieron tu contenido. En periodos largos es la suma por tramos (aproximado).",
+    "redes.interacciones": "Reacciones o likes, comentarios, compartidos y guardados.",
+    "redes.seguidores_neto": "Nuevos seguidores menos los que dejaron de seguir en el periodo.",
+    "redes.clics_en_perfil": "Instagram: toques en el enlace o botones del perfil (llevan a la tienda o a WhatsApp).",
+    "meta.pixel": "Eventos que el Pixel de Meta recibió desde la tienda; sirven para que los anuncios encuentren compradores.",
+    "meta.catalogo": "Productos en el catálogo de Facebook/Instagram y su revisión (los rechazados no se pueden anunciar).",
 }
 
 
@@ -234,7 +246,109 @@ def observaciones(r: dict) -> list[str]:
         trafico = ga.get("trafico_por_canal") or []
         if trafico:
             obs.append(f"La mayor parte de las visitas llega por {trafico[0]['canal']} ({trafico[0]['porcentaje']}%).")
+    sc = r.get("search_console")
+    if sc:
+        obs.append(f"En Google saliste {sc['impresiones']['actual']:,} veces en resultados y entraron {sc['clics']['actual']:,} "
+                   f"(posición promedio {sc['posicion']['actual'] or '—'}).")
+        if sc["busquedas"]:
+            b = max(sc["busquedas"], key=lambda x: x["clics"])
+            obs.append(f"La búsqueda que más visitas te trae es «{b['busqueda']}» ({b['clics']} clics, posición {b['posicion']}).")
+            casi = [x for x in sc["busquedas"] if 4 <= x["posicion"] <= 15 and x["impresiones"] >= 20]
+            if casi:
+                x = max(casi, key=lambda x: x["impresiones"])
+                obs.append(f"Oportunidad en Google: «{x['busqueda']}» se busca mucho ({x['impresiones']} veces) pero sales en "
+                           f"el lugar {x['posicion']}. Una página o productos con esas palabras podrían subirte.")
+    redes = r.get("redes")
+    if redes:
+        partes = []
+        for k, nombre in (("facebook", "Facebook"), ("instagram", "Instagram")):
+            if k in redes:
+                neto = redes[k]["seguidores_neto"]["actual"] if "seguidores_neto" in redes[k] else None
+                partes.append(f"{nombre} {redes[k]['seguidores']:,}" + (f" ({'+' if neto >= 0 else ''}{neto} en el periodo)" if neto is not None else ""))
+        obs.append(f"Seguidores: {redes['seguidores_totales']:,} en total (" + ", ".join(partes) + ").")
+        for k, nombre in (("facebook", "Facebook"), ("instagram", "Instagram")):
+            mejores = redes.get(k, {}).get("mejores_publicaciones") or []
+            if mejores and mejores[0]["interacciones"]:
+                m = mejores[0]
+                obs.append(f"Tu mejor publicación en {nombre} ({m['fecha']}) tuvo {m['interacciones']} interacciones: «{m['texto'][:60]}».")
+        pubs = sum(redes[k]["publicaciones"]["actual"] or 0 for k in ("facebook", "instagram") if k in redes)
+        if pubs < r["periodo"]["dias"] / 7:
+            obs.append(f"Solo hubo {pubs} publicaciones en redes en el periodo. Publicar con más frecuencia suele subir las visitas.")
+    meta = r.get("meta") or {}
+    px = meta.get("pixel")
+    if px and not any(e["veces"] for e in px["eventos"]):
+        obs.append("El Pixel de Meta no recibió eventos en el periodo: revisa que esté instalado en la tienda.")
+    cat = meta.get("catalogo")
+    if cat and cat["rechazados"]:
+        obs.append(f"{cat['rechazados']} productos del catálogo de Meta están rechazados y no se pueden anunciar.")
     return obs
+
+
+# ---------------------------------------------------------------- fuente: Google Search Console
+def datos_search_console(db, cred: dict, p: dict) -> dict:
+    sitio = gsc.elegir_sitio(cred, _ajuste(db, "gsc_sitio").strip(), DOMINIO)
+    d, h, ad, ah = (x.isoformat() for x in (p["desde"], p["hasta"], p["ant_desde"], p["ant_hasta"]))
+    act = (gsc.consulta(cred, sitio, d, h) or [{"clics": 0, "impresiones": 0, "ctr": 0, "posicion": None}])[0]
+    ant = (gsc.consulta(cred, sitio, ad, ah) or [{"clics": 0, "impresiones": 0, "ctr": 0, "posicion": None}])[0]
+    return {"sitio": sitio, **_comparar(act, ant, ("clics", "impresiones", "ctr", "posicion")),
+            "busquedas": [{"busqueda": f["query"], **{k: f[k] for k in ("clics", "impresiones", "ctr", "posicion")}}
+                          for f in gsc.consulta(cred, sitio, d, h, ["query"], 15)],
+            "paginas": [{"pagina": f["page"].replace(config.SITIO_URL.rstrip("/"), "") or "/",
+                         **{k: f[k] for k in ("clics", "impresiones", "posicion")}}
+                        for f in gsc.consulta(cred, sitio, d, h, ["page"], 10)]}
+
+
+# ---------------------------------------------------------------- fuente: Meta (Facebook, Instagram, Pixel, catálogo)
+def datos_meta(db, p: dict, avisos: list) -> tuple[dict | None, dict | None]:
+    from .facebook_catalogo import catalogo_id, pixel_id, token
+    tk = token(db)
+    if not tk:
+        avisos.append("Facebook e Instagram no están conectados: falta el token en Admin → Catálogo de Facebook.")
+        return None, None
+    pagina = re.sub(r"\D", "", _ajuste(db, "fb_pagina_id", PAGINA_FB_DEFECTO)) or PAGINA_FB_DEFECTO
+    redes, salud = {}, {}
+    try:
+        fb, fb_ant = (meta_metricas.facebook(tk, pagina, p["desde"], p["hasta"]),
+                      meta_metricas.facebook(tk, pagina, p["ant_desde"], p["ant_hasta"], False))
+        redes["facebook"] = {"nombre": fb["nombre"], "enlace": fb["enlace"], "seguidores": fb["seguidores"],
+                             **_comparar(fb, fb_ant, ("vistas", "personas_alcanzadas", "interacciones", "seguidores_neto", "publicaciones")),
+                             "mejores_publicaciones": fb["mejores_publicaciones"]}
+        avisos += fb["avisos"]
+        ig_id = fb["instagram_id"]
+    except meta_metricas.ErrorMeta as e:
+        avisos.append(f"Facebook respondió con error: {e}")
+        ig_id = ""
+    if ig_id:
+        try:
+            ig, ig_ant = (meta_metricas.instagram(tk, ig_id, p["desde"], p["hasta"]),
+                          meta_metricas.instagram(tk, ig_id, p["ant_desde"], p["ant_hasta"], False))
+            redes["instagram"] = {"usuario": ig["usuario"], "seguidores": ig["seguidores"],
+                                  **_comparar(ig, ig_ant, ("vistas", "personas_alcanzadas", "cuentas_que_interactuaron",
+                                                           "interacciones", "clics_en_perfil", "publicaciones")),
+                                  "mejores_publicaciones": ig["mejores_publicaciones"]}
+            avisos += ig["avisos"]
+        except meta_metricas.ErrorMeta as e:
+            avisos.append(f"Instagram respondió con error: {e}")
+    elif "facebook" in redes:
+        avisos.append("La página de Facebook no tiene una cuenta de Instagram de empresa vinculada (o el token no la puede ver).")
+    if redes:
+        redes["seguidores_totales"] = sum(redes[k]["seguidores"] or 0 for k in ("facebook", "instagram") if k in redes)
+        vistas = [redes[k]["vistas"] for k in ("facebook", "instagram") if k in redes]
+        act = [v["actual"] for v in vistas if v["actual"] is not None]
+        ant = [v["anterior"] for v in vistas if v["anterior"] is not None]
+        redes["vistas_totales"] = {"actual": sum(act) if act else None, "anterior": sum(ant) if ant else None,
+                                   "cambio_pct": cambio(sum(act), sum(ant)) if act and ant else None}
+    px = pixel_id(db)
+    if px:
+        try:
+            salud["pixel"] = meta_metricas.pixel(tk, px, p["desde"], p["hasta"])
+        except meta_metricas.ErrorMeta as e:
+            avisos.append(f"Pixel de Meta: {e}")
+    try:
+        salud["catalogo"] = meta_metricas.catalogo(tk, catalogo_id(db))
+    except meta_metricas.ErrorMeta as e:
+        avisos.append(f"Catálogo de Meta: {e}")
+    return redes or None, salud or None
 
 
 def resumen(db, dias: int = 30) -> dict:
@@ -277,6 +391,20 @@ def resumen(db, dias: int = 30) -> dict:
             r["fuentes_conectadas"].append("Google Analytics 4")
         except (ga4.ErrorGA, Exception) as e:  # que un error de Google no tire la página
             r["avisos"].append(f"Google Analytics respondió con error: {e}")
+    r["search_console"] = None
+    if cred:
+        try:
+            r["search_console"] = datos_search_console(db, cred, p)
+            r["fuentes_conectadas"].append("Google Search Console")
+        except Exception as e:
+            r["avisos"].append(f"Search Console: {e}")
+    if not r["search_console"]:
+        r["fuentes_pendientes"].insert(0, "Google Search Console")
+    r["redes"], r["meta"] = datos_meta(db, p, r["avisos"])
+    for k, nombre in (("facebook", "Facebook"), ("instagram", "Instagram")):
+        (r["fuentes_conectadas"] if r["redes"] and k in r["redes"] else r["fuentes_pendientes"]).append(nombre)
+    for k, nombre in (("pixel", "Pixel de Meta"), ("catalogo", "Catálogo de Meta")):
+        (r["fuentes_conectadas"] if r["meta"] and k in r["meta"] else r["fuentes_pendientes"]).append(nombre)
     r["observaciones"] = observaciones(r)
     r["definiciones"] = DEFINICIONES
     return r
@@ -335,6 +463,49 @@ def a_markdown(r: dict) -> str:
         L += [f"| {p['sku']} | {p['nombre']} | {p['vistas']} | {p['al_carrito']} | {p['comprados']} |" for p in g["productos_mas_vistos"]]
         L += ["", "### Muy vistos sin venta", "", "| SKU | Producto | Vistas | Al carrito |", "|---|---|---|---|"]
         L += [f"| {p['sku']} | {p['nombre']} | {p['vistas']} | {p['al_carrito']} |" for p in g["productos_vistos_sin_venta"]] or ["| — | Ninguno | — | — |"]
+    sc = r.get("search_console")
+    if sc:
+        L += ["", f"## Google Search Console ({sc['sitio']})", "", "| Métrica | Actual | Anterior | Cambio |", "|---|---|---|---|"]
+        for k, nombre in (("impresiones", "Veces que saliste en Google"), ("clics", "Clics desde Google"),
+                          ("ctr", "CTR (%)"), ("posicion", "Posición promedio")):
+            x = sc[k]
+            L.append(f"| {nombre} | {x['actual'] if x['actual'] is not None else '—'} | {x['anterior'] if x['anterior'] is not None else '—'} | {_c(x['cambio_pct'])} |")
+        L += ["", "### Búsquedas", "", "| Búsqueda | Clics | Impresiones | CTR % | Posición |", "|---|---|---|---|---|"]
+        L += [f"| {b['busqueda']} | {b['clics']} | {b['impresiones']} | {b['ctr']} | {b['posicion']} |" for b in sc["busquedas"]] or ["| — | — | — | — | — |"]
+        L += ["", "### Páginas que más entran desde Google", "", "| Página | Clics | Impresiones | Posición |", "|---|---|---|---|"]
+        L += [f"| {x['pagina']} | {x['clics']} | {x['impresiones']} | {x['posicion']} |" for x in sc["paginas"]] or ["| — | — | — | — |"]
+    redes = r.get("redes")
+    if redes:
+        vt = redes["vistas_totales"]
+        L += ["", "## Redes sociales", "", f"- Seguidores totales: {redes['seguidores_totales']:,}",
+              f"- Vistas totales (Facebook + Instagram): {vt['actual'] if vt['actual'] is not None else '—'} "
+              f"(antes {vt['anterior'] if vt['anterior'] is not None else '—'}, {_c(vt['cambio_pct'])})"]
+        for k, nombre in (("facebook", "Facebook"), ("instagram", "Instagram")):
+            if k not in redes:
+                continue
+            x = redes[k]
+            L += ["", f"### {nombre} ({x.get('nombre') or '@' + x.get('usuario', '')}) · {x['seguidores']:,} seguidores", "",
+                  "| Métrica | Actual | Anterior | Cambio |", "|---|---|---|---|"]
+            for m in ("vistas", "personas_alcanzadas", "interacciones", "cuentas_que_interactuaron", "clics_en_perfil",
+                      "seguidores_neto", "publicaciones"):
+                if m in x:
+                    v = x[m]
+                    L.append(f"| {m} | {v['actual'] if v['actual'] is not None else '—'} | {v['anterior'] if v['anterior'] is not None else '—'} | {_c(v['cambio_pct'])} |")
+            if x["mejores_publicaciones"]:
+                L += ["", "Mejores publicaciones:", "", "| Fecha | Texto | Interacciones | Vistas | Enlace |", "|---|---|---|---|---|"]
+                L += [f"| {m['fecha']} | {m['texto'][:70].replace('|', '/').replace(chr(10), ' ')} | {m['interacciones']} | "
+                      f"{m.get('vistas') if m.get('vistas') is not None else '—'} | {m['enlace']} |" for m in x["mejores_publicaciones"]]
+    meta = r.get("meta")
+    if meta:
+        L += ["", "## Meta: Pixel y catálogo", ""]
+        if meta.get("pixel"):
+            px = meta["pixel"]
+            L += [f"Pixel «{px['nombre']}» · último evento: {px['ultimo_evento'] or '—'}", "", "| Evento | Veces |", "|---|---|"]
+            L += [f"| {e['nombre']} ({e['evento']}) | {e['veces']:,} |" for e in px["eventos"]]
+        if meta.get("catalogo"):
+            c = meta["catalogo"]
+            L += ["", f"Catálogo «{c['nombre']}»: {c['productos']} productos · {c['aprobados']} aprobados · "
+                      f"{c['rechazados']} rechazados · {c['en_revision']} en revisión"]
     L += ["", "## Definiciones", ""] + [f"- **{k}**: {v}" for k, v in r["definiciones"].items()]
     return "\n".join(L) + "\n"
 
@@ -353,6 +524,7 @@ def _ctx(request: Request, db, dias: int, **extra):
         base = base.replace("http://", "https://", 1)
     return dict(r=r, dias=r["periodo"]["dias"], periodos=PERIODOS, ga_prop=prop,
                 ga_correo=cred["client_email"] if cred else "", ga_guardado=bool(_ajuste(db, "ga4_credenciales").strip()),
+                gsc_sitio=_ajuste(db, "gsc_sitio"), fb_pagina=_ajuste(db, "fb_pagina_id", PAGINA_FB_DEFECTO),
                 url_agente=f"{base}/metricas/agente.md?clave={clave}" if clave else "",
                 url_agente_json=f"{base}/metricas/agente.json?clave={clave}" if clave else "", **extra)
 
@@ -381,14 +553,22 @@ async def guardar_conexion(request: Request, yo: Usuario = Depends(solo_admin), 
     if f.get("borrar"):
         guardar_ajuste(db, "ga4_credenciales", "")
     guardar_ajuste(db, "ga4_propiedad", prop)
+    guardar_ajuste(db, "gsc_sitio", str(f.get("gsc_sitio", "")).strip()[:120])
+    guardar_ajuste(db, "fb_pagina_id", re.sub(r"\D", "", str(f.get("fb_pagina_id", "")))[:30])
     db.commit()
-    ga4.limpiar_cache()
+    _limpiar()
     return RedirectResponse("/admin/metricas?ok=conexion#conexion", 303)
+
+
+def _limpiar() -> None:
+    ga4.limpiar_cache()
+    gsc.limpiar_cache()
+    meta_metricas.limpiar_cache()
 
 
 @router.post("/actualizar")
 def actualizar(yo: Usuario = Depends(solo_admin)):
-    ga4.limpiar_cache()
+    _limpiar()
     return RedirectResponse("/admin/metricas?ok=actualizado", 303)
 
 

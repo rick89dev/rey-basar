@@ -33,6 +33,9 @@
 </style>
 {% set ga = r.google_analytics %}
 {% set t = r.tienda %}
+{% set sc = r.search_console %}
+{% set redes = r.redes %}
+{% set meta = r.meta %}
 <div class="res-cab">
   <h1>Métricas</h1>
   <p class="mt-lema">{{ r.lema }}</p>
@@ -55,6 +58,13 @@
   <div class="fz-tarjeta"><small>Visitantes</small><b>{{ num(ga.visitantes.actual) }}</b>{{ cambio(ga.visitantes.cambio_pct) }}<span>{{ num(ga.usuarios_nuevos.actual) }} nuevos</span></div>
   <div class="fz-tarjeta"><small>Tasa de conversión</small><b>{{ ga.tasa_conversion.actual if ga.tasa_conversion.actual is not none else '—' }}%</b>{{ cambio(ga.tasa_conversion.cambio_pct) }}<span>de cada 100 visitantes, cuántos compran</span></div>
   {% endif %}
+  {% if redes %}
+  <div class="fz-tarjeta"><small>Seguidores en redes</small><b>{{ num(redes.seguidores_totales) }}</b><span>{% if redes.facebook %}Facebook {{ num(redes.facebook.seguidores) }}{% endif %}{% if redes.instagram %} · Instagram {{ num(redes.instagram.seguidores) }}{% endif %}</span></div>
+  <div class="fz-tarjeta"><small>Vistas en redes</small><b>{{ num(redes.vistas_totales.actual) }}</b>{{ cambio(redes.vistas_totales.cambio_pct) }}<span>Facebook + Instagram</span></div>
+  {% endif %}
+  {% if sc %}
+  <div class="fz-tarjeta"><small>Clics desde Google</small><b>{{ num(sc.clics.actual) }}</b>{{ cambio(sc.clics.cambio_pct) }}<span>saliste {{ num(sc.impresiones.actual) }} veces en resultados</span></div>
+  {% endif %}
 </section>
 
 {% if r.observaciones %}
@@ -69,6 +79,7 @@
 <section class="res-bloque">
   <h2>Embudo de compra</h2>
   <p class="ad-ayuda" style="margin:6px 0 0">Cuántas personas llegan a cada paso. Donde la barra cae más es donde se pierde la gente.</p>
+  {% if redes or sc %}<p style="margin:10px 0 0;font-size:14px">Antes de llegar a la tienda: {% if redes %}<b>{{ num(redes.vistas_totales.actual) }}</b> vistas en redes{% endif %}{% if redes and sc %} y {% endif %}{% if sc %}<b>{{ num(sc.impresiones.actual) }}</b> veces en resultados de Google{% endif %}.</p>{% endif %}
   {% set tope = ga.embudo[0].personas or 1 %}
   <ol class="mt-embudo">{% for p in ga.embudo %}
     <li><div class="mt-fila"><span>{{ p.paso }}</span><span><b>{{ num(p.personas) }}</b> {{ cambio(p.cambio_pct) }}</span></div>
@@ -127,6 +138,44 @@
 {% endif %}
 </div>
 
+{% if sc or redes or meta %}
+<h2 style="margin:24px 0 12px">Cómo te encuentran y cuánta gente te ve</h2>
+<div class="mt-grid">
+{% if sc %}
+<section class="res-bloque">
+  <h2>Google (Search Console)</h2>
+  <p style="margin:6px 0 10px;font-size:14px">Saliste <b>{{ num(sc.impresiones.actual) }}</b> veces en resultados {{ cambio(sc.impresiones.cambio_pct) }}, entraron <b>{{ num(sc.clics.actual) }}</b> {{ cambio(sc.clics.cambio_pct) }}, posición promedio <b>{{ sc.posicion.actual if sc.posicion.actual is not none else '—' }}</b>. <small>(Google publica con 2-3 días de retraso)</small></p>
+  <div class="mt-scroll"><table class="mt-tabla"><thead><tr><th>Lo que buscaron</th><th class="n">Clics</th><th class="n">Veces</th><th class="n">Posición</th></tr></thead><tbody>
+  {% for b in sc.busquedas %}<tr><td>{{ b.busqueda }}</td><td class="n">{{ b.clics }}</td><td class="n">{{ b.impresiones }}</td><td class="n">{{ b.posicion }}</td></tr>
+  {% else %}<tr><td colspan="4">Todavía no hay búsquedas registradas.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
+{% for k, nombre in (('facebook', 'Facebook'), ('instagram', 'Instagram')) if redes and redes[k] is defined %}
+{% set x = redes[k] %}
+<section class="res-bloque">
+  <h2>{{ nombre }} <small style="font-weight:400">· {{ num(x.seguidores) }} seguidores{% if x.seguidores_neto is defined and x.seguidores_neto.actual is not none %} ({{ '+' if x.seguidores_neto.actual >= 0 }}{{ x.seguidores_neto.actual }} en el periodo){% endif %}</small></h2>
+  <div class="mt-scroll"><table class="mt-tabla" style="margin-top:8px"><thead><tr><th>Métrica</th><th class="n">Ahora</th><th class="n">Antes</th><th class="n">Cambio</th></tr></thead><tbody>
+  {% for m, etq in (('vistas', 'Vistas'), ('personas_alcanzadas', 'Personas alcanzadas'), ('interacciones', 'Interacciones'), ('cuentas_que_interactuaron', 'Cuentas que interactuaron'), ('clics_en_perfil', 'Clics en el perfil'), ('publicaciones', 'Publicaciones')) if x[m] is defined %}
+  <tr><td>{{ etq }}</td><td class="n">{{ num(x[m].actual) }}</td><td class="n">{{ num(x[m].anterior) }}</td><td class="n">{{ cambio(x[m].cambio_pct) }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if x.mejores_publicaciones %}<p style="margin:12px 0 4px"><b>Mejores publicaciones</b></p>
+  <ul class="mt-obs" style="font-size:14px">{% for m in x.mejores_publicaciones %}<li><a href="{{ m.enlace }}" target="_blank" rel="noopener">{{ m.fecha }}</a> · {{ m.interacciones }} interacciones{% if m.vistas is defined and m.vistas is not none %} · {{ m.vistas }} vistas{% endif %} · <small>{{ m.texto[:70] or '(sin texto)' }}</small></li>{% endfor %}</ul>{% endif %}
+</section>
+{% endfor %}
+{% if meta %}
+<section class="res-bloque">
+  <h2>Pixel y catálogo de Meta</h2>
+  {% if meta.pixel %}<p style="margin:6px 0;font-size:14px">Pixel <b>{{ meta.pixel.nombre }}</b> · último evento: {{ meta.pixel.ultimo_evento or '—' }}</p>
+  <div class="mt-scroll"><table class="mt-tabla"><thead><tr><th>Evento</th><th class="n">Veces</th></tr></thead><tbody>
+  {% for e in meta.pixel.eventos %}<tr><td>{{ e.nombre }} <small>({{ e.evento }})</small></td><td class="n">{{ num(e.veces) }}</td></tr>{% endfor %}
+  </tbody></table></div>{% endif %}
+  {% if meta.catalogo %}{% set c = meta.catalogo %}<p style="margin:12px 0 0;font-size:14px">Catálogo: <b>{{ c.productos }}</b> productos · {{ c.aprobados }} aprobados · {% if c.rechazados %}<b style="color:#c02b27">{{ c.rechazados }} rechazados</b>{% else %}0 rechazados{% endif %} · {{ c.en_revision }} en revisión. <a href="/admin/facebook">Sincronizar</a></p>{% endif %}
+</section>
+{% endif %}
+</div>
+{% endif %}
+
 <section class="res-bloque" id="agente" style="margin-top:20px">
   <h2>Archivo para un agente de IA</h2>
   <p class="ad-ayuda" style="margin:6px 0 10px">Los mismos números, en un archivo fácil de leer para una IA (un agente de marketing puede leerlo y proponer qué hacer). Trae el periodo, la comparación con el periodo anterior, las observaciones y qué significa cada dato. Agrega <code>&amp;dias=7</code> o <code>&amp;dias=90</code> para otro periodo.</p>
@@ -143,7 +192,7 @@
 </section>
 
 <section class="res-bloque" id="conexion">
-  <h2>Conexión con Google Analytics</h2>
+  <h2>Conexiones</h2>
   {% if ga_correo %}<p class="ok" style="margin:6px 0 10px">Cuenta de servicio guardada: <b>{{ ga_correo }}</b></p>{% endif %}
   <details {{ 'open' if not ga_guardado }}><summary>Cómo conectarlo (una sola vez)</summary>
   <ol style="font-size:14px;line-height:1.5">
@@ -152,10 +201,16 @@
     <li>En <a href="https://analytics.google.com/" target="_blank" rel="noopener">Google Analytics</a> → Administrar → <b>Administración de acceso a la propiedad</b>, agrega el correo de la cuenta de servicio (termina en <i>iam.gserviceaccount.com</i>) con rol <b>Lector</b>.</li>
     <li>En Analytics → Administrar → <b>Detalles de la propiedad</b> copia el <b>ID de la propiedad</b> (solo números; no es el G-MV81…).</li>
     <li>Sube aquí el archivo JSON y pega el ID de la propiedad.</li>
+    <li><b>Search Console</b> (misma cuenta de servicio): habilita la <a href="https://console.cloud.google.com/apis/library/searchconsole.googleapis.com" target="_blank" rel="noopener">Google Search Console API</a> y en <a href="https://search.google.com/search-console" target="_blank" rel="noopener">Search Console</a> → Configuración → Usuarios y permisos agrega el correo de la cuenta de servicio con permiso <b>Restringido</b>.</li>
+    <li><b>Facebook e Instagram</b>: en <a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noopener">Usuarios del sistema</a> → reybasar-sync → Asignar activos: la página de Facebook y la cuenta de Instagram (con «Ver estadísticas»). Luego genera un token nuevo con los permisos pages_show_list, pages_read_engagement, read_insights, instagram_basic, instagram_manage_insights, business_management, catalog_management y ads_read, y guárdalo en <a href="/admin/facebook">Catálogo de Facebook</a>.</li>
   </ol></details>
   <form method="post" action="/admin/metricas/conexion" enctype="multipart/form-data" class="ad-form">
     <label>ID de la propiedad de GA4 <small>(solo números)</small>
       <input name="propiedad" inputmode="numeric" value="{{ ga_prop }}" placeholder="Ej. 412345678"></label>
+    <label>Sitio en Search Console <small>(opcional; vacío = se detecta solo. Ej. sc-domain:reybasar.mx)</small>
+      <input name="gsc_sitio" value="{{ gsc_sitio }}" placeholder="Se detecta solo"></label>
+    <label>ID de la página de Facebook <small>(Facebook e Instagram usan el token de <a href="/admin/facebook">Catálogo de Facebook</a>)</small>
+      <input name="fb_pagina_id" inputmode="numeric" value="{{ fb_pagina }}"></label>
     <label>Archivo JSON de la cuenta de servicio {% if ga_guardado %}<small>(ya hay uno guardado; sube otro solo para reemplazarlo)</small>{% endif %}
       <input type="file" name="archivo" accept=".json,application/json"></label>
     {% if ga_guardado %}<label class="radio"><span><input type="checkbox" name="borrar" value="1"> Borrar la cuenta de servicio guardada</span></label>{% endif %}
