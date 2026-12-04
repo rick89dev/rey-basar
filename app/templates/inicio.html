@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% from "_tarjeta.html" import fila, tarjeta %}
+{% block titulo %}{% if M.es_rb %}Rey Basar · Bazar en línea de ropa, zapatos y electrónicos nuevos y seminuevos{% else %}{{ super() }}{% endif %}{% endblock %}
+{% block meta %}{% if M.es_rb %}Rey Basar es un bazar en línea de artículos nuevos y seminuevos: ropa, zapatos, electrónicos y juguetes, revisados pieza por pieza. Envíos a todo México.{% else %}{{ super() }}{% endif %}{% endblock %}
 {% block head %}
 {% if M.es_rb %}<link rel="preload" as="image" href="/static/img/tienda/slider/primera-impresion-escritorio.webp" media="(min-width:768px)" fetchpriority="high"><link rel="preload" as="image" href="/static/img/tienda/slider/primera-impresion-movil.webp" media="(max-width:767px)" fetchpriority="high">{% else %}
 <link rel="preload" as="image" imagesrcset="/static/img/banners/inicio-movil-480.webp 480w, /static/img/banners/inicio-movil.webp 800w" imagesizes="100vw" media="(max-width:760px)" fetchpriority="high">

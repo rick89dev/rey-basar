@@ -188,7 +188,8 @@ def faq(request: Request):
 
 @app.exception_handler(404)
 async def no_encontrado(request: Request, exc):
-    return render(request, "404.html", status_code=404)
+    from .seo import es_pagina_vieja  # páginas viejas de Magento: 410 para que Google las borre
+    return render(request, "404.html", status_code=410 if es_pagina_vieja(request.url.path) else 404)
 
 
 @app.exception_handler(403)
@@ -637,6 +638,7 @@ from .apartados import router_admin as router_apartados, router_cliente as route
 from .apartados import router_vendedor as router_apartados_vendedor  # noqa: E402
 from .facebook_catalogo import router as router_facebook_catalogo  # noqa: E402
 from .metricas import router as router_metricas, router_agente as router_metricas_agente  # noqa: E402
+from .seo import router as router_seo  # noqa: E402
 
 app.include_router(router_cuenta)
 app.include_router(router_checkout)
@@ -655,6 +657,7 @@ app.include_router(router_tienda_vendedor)
 app.include_router(router_facebook_catalogo)
 app.include_router(router_metricas)
 app.include_router(router_metricas_agente)
+app.include_router(router_seo)
 
 
 @app.on_event("startup")

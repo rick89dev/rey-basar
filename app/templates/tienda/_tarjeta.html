@@ -4,7 +4,7 @@
 <div class="t-card">
   <div>
     <a class="t-card-img" href="/producto/{{ p.slug }}" tabindex="-1">
-      {% if p.foto %}<img src="{{ p.foto }}" alt="" loading="lazy" width="180" height="180">{% else %}<img src="/static/img/conejo-300.webp" alt="" loading="lazy" width="180" height="180" class="sin-foto">{% endif %}
+      {% if p.foto %}<img src="{{ p.foto }}" alt="{{ p.nombre }}" loading="lazy" width="180" height="180">{% else %}<img src="/static/img/conejo-300.webp" alt="" loading="lazy" width="180" height="180" class="sin-foto">{% endif %}
       <i class="t-cond {{ p.condicion }}">{{ 'Nuevo' if p.condicion == 'nuevo' else 'Seminuevo' }}</i>
     </a>
     <h3><a href="/producto/{{ p.slug }}">{{ p.nombre }}</a></h3>

@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% from "_tarjeta.html" import tarjeta %}
 {% block titulo %}{{ titulo }} · {{ M.nombre }}{% endblock %}
+{# Descripción para Google: la de Admin → Catálogo → Categorías si tiene; si no, una armada con el nombre #}
+{% block meta %}{% if compartir and compartir.descripcion %}{{ compartir.descripcion }}{% elif q is defined and q %}{{ super() }}{% else %}{{ titulo|replace(' · ', ' de ') }}: piezas nuevas y seminuevas en {{ M.nombre }}.{% if productos %} {{ productos|length }} {{ 'pieza única' if productos|length == 1 else 'piezas únicas' }} a buen precio, revisadas una por una.{% endif %} Envíos a todo México.{% endif %}{% endblock %}
 {# Vista previa al compartir: imagen y texto propios de la categoría (Admin → Catálogo → Categorías) #}
 {% block og_titulo %}{% if compartir and compartir.titulo %}{{ compartir.titulo }}{% elif compartir %}{{ titulo }} · {{ M.nombre }}{% else %}{{ super() }}{% endif %}{% endblock %}
 {% block og_descripcion %}{% if compartir and compartir.descripcion %}{{ compartir.descripcion }}{% else %}{{ super() }}{% endif %}{% endblock %}

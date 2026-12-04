@@ -4,6 +4,24 @@
 {% block meta %}{{ p.nombre }} {{ 'nuevo' if p.condicion == 'nuevo' else 'seminuevo' }} a {{ p.precio|pesos }}. {{ p.descripcion[:120] }}{% endblock %}
 {% block og_titulo %}{{ p.nombre }} · {{ p.precio|pesos }} · {{ M.nombre }}{% endblock %}
 {% block og_imagen %}{% if p.foto %}{{ request.base_url }}{{ p.foto[1:] }}{% else %}{{ request.base_url }}static/img/compartir.jpg{% endif %}{% endblock %}
+{#- Ficha para Google (Product): precio, nuevo/seminuevo, disponibilidad y fotos. Con esto el producto
+    puede salir con precio en los resultados y en la pestaña Shopping. -#}
+{% block jsonld %}{% set raiz = request.base_url|string %}{% set libre = not p.vendido and not p.apartado %}
+{% set imgs = [] %}{% for f in p.fotos %}{% set _ = imgs.append(("https:" ~ f.url) if f.url.startswith("//") else (f.url if f.url.startswith("http") else raiz ~ f.url.lstrip("/"))) %}{% endfor %}
+{% set ficha = {"@context": "https://schema.org", "@type": "Product", "name": p.nombre, "sku": p.sku,
+  "description": (p.descripcion or p.nombre)[:5000], "category": p.categoria_nombre ~ ((" > " ~ p.subcategoria_nombre) if p.subcategoria_nombre else ""),
+  "image": imgs or [raiz ~ "static/img/compartir.jpg"],
+  "offers": {"@type": "Offer", "url": raiz ~ "producto/" ~ p.slug, "priceCurrency": "MXN", "price": "%.2f"|format(p.precio|float),
+    "itemCondition": "https://schema.org/NewCondition" if p.condicion == "nuevo" else "https://schema.org/UsedCondition",
+    "availability": "https://schema.org/InStock" if libre else "https://schema.org/SoldOut",
+    "seller": {"@type": "Organization", "name": M.nombre}}} %}
+{% if p.marca %}{% set _ = ficha.update({"brand": {"@type": "Brand", "name": p.marca}}) %}{% endif %}
+{% set migas = [{"@type": "ListItem", "position": 1, "name": "Inicio", "item": raiz},
+  {"@type": "ListItem", "position": 2, "name": p.categoria_nombre, "item": raiz ~ "categoria/" ~ p.categoria}] %}
+{% if p.subcategoria_nombre %}{% set _ = migas.append({"@type": "ListItem", "position": 3, "name": p.subcategoria_nombre, "item": raiz ~ "categoria/" ~ p.categoria ~ "/" ~ p.subcategoria}) %}{% endif %}
+<script type="application/ld+json">{{ ficha|tojson }}</script>
+<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": migas}|tojson }}</script>
+{% endblock %}
 {% block contenido %}
 <section class="pdp">
   <div class="migas"><a href="/">Home</a> | <a href="/categoria/{{ p.categoria }}">{{ p.categoria_nombre }}</a> | {% if p.subcategoria_nombre %}<a href="/categoria/{{ p.categoria }}/{{ p.subcategoria }}">{{ p.subcategoria_nombre }}</a> | {% endif %}<b>{{ p.nombre }}</b></div>
