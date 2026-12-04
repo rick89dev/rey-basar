@@ -154,7 +154,7 @@
 {% for k, nombre in (('facebook', 'Facebook'), ('instagram', 'Instagram')) if redes and redes[k] is defined %}
 {% set x = redes[k] %}
 <section class="res-bloque">
-  <h2>{{ nombre }} <small style="font-weight:400">· {{ num(x.seguidores) }} seguidores{% if x.seguidores_neto is defined and x.seguidores_neto.actual is not none %} ({{ '+' if x.seguidores_neto.actual >= 0 }}{{ x.seguidores_neto.actual }} en el periodo){% endif %}</small></h2>
+  <h2>{{ nombre }} <small style="font-weight:400">{% if x.usuario %}@{{ x.usuario }} {% elif x.nombre %}{{ x.nombre }} {% endif %}· {{ num(x.seguidores) }} seguidores{% if x.seguidores_neto is defined and x.seguidores_neto.actual is not none %} ({{ '+' if x.seguidores_neto.actual >= 0 }}{{ x.seguidores_neto.actual }} en el periodo){% endif %}</small></h2>
   <div class="mt-scroll"><table class="mt-tabla" style="margin-top:8px"><thead><tr><th>Métrica</th><th class="n">Ahora</th><th class="n">Antes</th><th class="n">Cambio</th></tr></thead><tbody>
   {% for m, etq in (('vistas', 'Vistas'), ('personas_alcanzadas', 'Personas alcanzadas'), ('interacciones', 'Interacciones'), ('cuentas_que_interactuaron', 'Cuentas que interactuaron'), ('clics_en_perfil', 'Clics en el perfil'), ('publicaciones', 'Publicaciones')) if x[m] is defined %}
   <tr><td>{{ etq }}</td><td class="n">{{ num(x[m].actual) }}</td><td class="n">{{ num(x[m].anterior) }}</td><td class="n">{{ cambio(x[m].cambio_pct) }}</td></tr>{% endfor %}
@@ -211,11 +211,30 @@
       <input name="gsc_sitio" value="{{ gsc_sitio }}" placeholder="Se detecta solo"></label>
     <label>ID de la página de Facebook <small>(Facebook e Instagram usan el token de <a href="/admin/facebook">Catálogo de Facebook</a>)</small>
       <input name="fb_pagina_id" inputmode="numeric" value="{{ fb_pagina }}"></label>
+    <label>Cuenta de Instagram <small>(la que se lee en Métricas)</small>
+      <select name="ig_cuenta_id">
+        <option value="">La ligada a la página de Facebook</option>
+        {% for c in cuentas_ig %}<option value="{{ c.id }}" {{ 'selected' if c.id == ig_elegida }}>@{{ c.usuario or c.id }}{% if c.seguidores is not none %} · {{ c.seguidores }} seguidores{% endif %} ({{ c.origen }})</option>{% endfor %}
+        {% if ig_elegida and ig_elegida not in cuentas_ig|map(attribute='id')|list %}<option value="{{ ig_elegida }}" selected>{{ ig_elegida }}</option>{% endif %}
+      </select></label>
     <label>Archivo JSON de la cuenta de servicio {% if ga_guardado %}<small>(ya hay uno guardado; sube otro solo para reemplazarlo)</small>{% endif %}
       <input type="file" name="archivo" accept=".json,application/json"></label>
     {% if ga_guardado %}<label class="radio"><span><input type="checkbox" name="borrar" value="1"> Borrar la cuenta de servicio guardada</span></label>{% endif %}
     <button class="btn-negro">GUARDAR</button>
   </form>
+</section>
+<section class="res-bloque" id="diagnostico">
+  <h2>Diagnóstico de Meta</h2>
+  <p class="ad-ayuda" style="margin:6px 0 10px">Muestra qué responde Meta a cada consulta de Facebook e Instagram (últimos 7 días). Sirve para saber por qué un número sale en 0. No muestra el token.</p>
+  <a href="/admin/metricas/diagnostico#diagnostico" class="btn-negro" onclick="this.textContent='REVISANDO… (puede tardar)'">VER DIAGNÓSTICO</a>
+  {% if diag %}
+  <div style="margin-top:14px">{% for d in diag %}
+    <details {{ 'open' if d.estado != 200 }} style="border-top:1px solid #e3e3e3;padding:8px 0">
+      <summary><b>{{ d.prueba }}</b> · <span style="color:{{ '#4d7a12' if d.estado == 200 else '#c02b27' }}">{{ 'OK' if d.estado == 200 else 'Error ' ~ d.estado }}</span></summary>
+      <small style="color:#6b625b">{{ d.consulta }}</small>
+      <pre style="white-space:pre-wrap;word-break:break-word;background:#f7f5f2;padding:8px;font-size:12px;max-height:320px;overflow:auto">{{ d.texto }}</pre>
+    </details>{% endfor %}</div>
+  {% endif %}
 </section>
 <p><small>Fuentes conectadas: {{ r.fuentes_conectadas|join(', ') }}. Próximamente: {{ r.fuentes_pendientes|join(', ') }}.</small></p>
 {% endblock %}

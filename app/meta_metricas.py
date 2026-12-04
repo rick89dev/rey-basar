@@ -34,7 +34,10 @@ def _graph(ruta: str, token: str, **params) -> dict:
     clave = (ruta, token[-12:], json.dumps(params, sort_keys=True))
     if clave in _cache and _cache[clave][0] > time.time():
         return _cache[clave][1]
-    r = httpx.get(f"{config.FB_GRAPH}/{ruta}", params=params, timeout=30, headers={"Authorization": f"Bearer {token}"})
+    try:
+        r = httpx.get(f"{config.FB_GRAPH}/{ruta}", params=params, timeout=30, headers={"Authorization": f"Bearer {token}"})
+    except httpx.HTTPError as e:  # sin conexión o Meta tardó demasiado: que no tire la página
+        raise ErrorMeta(f"No se pudo conectar con Facebook ({e.__class__.__name__}).")
     try:
         d = r.json()
     except ValueError:
@@ -195,3 +198,86 @@ def catalogo(token: str, catalogo_id: str) -> dict:
 
 def limpiar_cache() -> None:
     _cache.clear()
+
+
+# ---------------------------------------------------------------- cuentas de Instagram y diagnóstico
+NEGOCIO_DEFECTO = "148170619516426"  # portafolio comercial "Rey Basar"
+
+
+def cuentas_instagram(token: str, pagina: str, negocio: str = NEGOCIO_DEFECTO) -> list[dict]:
+    """Cuentas de Instagram que el token puede ver: la ligada a la página y las del portafolio."""
+    vistas: dict = {}
+
+    def agregar(c: dict, origen: str):
+        if c.get("id") and c["id"] not in vistas:
+            vistas[c["id"]] = {"id": c["id"], "usuario": c.get("username", ""), "seguidores": c.get("followers_count"),
+                               "origen": origen}
+
+    campos = "id,username,followers_count"
+    try:
+        tp = token_pagina(token, pagina)
+        info = _graph(pagina, tp, fields=f"instagram_business_account{{{campos}}},connected_instagram_account{{{campos}}}")
+        agregar(info.get("instagram_business_account") or {}, "ligada a la página")
+        agregar(info.get("connected_instagram_account") or {}, "conectada a la página")
+    except ErrorMeta:
+        pass
+    for edge in ("owned_instagram_accounts", "instagram_accounts"):
+        try:
+            for c in _graph(f"{negocio}/{edge}", token, fields=campos, limit=50).get("data", []):
+                agregar(c, "del portafolio")
+        except ErrorMeta:
+            pass
+    return list(vistas.values())
+
+
+def _crudo(ruta: str, token: str, **params) -> dict:
+    """Llamada sin caché para el diagnóstico; nunca regresa tokens."""
+    try:
+        r = httpx.get(f"{config.FB_GRAPH}/{ruta}", params=params, timeout=30, headers={"Authorization": f"Bearer {token}"})
+        try:
+            d = r.json()
+        except ValueError:
+            d = {"texto": r.text[:500]}
+        estado = r.status_code
+    except httpx.HTTPError as e:
+        d, estado = {"error": str(e)}, 0
+
+    def limpiar(x):
+        if isinstance(x, dict):
+            return {k: ("••••" if "token" in k else limpiar(v)) for k, v in x.items() if k != "paging"}
+        if isinstance(x, list):
+            return [limpiar(v) for v in x[:10]]
+        return x
+    return {"estado": estado, "respuesta": limpiar(d)}
+
+
+def diagnostico(token: str, pagina: str, ig: str, negocio: str = NEGOCIO_DEFECTO) -> list[dict]:
+    """Qué responde Meta a cada consulta que usa Métricas (últimos 7 días), para encontrar por qué algo sale en 0."""
+    hoy = date.today()
+    desde = hoy - timedelta(days=7)
+    tp = token_pagina(token, pagina)
+    pruebas = [("Token: permisos", "me/permissions", token, {}),
+               ("Página: datos", pagina, tp, {"fields": "name,followers_count,fan_count,instagram_business_account,connected_instagram_account"})]
+    for m in ("page_media_view", "page_total_media_view_unique", "page_post_engagements",
+              "page_daily_follows_unique", "page_daily_unfollows_unique", "page_impressions_unique", "page_views_total"):
+        pruebas.append((f"Página: {m} (por día, 7 días)", f"{pagina}/insights", tp,
+                        {"metric": m, "period": "day", "since": _ts(desde), "until": _ts(hoy)}))
+    pruebas.append(("Página: page_post_engagements (28 días, sin fechas)", f"{pagina}/insights", tp,
+                    {"metric": "page_post_engagements", "period": "days_28"}))
+    try:
+        post = (_graph(f"{pagina}/posts", tp, limit=1, fields="id").get("data") or [{}])[0].get("id")
+    except ErrorMeta:
+        post = None
+    if post:
+        pruebas.append(("Publicación más reciente: estadísticas", f"{post}/insights", tp,
+                        {"metric": "post_media_view,post_total_media_view_unique,post_clicks"}))
+    pruebas.append(("Portafolio: cuentas de Instagram", f"{negocio}/owned_instagram_accounts", token,
+                    {"fields": "id,username,followers_count"}))
+    if ig:
+        pruebas.append(("Instagram: datos", ig, token, {"fields": "username,followers_count,media_count"}))
+        pruebas.append(("Instagram: views y reach (7 días)", f"{ig}/insights", token,
+                        {"metric": "views,reach,accounts_engaged,total_interactions", "period": "day",
+                         "metric_type": "total_value", "since": _ts(desde), "until": _ts(hoy)}))
+        pruebas.append(("Instagram: publicaciones", f"{ig}/media", token, {"fields": "id,timestamp,like_count", "limit": 3}))
+    return [{"prueba": nombre, "consulta": f"{ruta}?" + "&".join(f"{k}={v}" for k, v in p.items()), **_crudo(ruta, tk, **p)}
+            for nombre, ruta, tk, p in pruebas]

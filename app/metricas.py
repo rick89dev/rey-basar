@@ -318,6 +318,7 @@ def datos_meta(db, p: dict, avisos: list) -> tuple[dict | None, dict | None]:
     except meta_metricas.ErrorMeta as e:
         avisos.append(f"Facebook respondió con error: {e}")
         ig_id = ""
+    ig_id = re.sub(r"\D", "", _ajuste(db, "ig_cuenta_id")) or ig_id  # la elegida en Conexiones manda
     if ig_id:
         try:
             ig, ig_ant = (meta_metricas.instagram(tk, ig_id, p["desde"], p["hasta"]),
@@ -515,8 +516,18 @@ def _clave(db) -> str:
     return _ajuste(db, "metricas_clave_agente").strip()
 
 
+def _meta_conexion(db) -> tuple[str, str]:
+    from .facebook_catalogo import token
+    return token(db), re.sub(r"\D", "", _ajuste(db, "fb_pagina_id", PAGINA_FB_DEFECTO)) or PAGINA_FB_DEFECTO
+
+
 def _ctx(request: Request, db, dias: int, **extra):
     r = resumen(db, dias)
+    tk, pagina = _meta_conexion(db)
+    try:
+        cuentas_ig = meta_metricas.cuentas_instagram(tk, pagina) if tk else []
+    except Exception:
+        cuentas_ig = []
     cred, prop = conexion_ga(db)
     clave = _clave(db)
     base = str(request.base_url).rstrip("/")
@@ -525,6 +536,7 @@ def _ctx(request: Request, db, dias: int, **extra):
     return dict(r=r, dias=r["periodo"]["dias"], periodos=PERIODOS, ga_prop=prop,
                 ga_correo=cred["client_email"] if cred else "", ga_guardado=bool(_ajuste(db, "ga4_credenciales").strip()),
                 gsc_sitio=_ajuste(db, "gsc_sitio"), fb_pagina=_ajuste(db, "fb_pagina_id", PAGINA_FB_DEFECTO),
+                cuentas_ig=cuentas_ig, ig_elegida=_ajuste(db, "ig_cuenta_id"), diag=extra.pop("diag", None),
                 url_agente=f"{base}/metricas/agente.md?clave={clave}" if clave else "",
                 url_agente_json=f"{base}/metricas/agente.json?clave={clave}" if clave else "", **extra)
 
@@ -555,6 +567,7 @@ async def guardar_conexion(request: Request, yo: Usuario = Depends(solo_admin), 
     guardar_ajuste(db, "ga4_propiedad", prop)
     guardar_ajuste(db, "gsc_sitio", str(f.get("gsc_sitio", "")).strip()[:120])
     guardar_ajuste(db, "fb_pagina_id", re.sub(r"\D", "", str(f.get("fb_pagina_id", "")))[:30])
+    guardar_ajuste(db, "ig_cuenta_id", re.sub(r"\D", "", str(f.get("ig_cuenta_id", "")))[:30])
     db.commit()
     _limpiar()
     return RedirectResponse("/admin/metricas?ok=conexion#conexion", 303)
@@ -564,6 +577,20 @@ def _limpiar() -> None:
     ga4.limpiar_cache()
     gsc.limpiar_cache()
     meta_metricas.limpiar_cache()
+
+
+@router.get("/diagnostico", response_class=HTMLResponse)
+def diagnostico_meta(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    tk, pagina = _meta_conexion(db)
+    if not tk:
+        diag = [{"prueba": "Token", "consulta": "", "estado": 0, "respuesta": {"error": "No hay token guardado en Catálogo de Facebook."}}]
+    else:
+        cuentas = meta_metricas.cuentas_instagram(tk, pagina)
+        ig = re.sub(r"\D", "", _ajuste(db, "ig_cuenta_id")) or (cuentas[0]["id"] if cuentas else "")
+        diag = meta_metricas.diagnostico(tk, pagina, ig)
+    for d in diag:
+        d["texto"] = json.dumps(d["respuesta"], ensure_ascii=False, indent=1)[:2500]
+    return render(request, "admin/metricas.html", ok="", error="", **_ctx(request, db, 30, diag=diag))
 
 
 @router.post("/actualizar")
