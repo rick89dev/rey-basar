@@ -259,7 +259,7 @@ def diagnostico(token: str, pagina: str, ig: str, negocio: str = NEGOCIO_DEFECTO
     pruebas = [("Token: permisos", "me/permissions", token, {}),
                ("Página: datos", pagina, tp, {"fields": "name,followers_count,fan_count,instagram_business_account,connected_instagram_account"})]
     for m in ("page_media_view", "page_total_media_view_unique", "page_post_engagements",
-              "page_daily_follows_unique", "page_daily_unfollows_unique", "page_impressions_unique", "page_views_total"):
+              "page_daily_follows_unique", "page_daily_unfollows_unique", "page_views_total"):
         pruebas.append((f"Página: {m} (por día, 7 días)", f"{pagina}/insights", tp,
                         {"metric": m, "period": "day", "since": _ts(desde), "until": _ts(hoy)}))
     pruebas.append(("Página: page_post_engagements (28 días, sin fechas)", f"{pagina}/insights", tp,
