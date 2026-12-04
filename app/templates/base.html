@@ -9,6 +9,7 @@
     y "noindex" en páginas que no deben salir en Google (carrito, pago, cuenta, búsquedas). -#}
 <link rel="canonical" href="{% block canonical %}{{ request.base_url }}{{ request.url.path[1:] }}{% endblock %}">
 {% if request.url.path.startswith(('/buscar', '/carrito', '/checkout', '/cuenta', '/apartado')) %}<meta name="robots" content="noindex, follow">{% endif %}
+{% if GOOGLE_VERIF and request.url.path == '/' %}<meta name="google-site-verification" content="{{ GOOGLE_VERIF }}">{% endif %}
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" href="/static/img/favicon.png">
 <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">

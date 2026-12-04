@@ -639,6 +639,7 @@ from .apartados import router_vendedor as router_apartados_vendedor  # noqa: E40
 from .facebook_catalogo import router as router_facebook_catalogo  # noqa: E402
 from .metricas import router as router_metricas, router_agente as router_metricas_agente  # noqa: E402
 from .seo import router as router_seo  # noqa: E402
+from .google_merchant import router as router_google_merchant  # noqa: E402
 
 app.include_router(router_cuenta)
 app.include_router(router_checkout)
@@ -658,6 +659,7 @@ app.include_router(router_facebook_catalogo)
 app.include_router(router_metricas)
 app.include_router(router_metricas_agente)
 app.include_router(router_seo)
+app.include_router(router_google_merchant)
 
 
 @app.on_event("startup")
