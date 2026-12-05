@@ -835,3 +835,21 @@ class ClarityDia(Base):
     datos: Mapped[str] = mapped_column(Text, default="{}")            # JSON con el resumen
     crudo: Mapped[str] = mapped_column(Text, default="")              # respuesta original de Clarity
     creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class MencionIA(Base):
+    """Admin → Métricas → Menciones en IA (GEO): cada semana, por pregunta y por asistente, si la
+    respuesta menciona a la tienda y si la enlaza. ChatGPT, Perplexity y Gemini se consultan solos por
+    su API (app/geo.py); Google (resúmenes con IA) lo marca el admin a mano."""
+    __tablename__ = "menciones_ia"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    semana: Mapped[str] = mapped_column(String(10), index=True)      # lunes de la semana, AAAA-MM-DD
+    pregunta: Mapped[str] = mapped_column(String(300), default="")
+    ia: Mapped[str] = mapped_column(String(20), default="")          # chatgpt | perplexity | gemini | google
+    mencionado: Mapped[bool] = mapped_column(Boolean, default=False)
+    enlazado: Mapped[bool] = mapped_column(Boolean, default=False)
+    respuesta: Mapped[str] = mapped_column(Text, default="")
+    fuentes: Mapped[str] = mapped_column(Text, default="")           # JSON: lista de enlaces que citó
+    error: Mapped[str] = mapped_column(String(300), default="")
+    creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)

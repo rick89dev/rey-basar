@@ -673,3 +673,5 @@ async def _revisor_programadas():
     app.state.revisor = asyncio.create_task(bucle_programadas())
     from .clarity import bucle_diario
     app.state.clarity = asyncio.create_task(bucle_diario())  # foto diaria de Microsoft Clarity
+    from .geo import bucle_semanal
+    app.state.geo = asyncio.create_task(bucle_semanal())  # menciones en IA, cada lunes

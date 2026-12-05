@@ -39,6 +39,7 @@
 {% set wa = r.whatsapp %}
 {% set cl = r.clarity %}
 {% set ia = r.ia %}
+{% set mi = r.menciones_ia %}
 <div class="res-cab">
   <h1>Métricas</h1>
   <p class="mt-lema">{{ r.lema }}</p>
@@ -48,7 +49,7 @@
   </div>
   <small>{{ r.periodo.desde }} a {{ r.periodo.hasta }}, comparado con {{ r.periodo_anterior.desde }} a {{ r.periodo_anterior.hasta }}</small>
 </div>
-{% if ok == 'conexion' %}<p class="ok">Conexión guardada ✓</p>{% elif ok == 'clave' %}<p class="ok">Listo ✓</p>{% elif ok == 'actualizado' %}<p class="ok">Datos de Google actualizados ✓</p>{% endif %}
+{% if ok == 'conexion' %}<p class="ok">Conexión guardada ✓</p>{% elif ok == 'clave' %}<p class="ok">Listo ✓</p>{% elif ok == 'menciones' %}<p class="ok">Revisión de menciones en curso: tarda unos minutos. Recarga la página después ✓</p>{% elif ok == 'google' %}<p class="ok">Marcas de Google guardadas ✓</p>{% elif ok == 'actualizado' %}<p class="ok">Datos de Google actualizados ✓</p>{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 {% for a in r.avisos %}<p class="ad-ayuda">{{ a }} {% if not ga %}<a href="#conexion">Conectar</a>{% endif %}</p>{% endfor %}
 
@@ -207,6 +208,39 @@
 </div>
 {% endif %}
 
+<section class="res-bloque" id="menciones" style="margin-top:20px">
+  <h2>Menciones en IA <small style="font-weight:400">(semana del {{ mi.semana if mi else geo_semana }})</small></h2>
+  <p class="ad-ayuda" style="margin:6px 0 10px">Cada lunes se hacen tus preguntas a ChatGPT, Perplexity y Gemini (con búsqueda web) y se anota si te mencionan (✓) o te enlazan (🔗). Google lo marcas tú abajo. Las respuestas por API se parecen a las de las apps, pero no son idénticas.</p>
+  {% if mi and mi.aparicion_pct is not none %}
+  <p style="font-size:15px;margin:0 0 10px">Apareces en <b>{{ mi.aparicion_pct }}%</b> de las respuestas y te enlazan en <b>{{ mi.enlace_pct }}%</b>.
+    {% if mi.tendencia|length > 1 %}<small>Semanas: {% for t in mi.tendencia %}{{ t.semana[5:] }} {{ t.mencion_pct }}%{{ ' · ' if not loop.last }}{% endfor %}</small>{% endif %}</p>
+  {% endif %}
+  {% if mi and mi.por_pregunta %}
+  <div class="mt-scroll"><table class="mt-tabla"><thead><tr><th>Pregunta</th>{% for k, n in geo_nombres.items() %}<th class="n">{{ n.split(' (')[0] }}</th>{% endfor %}</tr></thead><tbody>
+  {% for f in mi.por_pregunta %}<tr><td>{{ f.pregunta }}</td>{% for k in geo_nombres %}{% set x = f.ias.get(k) %}<td class="n">{% if not x %}—{% elif x.enlazado %}🔗{% elif x.mencionado %}✓{% else %}<span style="color:#999">no</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}
+  </tbody></table></div>
+  <details style="margin-top:10px"><summary>Ver lo que respondió cada IA</summary>
+  {% for f in mi.por_pregunta %}{% for k, x in f.ias.items() if x.respuesta %}
+    <div style="border-top:1px solid #e3e3e3;padding:8px 0"><b>{{ geo_nombres[k] }}</b> · {{ f.pregunta }}
+      <p style="white-space:pre-wrap;font-size:13px;margin:6px 0">{{ x.respuesta }}</p>
+      {% if x.fuentes %}<small>Fuentes: {% for u in x.fuentes %}{{ u }}{{ ', ' if not loop.last }}{% endfor %}</small>{% endif %}</div>
+  {% endfor %}{% endfor %}</details>
+  {% endif %}
+  {% if geo_claves.values()|select|list %}
+  <form method="post" action="/admin/metricas/menciones/revisar" style="margin-top:12px"><button class="mini">Revisar ahora (esta semana)</button></form>
+  {% else %}<p class="ad-ayuda">Para la revisión automática agrega las claves en <a href="#conexion">Conexiones</a>.</p>{% endif %}
+  <h3 style="margin:16px 0 6px;font-size:15px">Google (resúmenes con IA), a mano</h3>
+  <p class="ad-ayuda" style="margin:0 0 8px">Busca cada pregunta en Google (de preferencia en una ventana de incógnito). Marca si el resumen con IA de arriba menciona a Rey Basar o lo enlaza.</p>
+  <form method="post" action="/admin/metricas/menciones/google">
+  <div class="mt-scroll"><table class="mt-tabla"><thead><tr><th>Pregunta</th><th class="n">Lo menciona</th><th class="n">Lo enlaza</th></tr></thead><tbody>
+  {% for p in geo_preguntas.split('\n') %}{% set g = (mi.por_pregunta[loop.index0].ias.get('google') if mi and mi.por_pregunta|length > loop.index0 and mi.semana == geo_semana else none) %}
+    <tr><td><a href="https://www.google.com/search?q={{ p|urlencode }}" target="_blank" rel="noopener">{{ p }}</a></td>
+      <td class="n"><input type="checkbox" name="m{{ loop.index0 }}" value="1" {{ 'checked' if g and g.mencionado }}></td>
+      <td class="n"><input type="checkbox" name="e{{ loop.index0 }}" value="1" {{ 'checked' if g and g.enlazado }}></td></tr>{% endfor %}
+  </tbody></table></div>
+  <button class="mini" style="margin-top:8px">Guardar Google de esta semana</button></form>
+</section>
+
 {% if cl %}
 <h2 style="margin:24px 0 12px">Cómo navegan en la tienda <small style="font-weight:400">(Microsoft Clarity, {{ cl.dias_con_datos }} día{{ 's' if cl.dias_con_datos != 1 }} con datos)</small></h2>
 <section class="mt-tarjetas">
@@ -255,6 +289,7 @@
     <li>Sube aquí el archivo JSON y pega el ID de la propiedad.</li>
     <li><b>Search Console</b> (misma cuenta de servicio): habilita la <a href="https://console.cloud.google.com/apis/library/searchconsole.googleapis.com" target="_blank" rel="noopener">Google Search Console API</a> y en <a href="https://search.google.com/search-console" target="_blank" rel="noopener">Search Console</a> → Configuración → Usuarios y permisos agrega el correo de la cuenta de servicio con permiso <b>Restringido</b>.</li>
     <li><b>Microsoft Clarity</b>: en <a href="https://clarity.microsoft.com/" target="_blank" rel="noopener">clarity.microsoft.com</a> crea un proyecto para reybasar.mx. Copia el <b>ID del proyecto</b> (Settings → Overview) y genera un token en <b>Settings → Data export → Generate new API token</b>. Pega ambos aquí.</li>
+    <li><b>Menciones en IA</b>: ChatGPT usa la clave de OpenAI del servidor (la de Marketing). Para Perplexity crea una clave en <a href="https://www.perplexity.ai/account/api" target="_blank" rel="noopener">perplexity.ai → API</a> (pide cargar saldo). Para Gemini crea una gratis en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. Pégalas aquí.</li>
     <li><b>Facebook e Instagram</b>: en <a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noopener">Usuarios del sistema</a> → reybasar-sync → Asignar activos: la página de Facebook y la cuenta de Instagram (con «Ver estadísticas»). Luego genera un token nuevo con los permisos pages_show_list, pages_read_engagement, read_insights, instagram_basic, instagram_manage_insights, business_management, catalog_management y ads_read, y guárdalo en <a href="/admin/facebook">Catálogo de Facebook</a>.</li>
   </ol></details>
   <form method="post" action="/admin/metricas/conexion" enctype="multipart/form-data" class="ad-form">
@@ -275,6 +310,17 @@
     <label>Token de exportación de Clarity {% if clarity_token %}<small>(ya hay uno guardado; pega otro solo para reemplazarlo)</small>{% endif %}
       <input name="clarity_token" type="password" value="" autocomplete="off" placeholder="{{ '••••••••' if clarity_token else 'Settings → Data export' }}"></label>
     {% if clarity_token %}<label class="radio"><span><input type="checkbox" name="clarity_borrar" value="1"> Borrar el token de Clarity</span></label>{% endif %}
+    <label>Preguntas para las IA <small>(una por renglón, máximo 10; como las escribiría un cliente)</small>
+      <textarea name="geo_preguntas" rows="6">{{ geo_preguntas }}</textarea></label>
+    <p class="ad-ayuda" style="margin:0">ChatGPT: {{ 'usa la clave de OpenAI del servidor ✓' if openai_servidor else 'falta la clave de OpenAI en el servidor (OPENAI_API_KEY)' }}</p>
+    {% for k, n in (('perplexity', 'Perplexity'), ('gemini', 'Gemini')) %}
+    <label>Clave de API de {{ n }} {% if geo_claves[k] %}<small>(ya hay una guardada; pega otra solo para reemplazarla)</small>{% endif %}
+      <input name="geo_clave_{{ k }}" type="password" value="" autocomplete="off" placeholder="{{ '••••••••' if geo_claves[k] else 'Pega la clave' }}"></label>
+    {% if geo_claves[k] %}<label class="radio"><span><input type="checkbox" name="geo_borrar_{{ k }}" value="1"> Borrar la clave de {{ n }}</span></label>{% endif %}
+    {% endfor %}
+    <details><summary>Modelos de cada IA (avanzado)</summary>
+    {% for k in geo_modelos %}<label>{{ geo_nombres[k] }}<input name="geo_modelo_{{ k }}" value="{{ geo_modelos[k] }}"></label>{% endfor %}
+    </details>
     <label>Archivo JSON de la cuenta de servicio {% if ga_guardado %}<small>(ya hay uno guardado; sube otro solo para reemplazarlo)</small>{% endif %}
       <input type="file" name="archivo" accept=".json,application/json"></label>
     {% if ga_guardado %}<label class="radio"><span><input type="checkbox" name="borrar" value="1"> Borrar la cuenta de servicio guardada</span></label>{% endif %}

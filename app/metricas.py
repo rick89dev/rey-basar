@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from sqlalchemy import select
 
-from . import clarity, config, ga4, gsc, meta_metricas
+from . import clarity, config, ga4, geo, gsc, meta_metricas
 from .admin_extra import solo_admin
 from .db import ClicWhatsapp, Pedido, Producto, Usuario, Venta
 from .envia import _ajuste, guardar_ajuste
@@ -93,6 +93,10 @@ DEFINICIONES = {
     "ia": "Visitas desde asistentes de IA (ChatGPT, Perplexity, Gemini, Copilot, Claude...): personas que le preguntaron "
           "algo a una IA y entraron a la tienda desde su respuesta. visitas = Google Analytics (fuente de la sesión); "
           "pedidos, ventas y clics a WhatsApp = la tienda, según la cookie de origen. Indica qué tanto te recomiendan las IA (GEO).",
+    "menciones_ia": "Revisión semanal (lunes): se hacen las mismas preguntas a ChatGPT, Perplexity y Gemini (por su API, con "
+                    "búsqueda web) y a Google (resúmenes con IA, marcado a mano). mencionado = la respuesta nombra a la tienda; "
+                    "enlazado = incluye un enlace a su sitio. aparicion_pct = % de respuestas que la mencionan. Las respuestas por API "
+                    "se parecen a las de las apps, pero no son idénticas.",
     "clarity": "Microsoft Clarity: cómo navega la gente. clics_enojo = clics repetidos con frustración en el mismo lugar; "
                "clics_muertos = clics en algo que no responde; regresos_rapidos = entraron a una página y regresaron enseguida; "
                "scroll_promedio = % de la página que bajan en promedio; sesiones_pct = % de sesiones con ese problema.",
@@ -366,6 +370,16 @@ def observaciones(r: dict) -> list[str]:
         elif ia.get("con_google_analytics"):
             obs.append("Ninguna visita llegó desde ChatGPT, Gemini, Perplexity u otra IA en el periodo: todavía no te recomiendan. "
                        "Ayuda tener descripciones claras de productos, preguntas frecuentes y reseñas en Google.")
+    mi = r.get("menciones_ia")
+    if mi and mi["aparicion_pct"] is not None:
+        quien = [x["nombre"] for x in mi["por_asistente"] if x["menciones"]]
+        obs.append(f"Menciones en IA (semana del {mi['semana']}): apareces en el {mi['aparicion_pct']}% de las respuestas"
+                   + (f" y te enlazan en el {mi['enlace_pct']}%" if mi["enlace_pct"] else "")
+                   + (f"; te mencionan {', '.join(quien)}." if quien else "; ninguna IA te mencionó todavía."))
+        if len(mi["tendencia"]) >= 2:
+            a, b = mi["tendencia"][-2]["mencion_pct"], mi["tendencia"][-1]["mencion_pct"]
+            if a != b:
+                obs.append(f"La aparición en IA {'subió' if b > a else 'bajó'} de {a}% a {b}% contra la semana anterior.")
     cl = r.get("clarity")
     if cl and cl["sesiones"]:
         if cl["clics_enojo"]["sesiones_pct"] >= 3:
@@ -522,6 +536,13 @@ def resumen(db, dias: int = 30) -> dict:
                "por_asistente": ia["por_asistente"], "con_google_analytics": ia["con_google_analytics"]}
     vis_tot = ((r.get("google_analytics") or {}).get("sesiones") or {}).get("actual")
     r["ia"]["porcentaje_de_visitas"] = _pct(ia["visitas"], vis_tot) if vis_tot else None
+    r["menciones_ia"] = geo.resumen(db)
+    if r["menciones_ia"] is not None:
+        r["fuentes_conectadas"].append("Menciones en IA")
+        if _ajuste(db, "geo_estado"):
+            r["avisos"].append(f"Menciones en IA: {_ajuste(db, 'geo_estado')}")
+    else:
+        r["fuentes_pendientes"].append("Menciones en IA")
     r["clarity"] = None
     if clarity.token(db) and clarity.proyecto_id(db):
         r["clarity"] = clarity.resumen_periodo(db, p["desde"], p["hasta"])
@@ -659,6 +680,24 @@ def a_markdown(r: dict) -> str:
         if ia["por_asistente"]:
             L += ["", "| Asistente | Visitas | Pedidos | Ventas | WhatsApp |", "|---|---|---|---|---|"]
             L += [f"| {x['ia']} | {x['visitas']} | {x['pedidos']} | {x['ventas']} | {x['whatsapp']} |" for x in ia["por_asistente"]]
+    mi = r.get("menciones_ia")
+    if mi:
+        L += ["", f"## Menciones en IA (semana del {mi['semana']})", "",
+              f"- Aparición: {mi['aparicion_pct'] if mi['aparicion_pct'] is not None else '—'}% de las respuestas · "
+              f"enlace al sitio: {mi['enlace_pct'] if mi['enlace_pct'] is not None else '—'}%"]
+        if mi["por_asistente"]:
+            L += ["", "| Asistente | Preguntas | Lo menciona | Lo enlaza |", "|---|---|---|---|"]
+            L += [f"| {x['nombre']} | {x['preguntas']} | {x['menciones']} | {x['enlaces']} |" for x in mi["por_asistente"]]
+        L += ["", "| Pregunta | " + " | ".join(geo.NOMBRES.values()) + " |", "|---|" + "---|" * len(geo.NOMBRES)]
+        for f in mi["por_pregunta"]:
+            celdas = []
+            for clave_ia in geo.NOMBRES:
+                x = f["ias"].get(clave_ia)
+                celdas.append("—" if not x else ("enlaza" if x["enlazado"] else ("menciona" if x["mencionado"] else "no")))
+            L.append(f"| {f['pregunta']} | " + " | ".join(celdas) + " |")
+        if mi["tendencia"]:
+            L += ["", "Tendencia semanal (% de respuestas que mencionan): "
+                  + ", ".join(f"{t['semana']} {t['mencion_pct']}%" for t in mi["tendencia"])]
     cl = r.get("clarity")
     if cl:
         L += ["", f"## Microsoft Clarity (cómo navegan; {cl['dias_con_datos']} días con datos)", "",
@@ -702,6 +741,9 @@ def _ctx(request: Request, db, dias: int, **extra):
                 cuentas_ig=cuentas_ig, ig_elegida=_ajuste(db, "ig_cuenta_id"), diag=extra.pop("diag", None),
                 clarity_proyecto=clarity.proyecto_id(db), clarity_token=bool(clarity.token(db)),
                 clarity_crudo=extra.pop("clarity_crudo", ""),
+                geo_preguntas="\n".join(geo.preguntas(db)), geo_claves={ia: bool(geo.clave(db, ia)) for ia in geo.IAS_AUTO},
+                geo_modelos={ia: geo.modelo(db, ia) for ia in geo.IAS_AUTO}, geo_nombres=geo.NOMBRES,
+                geo_semana=geo.lunes().isoformat(), openai_servidor=bool(config.OPENAI_API_KEY),
                 url_agente=f"{base}/metricas/agente.md?clave={clave}" if clave else "",
                 url_agente_json=f"{base}/metricas/agente.json?clave={clave}" if clave else "", **extra)
 
@@ -740,6 +782,20 @@ async def guardar_conexion(request: Request, yo: Usuario = Depends(solo_admin), 
         guardar_ajuste(db, "clarity_token", tok_cl[:2000])
     if f.get("clarity_borrar"):
         guardar_ajuste(db, "clarity_token", "")
+    # Menciones en IA: preguntas, claves y modelos (vacío = el de fábrica)
+    if "geo_preguntas" in f:
+        lineas = [x.strip()[:300] for x in str(f.get("geo_preguntas", "")).splitlines() if x.strip()][:geo.MAX_PREGUNTAS]
+        guardar_ajuste(db, "geo_preguntas", "\n".join(lineas))
+    for ia in ("perplexity", "gemini"):
+        k = str(f.get(f"geo_clave_{ia}", "")).strip()
+        if k:
+            guardar_ajuste(db, f"geo_clave_{ia}", k[:500])
+        if f.get(f"geo_borrar_{ia}"):
+            guardar_ajuste(db, f"geo_clave_{ia}", "")
+    for ia in geo.IAS_AUTO:
+        if f"geo_modelo_{ia}" in f:
+            m = re.sub(r"[^\w.\-/:]", "", str(f.get(f"geo_modelo_{ia}", "")))[:80]
+            guardar_ajuste(db, f"geo_modelo_{ia}", "" if m == geo.MODELOS_DEFECTO[ia] else m)
     db.commit()
     if tok_cl:  # primera foto en cuanto se guarda (si aún no hay una de ayer)
         err = clarity.tomar_foto(db)
@@ -778,6 +834,24 @@ def diagnostico_clarity(request: Request, yo: Usuario = Depends(solo_admin), db=
     except ValueError:
         pass
     return render(request, "admin/metricas.html", ok="", error="", **_ctx(request, db, 30, clarity_crudo=crudo))
+
+
+@router.post("/menciones/revisar")
+def menciones_revisar(yo: Usuario = Depends(solo_admin)):
+    """Corre la revisión de esta semana en segundo plano (tarda unos minutos)."""
+    geo.revisar_en_fondo(forzar=True)
+    return RedirectResponse("/admin/metricas?ok=menciones#menciones", 303)
+
+
+@router.post("/menciones/google")
+async def menciones_google(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    f = await request.form()
+    semana = geo.lunes().isoformat()
+    marcas = {}
+    for i, p in enumerate(geo.preguntas(db)):
+        marcas[p] = (bool(f.get(f"m{i}")), bool(f.get(f"e{i}")))
+    geo.guardar_google(db, semana, marcas)
+    return RedirectResponse("/admin/metricas?ok=google#menciones", 303)
 
 
 @router.post("/actualizar")
