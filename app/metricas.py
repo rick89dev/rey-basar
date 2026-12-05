@@ -30,7 +30,7 @@ from . import clarity, config, ga4, gsc, meta_metricas
 from .admin_extra import solo_admin
 from .db import ClicWhatsapp, Pedido, Producto, Usuario, Venta
 from .envia import _ajuste, guardar_ajuste
-from .origen import CANALES, leer as leer_origen
+from .origen import CANALES, IA_REGEX_GA, ia_de, leer as leer_origen
 from .web import get_db, render
 
 router = APIRouter(prefix="/admin/metricas")
@@ -90,6 +90,9 @@ DEFINICIONES = {
     "whatsapp": "Clics a botones de WhatsApp de la tienda (medidos por la propia tienda, sin contar al personal). "
                 "contactos = clics antes de comprar (sin contar los de 'después de comprar'); es la conversión principal "
                 "porque muchas ventas se cierran por chat. Un clic abre WhatsApp, no garantiza que la persona escribió.",
+    "ia": "Visitas desde asistentes de IA (ChatGPT, Perplexity, Gemini, Copilot, Claude...): personas que le preguntaron "
+          "algo a una IA y entraron a la tienda desde su respuesta. visitas = Google Analytics (fuente de la sesión); "
+          "pedidos, ventas y clics a WhatsApp = la tienda, según la cookie de origen. Indica qué tanto te recomiendan las IA (GEO).",
     "clarity": "Microsoft Clarity: cómo navega la gente. clics_enojo = clics repetidos con frustración en el mismo lugar; "
                "clics_muertos = clics en algo que no responde; regresos_rapidos = entraron a una página y regresaron enseguida; "
                "scroll_promedio = % de la página que bajan en promedio; sesiones_pct = % de sesiones con ese problema.",
@@ -185,6 +188,41 @@ def datos_whatsapp(db, desde: date, hasta: date) -> dict:
                              for k, n in por_canal.items()), key=lambda x: -x["clics"]),
         "productos_mas_preguntados": sorted(prods.values(), key=lambda x: -x["clics"])[:10],
     }
+
+
+# ---------------------------------------------------------------- visitas desde asistentes de IA (GEO)
+def datos_ia(db, desde: date, hasta: date, cred: dict | None = None, prop: str = "") -> dict:
+    """Por asistente: visitas (GA4), pedidos y ventas (tienda) y clics a WhatsApp (tienda)."""
+    ini, fin = _rango(desde, hasta)
+    filas = defaultdict(lambda: {"visitas": 0, "visitantes": 0, "compras_ga": 0, "pedidos": 0, "ventas": 0.0, "whatsapp": 0})
+    for p in db.scalars(select(Pedido).where(Pedido.creado >= ini, Pedido.creado < fin, Pedido.estado != "cancelado",
+                                             Pedido.origen_canal == "ia")):
+        filas[p.origen_fuente or "Otros asistentes de IA"]["pedidos"] += 1
+    ventas = db.scalars(select(Venta).where(Venta.fecha >= ini, Venta.fecha < fin, Venta.pedido_id.is_not(None))).all()
+    ids = {v.pedido_id for v in ventas}
+    fuente = {p.id: p.origen_fuente or "Otros asistentes de IA" for p in
+              db.scalars(select(Pedido).where(Pedido.id.in_(ids), Pedido.origen_canal == "ia"))} if ids else {}
+    for v in ventas:
+        if v.pedido_id in fuente:
+            filas[fuente[v.pedido_id]]["ventas"] += _n(v.total)
+    for c in db.scalars(select(ClicWhatsapp).where(ClicWhatsapp.fecha >= ini, ClicWhatsapp.fecha < fin,
+                                                   ClicWhatsapp.origen_canal == "ia", ClicWhatsapp.ubicacion != "pedido")):
+        filas[c.origen_fuente or "Otros asistentes de IA"]["whatsapp"] += 1
+    ga_ok = False
+    if cred:
+        for f in ga4.reporte(cred, prop, desde.isoformat(), hasta.isoformat(),
+                             ["sessions", "totalUsers", "ecommercePurchases"], ["sessionSource"],
+                             ga4.coincide("sessionSource", IA_REGEX_GA), orden="sessions", limite=50):
+            x = filas[ia_de(f["sessionSource"]) or "Otros asistentes de IA"]
+            x["visitas"] += int(f["sessions"])
+            x["visitantes"] += int(f["totalUsers"])
+            x["compras_ga"] += int(f["ecommercePurchases"])
+        ga_ok = True
+    lista = sorted(({"ia": k, **v, "ventas": round(v["ventas"], 2)} for k, v in filas.items()),
+                   key=lambda x: (-x["visitas"], -x["pedidos"], -x["whatsapp"]))
+    tot = {k: sum(x[k] for x in lista) for k in ("visitas", "visitantes", "pedidos", "whatsapp")}
+    tot["ventas"] = round(sum(x["ventas"] for x in lista), 2)
+    return {**tot, "por_asistente": lista, "con_google_analytics": ga_ok}
 
 
 # ---------------------------------------------------------------- fuente: Google Analytics 4
@@ -315,6 +353,19 @@ def observaciones(r: dict) -> list[str]:
         top = wa.get("productos_mas_preguntados") or []
         if top:
             obs.append("Los productos que más preguntan por WhatsApp: " + ", ".join(f"{x['nombre']} ({x['clics']})" for x in top[:3]) + ".")
+    ia = r.get("ia")
+    if ia:
+        v = ia["visitas"]
+        if v["actual"]:
+            top = ia["por_asistente"][0]
+            obs.append(f"{v['actual']} visitas llegaron desde asistentes de IA"
+                       + (f" ({ia['porcentaje_de_visitas']}% del total)" if ia.get("porcentaje_de_visitas") is not None else "")
+                       + f"; el que más manda es {top['ia']} ({top['visitas']})."
+                       + (f" Generaron {ia['pedidos']['actual']} pedidos y {ia['whatsapp']['actual']} contactos por WhatsApp."
+                          if ia["pedidos"]["actual"] or ia["whatsapp"]["actual"] else ""))
+        elif ia.get("con_google_analytics"):
+            obs.append("Ninguna visita llegó desde ChatGPT, Gemini, Perplexity u otra IA en el periodo: todavía no te recomiendan. "
+                       "Ayuda tener descripciones claras de productos, preguntas frecuentes y reseñas en Google.")
     cl = r.get("clarity")
     if cl and cl["sesiones"]:
         if cl["clics_enojo"]["sesiones_pct"] >= 3:
@@ -462,6 +513,15 @@ def resumen(db, dias: int = 30) -> dict:
     r["whatsapp"] = {**_comparar(wa, wa_ant, ("contactos",)), **{k: v for k, v in wa.items() if k != "contactos"}}
     vis = ((r.get("google_analytics") or {}).get("visitantes") or {}).get("actual")
     r["whatsapp"]["tasa_contacto"] = _pct(wa["contactos"], vis) if vis else None
+    try:
+        ia, ia_ant = datos_ia(db, p["desde"], p["hasta"], cred, prop), datos_ia(db, p["ant_desde"], p["ant_hasta"], cred, prop)
+    except Exception as e:  # que un error de Google no tire la sección: se muestra solo lo de la tienda
+        r["avisos"].append(f"Visitas desde IA (Google Analytics): {e}")
+        ia, ia_ant = datos_ia(db, p["desde"], p["hasta"]), datos_ia(db, p["ant_desde"], p["ant_hasta"])
+    r["ia"] = {**_comparar(ia, ia_ant, ("visitas", "visitantes", "pedidos", "ventas", "whatsapp")),
+               "por_asistente": ia["por_asistente"], "con_google_analytics": ia["con_google_analytics"]}
+    vis_tot = ((r.get("google_analytics") or {}).get("sesiones") or {}).get("actual")
+    r["ia"]["porcentaje_de_visitas"] = _pct(ia["visitas"], vis_tot) if vis_tot else None
     r["clarity"] = None
     if clarity.token(db) and clarity.proyecto_id(db):
         r["clarity"] = clarity.resumen_periodo(db, p["desde"], p["hasta"])
@@ -586,6 +646,19 @@ def a_markdown(r: dict) -> str:
         if wa["productos_mas_preguntados"]:
             L += ["", "| Producto más preguntado | Clics |", "|---|---|"]
             L += [f"| {x['sku']} {x['nombre']} | {x['clics']} |" for x in wa["productos_mas_preguntados"]]
+    ia = r.get("ia")
+    if ia:
+        L += ["", "## Visitas desde asistentes de IA (GEO)", ""]
+        for k, n in (("visitas", "Visitas"), ("pedidos", "Pedidos"), ("ventas", "Ventas MXN"), ("whatsapp", "Contactos por WhatsApp")):
+            x = ia[k]
+            L.append(f"- {n}: {x['actual']} (antes {x['anterior']}, {_c(x['cambio_pct'])})")
+        if ia.get("porcentaje_de_visitas") is not None:
+            L.append(f"- Porcentaje de todas las visitas: {ia['porcentaje_de_visitas']}%")
+        if not ia["con_google_analytics"]:
+            L.append("- (Sin Google Analytics: las visitas no están disponibles; pedidos y WhatsApp sí.)")
+        if ia["por_asistente"]:
+            L += ["", "| Asistente | Visitas | Pedidos | Ventas | WhatsApp |", "|---|---|---|---|---|"]
+            L += [f"| {x['ia']} | {x['visitas']} | {x['pedidos']} | {x['ventas']} | {x['whatsapp']} |" for x in ia["por_asistente"]]
     cl = r.get("clarity")
     if cl:
         L += ["", f"## Microsoft Clarity (cómo navegan; {cl['dias_con_datos']} días con datos)", "",
@@ -769,7 +842,8 @@ async def clic_whatsapp(request: Request, db=Depends(get_db)):
         return PlainTextResponse("", 204)
     ub = str(d.get("u", ""))[:20]
     c = ClicWhatsapp(ubicacion=ub if ub in UBICACIONES_WA else "sitio", ruta=str(d.get("ruta", ""))[:200],
-                     origen_canal=(leer_origen(request.cookies) or {}).get("canal", "")[:20])
+                     origen_canal=(leer_origen(request.cookies) or {}).get("canal", "")[:20],
+                     origen_fuente=(leer_origen(request.cookies) or {}).get("fuente", "")[:80])
     pid = str(d.get("id", ""))
     if pid.isdigit():
         prod = db.get(Producto, int(pid))

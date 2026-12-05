@@ -102,6 +102,11 @@ def en_lista(dimension: str, valores: list[str]) -> dict:
     return {"filter": {"fieldName": dimension, "inListFilter": {"values": valores}}}
 
 
+def coincide(dimension: str, regex: str) -> dict:
+    """Filtro por expresión regular (RE2) en una dimensión, p. ej. la fuente de la sesión."""
+    return {"filter": {"fieldName": dimension, "stringFilter": {"matchType": "PARTIAL_REGEXP", "value": regex}}}
+
+
 def limpiar_cache() -> None:
     _cache.clear()
     _tokens.clear()

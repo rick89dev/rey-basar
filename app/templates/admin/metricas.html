@@ -38,6 +38,7 @@
 {% set meta = r.meta %}
 {% set wa = r.whatsapp %}
 {% set cl = r.clarity %}
+{% set ia = r.ia %}
 <div class="res-cab">
   <h1>Métricas</h1>
   <p class="mt-lema">{{ r.lema }}</p>
@@ -65,6 +66,7 @@
   <div class="fz-tarjeta"><small>Seguidores en redes</small><b>{{ num(redes.seguidores_totales) }}</b><span>{% if redes.facebook %}Facebook {{ num(redes.facebook.seguidores) }}{% endif %}{% if redes.instagram %} · Instagram {{ num(redes.instagram.seguidores) }}{% endif %}</span></div>
   <div class="fz-tarjeta"><small>Vistas en redes</small><b>{{ num(redes.vistas_totales.actual) }}</b>{{ cambio(redes.vistas_totales.cambio_pct) }}<span>Facebook + Instagram</span></div>
   {% endif %}
+  <div class="fz-tarjeta"><small>Visitas desde IA</small><b>{{ num(ia.visitas.actual) if ia.con_google_analytics else '—' }}</b>{{ cambio(ia.visitas.cambio_pct) }}<span>ChatGPT, Gemini, Perplexity…{% if ia.porcentaje_de_visitas is not none %} · {{ ia.porcentaje_de_visitas }}% del total{% endif %}</span></div>
   {% if sc %}
   <div class="fz-tarjeta"><small>Clics desde Google</small><b>{{ num(sc.clics.actual) }}</b>{{ cambio(sc.clics.cambio_pct) }}<span>saliste {{ num(sc.impresiones.actual) }} veces en resultados</span></div>
   {% endif %}
@@ -106,6 +108,16 @@
   <div class="mt-scroll"><table class="mt-tabla"><thead><tr><th>Producto</th><th class="n">Clics</th></tr></thead><tbody>
   {% for x in wa.productos_mas_preguntados %}<tr><td><small>{{ x.sku }}</small> {{ x.nombre }}</td><td class="n">{{ x.clics }}</td></tr>{% endfor %}
   </tbody></table></div>{% endif %}
+</section>
+
+<section class="res-bloque" id="ia">
+  <h2>Visitas desde IA</h2>
+  <p class="ad-ayuda" style="margin:6px 0 10px">Gente que le preguntó algo a ChatGPT, Gemini, Perplexity, Copilot o Claude y entró a la tienda desde la respuesta. Si este número crece, las IA te están recomendando. Pedidos y WhatsApp se miden desde el 5 de diciembre de 2026.</p>
+  <div class="mt-scroll"><table class="mt-tabla"><thead><tr><th>Asistente</th><th class="n">Visitas</th><th class="n">Pedidos</th><th class="n">Ventas</th><th class="n">WhatsApp</th></tr></thead><tbody>
+  {% for x in ia.por_asistente %}<tr><td>{{ x.ia }}</td><td class="n">{{ x.visitas if ia.con_google_analytics else '—' }}</td><td class="n">{{ x.pedidos }}</td><td class="n">{{ x.ventas|pesos or '$0' }}</td><td class="n">{{ x.whatsapp }}</td></tr>
+  {% else %}<tr><td colspan="5">Todavía no llegan visitas desde asistentes de IA.</td></tr>{% endfor %}
+  {% if ia.por_asistente|length > 1 %}<tr><td><b>Total</b></td><td class="n"><b>{{ ia.visitas.actual if ia.con_google_analytics else '—' }}</b></td><td class="n"><b>{{ ia.pedidos.actual }}</b></td><td class="n"><b>{{ ia.ventas.actual|pesos or '$0' }}</b></td><td class="n"><b>{{ ia.whatsapp.actual }}</b></td></tr>{% endif %}
+  </tbody></table></div>
 </section>
 
 <section class="res-bloque">

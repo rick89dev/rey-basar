@@ -105,7 +105,7 @@ def _pedir(cliente: httpx.Client, metodo: str, ruta: str, **kw) -> dict:
         msg = (d.get("error") or {}).get("message") or f"Error {r.status_code}"
         if r.status_code in (401, 403):
             msg += (" — Revisa que la cuenta de servicio esté agregada como usuario en Merchant Center"
-                    " y que la API de Merchant esté habilitada en Google Cloud.")
+                    " con acceso de Administrador y que la API de Merchant esté habilitada en Google Cloud.")
         raise ErrorGoogle(msg)
     return d
 
@@ -128,6 +128,14 @@ def _fuente(db, cliente: httpx.Client, cid: str) -> str:
     guardada = _ajuste(db, "gmc_fuente")
     if guardada.startswith(f"accounts/{cid}/"):
         return guardada
+    # Google pide registrar una vez el proyecto de Cloud como "desarrollador" de la cuenta antes de
+    # usar la API (si no, responde AUTH_GCP_NOT_REGISTERED). La cuenta de servicio debe ser Administrador.
+    try:
+        _pedir(cliente, "POST", f"/accounts/v1/accounts/{cid}/developerRegistration:registerGcp",
+               json={"developerEmail": (credenciales(db) or {}).get("client_email", "")})
+    except ErrorGoogle as e:
+        if "already" not in str(e).lower() and "ya " not in str(e).lower():
+            raise
     d = _pedir(cliente, "POST", f"/datasources/v1/accounts/{cid}/dataSources", json={
         "displayName": "Rey Basar (admin)",
         "primaryProductDataSource": {"contentLanguage": IDIOMA, "feedLabel": ETIQUETA, "countries": [ETIQUETA]}})

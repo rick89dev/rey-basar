@@ -8,6 +8,8 @@ Cómo se decide, en este orden:
 1. Parámetros utm_* del enlace (los que pones tú en tus publicaciones y anuncios).
 2. Identificadores de clic de anuncios: fbclid (Meta), gclid (Google Ads), ttclid (TikTok).
 3. La página de donde viene (referer): facebook.com, instagram.com, google.com, etc.
+Los asistentes de IA (ChatGPT, Perplexity, Gemini, Copilot, Claude...) son su propio canal, "ia",
+con el nombre del asistente en la fuente (Admin → Métricas → Visitas desde IA).
 Si no hay nada de eso (escribió la dirección o abrió un enlace desde WhatsApp sin utm), no se
 toca lo que ya había; si nunca hubo nada, el pedido queda como "directo".
 """
@@ -22,7 +24,7 @@ DURACION = 60 * 60 * 24 * 30
 CANALES = {  # clave → nombre que se ve en el admin
     "facebook": "Facebook", "instagram": "Instagram", "tiktok": "TikTok", "google": "Google",
     "buscadores": "Otros buscadores", "whatsapp": "WhatsApp", "email": "Correo",
-    "otros_sitios": "Otros sitios", "directo": "Directo", "sin_dato": "Sin dato (pedidos anteriores)",
+    "ia": "Asistentes de IA (ChatGPT, Gemini…)", "otros_sitios": "Otros sitios", "directo": "Directo", "sin_dato": "Sin dato (pedidos anteriores)",
     "en_persona": "Venta en persona",
 }
 
@@ -35,6 +37,33 @@ _FUENTES = [  # (texto en utm_source o en el dominio de origen, canal)
     (("whatsapp", "wa", "wa.me"), "whatsapp"),
     (("bing", "yahoo", "duckduckgo", "ecosia", "yandex", "baidu"), "buscadores"),
 ]
+# Asistentes de IA (GEO, dic 2026). Van antes que Google y Bing: gemini.google.com no es "Google" y
+# copilot.microsoft.com no es "Bing". ChatGPT además pone ?utm_source=chatgpt.com en sus enlaces.
+IAS = [  # (texto en utm_source o en el dominio, nombre)
+    (("chatgpt", "openai"), "ChatGPT"),
+    (("perplexity",), "Perplexity"),
+    (("gemini.google", "bard.google", "gemini"), "Gemini"),
+    (("copilot.microsoft", "copilot.cloud.microsoft", "copilot"), "Copilot"),
+    (("claude.ai", "claude", "anthropic"), "Claude"),
+    (("meta.ai",), "Meta AI"),
+    (("deepseek",), "DeepSeek"),
+    (("grok.com", "grok", "x.ai"), "Grok"),
+    (("chat.mistral", "mistral"), "Le Chat (Mistral)"),
+    (("you.com", "phind", "kagi"), "Otros asistentes de IA"),
+]
+# Lo mismo para filtrar la fuente de sesión en Google Analytics (RE2, sin distinguir mayúsculas)
+IA_REGEX_GA = r"(?i)chatgpt|openai|perplexity|gemini|bard\.google|copilot|claude|anthropic|meta\.ai|deepseek|grok|mistral|you\.com|phind|kagi"
+
+
+def ia_de(texto: str) -> str:
+    """Nombre del asistente de IA si el texto (dominio o utm_source) es de uno; si no, ''."""
+    t = (texto or "").lower()
+    for claves, nombre in IAS:
+        if any(c in t for c in claves):
+            return nombre
+    return ""
+
+
 _PAGADO = {"cpc", "ppc", "paid", "pagado", "ads", "ad", "anuncio", "paid_social", "paidsocial", "display", "cpm"}
 _BOTS = re.compile(r"bot|crawl|spider|slurp|facebookexternalhit|preview|lighthouse", re.I)
 
@@ -55,6 +84,9 @@ def clasificar(query: str, referer: str, host: str) -> dict | None:
     ref_host = (urlparse(referer).hostname or "").lower().removeprefix("www.") if referer else ""
     propio = (host or "").lower().split(":")[0].removeprefix("www.")
     if utm["source"]:
+        ia = ia_de(utm["source"])
+        if ia:
+            return {"canal": "ia", "fuente": ia, "medio": "organico", "campana": utm["campaign"]}
         canal = _canal_de(utm["source"]) or "otros_sitios"
         if canal == "facebook" and "instagram" in ref_host:
             canal = "instagram"
@@ -68,6 +100,9 @@ def clasificar(query: str, referer: str, host: str) -> dict | None:
             medio = "organico" if param == "fbclid" else "pagado"
             return {"canal": canal, "fuente": ref_host or param, "medio": medio, "campana": ""}
     if ref_host and ref_host != propio and not ref_host.endswith("." + propio):
+        ia = ia_de(ref_host)
+        if ia:
+            return {"canal": "ia", "fuente": ia, "medio": "organico", "campana": ""}
         canal = _canal_de(ref_host) or "otros_sitios"
         return {"canal": canal, "fuente": ref_host[:80], "medio": "organico", "campana": ""}
     return None

@@ -823,6 +823,7 @@ class ClicWhatsapp(Base):
     nombre: Mapped[str] = mapped_column(String(200), default="")
     ruta: Mapped[str] = mapped_column(String(200), default="")
     origen_canal: Mapped[str] = mapped_column(String(20), default="")
+    origen_fuente: Mapped[str] = mapped_column(String(80), default="")  # p. ej. "ChatGPT" si llegó desde una IA
 
 
 class ClarityDia(Base):

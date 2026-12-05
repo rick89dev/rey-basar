@@ -56,6 +56,6 @@
     {% if verif %}<p class="ad-ayuda">✓ La portada de reybasar.mx ya lleva esta etiqueta. Regresa a Merchant Center y presiona <b>Verificar</b>.</p>{% endif %}
     <button class="btn-negro">GUARDAR</button>
   </form>
-  {% if correo %}<p class="ad-ayuda">En Merchant Center › Configuración › <b>Personas y acceso</b>, agrega como usuario a <code>{{ correo }}</code> con acceso <b>Estándar</b> (o Administrador). En Google Cloud (proyecto rey-basar) habilita la <b>Merchant API</b>.</p>{% endif %}
+  {% if correo %}<p class="ad-ayuda">En Merchant Center › Configuración › <b>Personas y acceso</b>, agrega como usuario a <code>{{ correo }}</code> con acceso de <b>Administrador</b> (Google lo exige para conectar la API). En Google Cloud (proyecto rey-basar) habilita la <b>Merchant API</b>.</p>{% endif %}
 </section>
 {% endblock %}
