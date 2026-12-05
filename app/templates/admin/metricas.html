@@ -49,9 +49,9 @@
   </div>
   <small>{{ r.periodo.desde }} a {{ r.periodo.hasta }}, comparado con {{ r.periodo_anterior.desde }} a {{ r.periodo_anterior.hasta }}</small>
 </div>
-{% if ok == 'conexion' %}<p class="ok">Conexión guardada ✓</p>{% elif ok == 'clave' %}<p class="ok">Listo ✓</p>{% elif ok == 'menciones' %}<p class="ok">Revisión de menciones en curso: tarda unos minutos. Recarga la página después ✓</p>{% elif ok == 'google' %}<p class="ok">Marcas de Google guardadas ✓</p>{% elif ok == 'actualizado' %}<p class="ok">Datos de Google actualizados ✓</p>{% endif %}
+{% if ok == 'menciones' %}<p class="ok">Revisión de menciones en curso: tarda unos minutos. Recarga la página después ✓</p>{% elif ok == 'google' %}<p class="ok">Marcas de Google guardadas ✓</p>{% elif ok == 'actualizado' %}<p class="ok">Datos de Google actualizados ✓</p>{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
-{% for a in r.avisos %}<p class="ad-ayuda">{{ a }} {% if not ga %}<a href="#conexion">Conectar</a>{% endif %}</p>{% endfor %}
+{% for a in r.avisos %}<p class="ad-ayuda">{{ a }} {% if not ga %}<a href="/admin/configuracion/google-analytics">Conectar</a>{% endif %}</p>{% endfor %}
 
 <section class="mt-tarjetas">
   <div class="fz-tarjeta"><small>Ventas</small><b>{{ t.ventas.actual|pesos or '$0' }}</b>{{ cambio(t.ventas.cambio_pct) }}<span>antes {{ t.ventas.anterior|pesos or '$0' }}</span></div>
@@ -202,7 +202,7 @@
   <div class="mt-scroll"><table class="mt-tabla"><thead><tr><th>Evento</th><th class="n">Veces</th></tr></thead><tbody>
   {% for e in meta.pixel.eventos %}<tr><td>{{ e.nombre }} <small>({{ e.evento }})</small></td><td class="n">{{ num(e.veces) }}</td></tr>{% endfor %}
   </tbody></table></div>{% endif %}
-  {% if meta.catalogo %}{% set c = meta.catalogo %}<p style="margin:12px 0 0;font-size:14px">Catálogo: <b>{{ c.productos }}</b> productos · {{ c.aprobados }} aprobados · {% if c.rechazados %}<b style="color:#c02b27">{{ c.rechazados }} rechazados</b>{% else %}0 rechazados{% endif %} · {{ c.en_revision }} en revisión. <a href="/admin/facebook">Sincronizar</a></p>{% endif %}
+  {% if meta.catalogo %}{% set c = meta.catalogo %}<p style="margin:12px 0 0;font-size:14px">Catálogo: <b>{{ c.productos }}</b> productos · {{ c.aprobados }} aprobados · {% if c.rechazados %}<b style="color:#c02b27">{{ c.rechazados }} rechazados</b>{% else %}0 rechazados{% endif %} · {{ c.en_revision }} en revisión. <a href="/admin/sincronizar">Sincronizar</a></p>{% endif %}
 </section>
 {% endif %}
 </div>
@@ -228,7 +228,7 @@
   {% endif %}
   {% if geo_claves.values()|select|list %}
   <form method="post" action="/admin/metricas/menciones/revisar" style="margin-top:12px"><button class="mini">Revisar ahora (esta semana)</button></form>
-  {% else %}<p class="ad-ayuda">Para la revisión automática agrega las claves en <a href="#conexion">Conexiones</a>.</p>{% endif %}
+  {% else %}<p class="ad-ayuda">Para la revisión automática agrega las claves en <a href="/admin/configuracion/menciones-ia">Configuración › Menciones en IA</a>.</p>{% endif %}
   <h3 style="margin:16px 0 6px;font-size:15px">Google (resúmenes con IA), a mano</h3>
   <p class="ad-ayuda" style="margin:0 0 8px">Busca cada pregunta en Google (de preferencia en una ventana de incógnito). Marca si el resumen con IA de arriba menciona a Rey Basar o lo enlaza.</p>
   <form method="post" action="/admin/metricas/menciones/google">
@@ -266,87 +266,8 @@
   <h2>Archivo para un agente de IA</h2>
   <p class="ad-ayuda" style="margin:6px 0 10px">Los mismos números, en un archivo fácil de leer para una IA (un agente de marketing puede leerlo y proponer qué hacer). Trae el periodo, la comparación con el periodo anterior, las observaciones y qué significa cada dato. Agrega <code>&amp;dias=7</code> o <code>&amp;dias=90</code> para otro periodo.</p>
   <p><a href="/admin/metricas.md?dias={{ dias }}" target="_blank" class="mini">Ver en Markdown</a> <a href="/admin/metricas.json?dias={{ dias }}" target="_blank" class="mini">Ver en JSON</a></p>
-  {% if url_agente %}
-  <p style="margin:12px 0 4px"><b>Enlace para el agente</b> <small>(no necesita entrar al admin; no lo compartas en público)</small></p>
-  <div class="mt-url"><input readonly value="{{ url_agente }}" onclick="this.select()" aria-label="Enlace Markdown"></div>
-  <div class="mt-url" style="margin-top:6px"><input readonly value="{{ url_agente_json }}" onclick="this.select()" aria-label="Enlace JSON"></div>
-  <form method="post" action="/admin/metricas/clave" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
-    <button class="mini">Generar otra clave</button><button class="mini" name="quitar" value="1">Desactivar enlace</button></form>
-  {% else %}
-  <form method="post" action="/admin/metricas/clave" style="margin-top:10px"><button class="btn-negro">CREAR ENLACE PARA EL AGENTE</button></form>
-  {% endif %}
+  <p class="ad-ayuda" style="margin:10px 0 0">El enlace secreto para un agente (sin entrar al admin) se crea en <a href="/admin/configuracion/agente-ia">Configuración › Agente de IA</a>.</p>
 </section>
 
-<section class="res-bloque" id="conexion">
-  <h2>Conexiones</h2>
-  {% if ga_correo %}<p class="ok" style="margin:6px 0 10px">Cuenta de servicio guardada: <b>{{ ga_correo }}</b></p>{% endif %}
-  <details {{ 'open' if not ga_guardado }}><summary>Cómo conectarlo (una sola vez)</summary>
-  <ol style="font-size:14px;line-height:1.5">
-    <li>En <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud</a> crea un proyecto (p. ej. «Rey Basar métricas») y activa la <b>Google Analytics Data API</b>.</li>
-    <li>En <b>IAM y administración → Cuentas de servicio</b> crea una cuenta, entra a ella, pestaña <b>Claves → Agregar clave → JSON</b>. Se descarga un archivo.</li>
-    <li>En <a href="https://analytics.google.com/" target="_blank" rel="noopener">Google Analytics</a> → Administrar → <b>Administración de acceso a la propiedad</b>, agrega el correo de la cuenta de servicio (termina en <i>iam.gserviceaccount.com</i>) con rol <b>Lector</b>.</li>
-    <li>En Analytics → Administrar → <b>Detalles de la propiedad</b> copia el <b>ID de la propiedad</b> (solo números; no es el G-MV81…).</li>
-    <li>Sube aquí el archivo JSON y pega el ID de la propiedad.</li>
-    <li><b>Search Console</b> (misma cuenta de servicio): habilita la <a href="https://console.cloud.google.com/apis/library/searchconsole.googleapis.com" target="_blank" rel="noopener">Google Search Console API</a> y en <a href="https://search.google.com/search-console" target="_blank" rel="noopener">Search Console</a> → Configuración → Usuarios y permisos agrega el correo de la cuenta de servicio con permiso <b>Restringido</b>.</li>
-    <li><b>Microsoft Clarity</b>: en <a href="https://clarity.microsoft.com/" target="_blank" rel="noopener">clarity.microsoft.com</a> crea un proyecto para reybasar.mx. Copia el <b>ID del proyecto</b> (Settings → Overview) y genera un token en <b>Settings → Data export → Generate new API token</b>. Pega ambos aquí.</li>
-    <li><b>Menciones en IA</b>: ChatGPT usa la clave de OpenAI del servidor (la de Marketing). Para Perplexity crea una clave en <a href="https://www.perplexity.ai/account/api" target="_blank" rel="noopener">perplexity.ai → API</a> (pide cargar saldo). Para Gemini crea una gratis en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. Pégalas aquí.</li>
-    <li><b>Facebook e Instagram</b>: en <a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noopener">Usuarios del sistema</a> → reybasar-sync → Asignar activos: la página de Facebook y la cuenta de Instagram (con «Ver estadísticas»). Luego genera un token nuevo con los permisos pages_show_list, pages_read_engagement, read_insights, instagram_basic, instagram_manage_insights, business_management, catalog_management y ads_read, y guárdalo en <a href="/admin/facebook">Catálogo de Facebook</a>.</li>
-  </ol></details>
-  <form method="post" action="/admin/metricas/conexion" enctype="multipart/form-data" class="ad-form">
-    <label>ID de la propiedad de GA4 <small>(solo números)</small>
-      <input name="propiedad" inputmode="numeric" value="{{ ga_prop }}" placeholder="Ej. 412345678"></label>
-    <label>Sitio en Search Console <small>(opcional; vacío = se detecta solo. Ej. sc-domain:reybasar.mx)</small>
-      <input name="gsc_sitio" value="{{ gsc_sitio }}" placeholder="Se detecta solo"></label>
-    <label>ID de la página de Facebook <small>(Facebook e Instagram usan el token de <a href="/admin/facebook">Catálogo de Facebook</a>)</small>
-      <input name="fb_pagina_id" inputmode="numeric" value="{{ fb_pagina }}"></label>
-    <label>Cuenta de Instagram <small>(la que se lee en Métricas)</small>
-      <select name="ig_cuenta_id">
-        <option value="">La ligada a la página de Facebook</option>
-        {% for c in cuentas_ig %}<option value="{{ c.id }}" {{ 'selected' if c.id == ig_elegida }}>@{{ c.usuario or c.id }}{% if c.seguidores is not none %} · {{ c.seguidores }} seguidores{% endif %} ({{ c.origen }})</option>{% endfor %}
-        {% if ig_elegida and ig_elegida not in cuentas_ig|map(attribute='id')|list %}<option value="{{ ig_elegida }}" selected>{{ ig_elegida }}</option>{% endif %}
-      </select></label>
-    <label>ID del proyecto de Microsoft Clarity <small>(carga Clarity en la tienda; vacío = no se carga)</small>
-      <input name="clarity_proyecto" value="{{ clarity_proyecto }}" placeholder="Ej. abcd1234ef" autocomplete="off"></label>
-    <label>Token de exportación de Clarity {% if clarity_token %}<small>(ya hay uno guardado; pega otro solo para reemplazarlo)</small>{% endif %}
-      <input name="clarity_token" type="password" value="" autocomplete="off" placeholder="{{ '••••••••' if clarity_token else 'Settings → Data export' }}"></label>
-    {% if clarity_token %}<label class="radio"><span><input type="checkbox" name="clarity_borrar" value="1"> Borrar el token de Clarity</span></label>{% endif %}
-    <label>Preguntas para las IA <small>(una por renglón, máximo 10; como las escribiría un cliente)</small>
-      <textarea name="geo_preguntas" rows="6">{{ geo_preguntas }}</textarea></label>
-    <p class="ad-ayuda" style="margin:0">ChatGPT: {{ 'usa la clave de OpenAI del servidor ✓' if openai_servidor else 'falta la clave de OpenAI en el servidor (OPENAI_API_KEY)' }}</p>
-    {% for k, n in (('perplexity', 'Perplexity'), ('gemini', 'Gemini')) %}
-    <label>Clave de API de {{ n }} {% if geo_claves[k] %}<small>(ya hay una guardada; pega otra solo para reemplazarla)</small>{% endif %}
-      <input name="geo_clave_{{ k }}" type="password" value="" autocomplete="off" placeholder="{{ '••••••••' if geo_claves[k] else 'Pega la clave' }}"></label>
-    {% if geo_claves[k] %}<label class="radio"><span><input type="checkbox" name="geo_borrar_{{ k }}" value="1"> Borrar la clave de {{ n }}</span></label>{% endif %}
-    {% endfor %}
-    <details><summary>Modelos de cada IA (avanzado)</summary>
-    {% for k in geo_modelos %}<label>{{ geo_nombres[k] }}<input name="geo_modelo_{{ k }}" value="{{ geo_modelos[k] }}"></label>{% endfor %}
-    </details>
-    <label>Archivo JSON de la cuenta de servicio {% if ga_guardado %}<small>(ya hay uno guardado; sube otro solo para reemplazarlo)</small>{% endif %}
-      <input type="file" name="archivo" accept=".json,application/json"></label>
-    {% if ga_guardado %}<label class="radio"><span><input type="checkbox" name="borrar" value="1"> Borrar la cuenta de servicio guardada</span></label>{% endif %}
-    <button class="btn-negro">GUARDAR</button>
-  </form>
-</section>
-<section class="res-bloque" id="diagnostico">
-  <h2>Diagnóstico de Meta</h2>
-  <p class="ad-ayuda" style="margin:6px 0 10px">Muestra qué responde Meta a cada consulta de Facebook e Instagram (últimos 7 días). Sirve para saber por qué un número sale en 0. No muestra el token.</p>
-  <a href="/admin/metricas/diagnostico#diagnostico" class="btn-negro" onclick="this.textContent='REVISANDO… (puede tardar)'">VER DIAGNÓSTICO</a>
-  {% if diag %}
-  <div style="margin-top:14px">{% for d in diag %}
-    <details {{ 'open' if d.estado != 200 }} style="border-top:1px solid #e3e3e3;padding:8px 0">
-      <summary><b>{{ d.prueba }}</b> · <span style="color:{{ '#4d7a12' if d.estado == 200 else '#c02b27' }}">{{ 'OK' if d.estado == 200 else 'Error ' ~ d.estado }}</span></summary>
-      <small style="color:#6b625b">{{ d.consulta }}</small>
-      <pre style="white-space:pre-wrap;word-break:break-word;background:#f7f5f2;padding:8px;font-size:12px;max-height:320px;overflow:auto">{{ d.texto }}</pre>
-    </details>{% endfor %}</div>
-  {% endif %}
-</section>
-{% if clarity_token %}
-<section class="res-bloque" id="clarity-crudo">
-  <h2>Diagnóstico de Clarity</h2>
-  <p class="ad-ayuda" style="margin:6px 0 10px">Lo que respondió Clarity en la última foto diaria (una por día; su API permite 10 consultas diarias).</p>
-  <a href="/admin/metricas/clarity#clarity-crudo" class="btn-negro">VER RESPUESTA DE CLARITY</a>
-  {% if clarity_crudo %}<pre style="white-space:pre-wrap;word-break:break-word;background:#f7f5f2;padding:8px;font-size:12px;max-height:420px;overflow:auto;margin-top:12px">{{ clarity_crudo }}</pre>{% endif %}
-</section>
-{% endif %}
 <p><small>Fuentes conectadas: {{ r.fuentes_conectadas|join(', ') }}. Próximamente: {{ r.fuentes_pendientes|join(', ') }}.</small></p>
 {% endblock %}

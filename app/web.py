@@ -119,10 +119,14 @@ def render(request: Request, nombre: str, status_code: int = 200, **ctx):
         ctx.setdefault("menu", menu_categorias(db))
         from .marca import marca_actual
         ctx.setdefault("M", marca_actual.get())
+        if ctx["M"].es_rb:  # GA4 y Tag Manager de Rey Basar: Admin › Configuración
+            from dataclasses import replace
+            from .claves import ga_id, gtm_id
+            ctx["M"] = replace(ctx["M"], ga=ga_id(), gtm=gtm_id())
         if ctx["M"].es_rb and nombre.split("/")[0] not in ("admin", "vendedor"):
             from .facebook_catalogo import pixel_id
             ctx.setdefault("FB_PIXEL", pixel_id(db))
-            from .google_merchant import verificacion  # etiqueta de verificación de Google (Admin → Google Shopping)
+            from .google_merchant import verificacion  # etiqueta de verificación de Google (Admin → Configuración → Search Console)
             ctx.setdefault("GOOGLE_VERIF", verificacion(db))
             from .clarity import proyecto_id
             ctx.setdefault("CLARITY", proyecto_id(db))

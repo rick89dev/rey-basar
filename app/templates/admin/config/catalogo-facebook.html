@@ -1,0 +1,9 @@
+<p class="cf-nota">Para mandar los productos usa <a href="/admin/sincronizar">Catálogo › Sincronizar catálogos</a>. Este mismo token lo usan <a href="/admin/configuracion/facebook-instagram">Facebook e Instagram</a> en Métricas.</p>
+<form method="post" action="/admin/configuracion/catalogo-facebook" class="ad-form">
+  <label>Número de catálogo <small>(Commerce Manager → el número que sale en la dirección)</small>
+    <input name="catalogo_id" inputmode="numeric" value="{{ cid }}"></label>
+  <label>Token <small>{% if token_mask %}(guardado: {{ token_mask }}; déjalo vacío para conservarlo){% else %}(Configuración del negocio → Usuarios del sistema → reybasar-sync → Generar token){% endif %}</small>
+    <input name="token" type="password" autocomplete="off" placeholder="{{ 'Pega un token nuevo para reemplazarlo' if token_mask else 'Pega aquí tu token' }}"></label>
+  {% if token_mask %}<label class="radio"><span><input type="checkbox" name="borrar_token" value="1"> Borrar el token guardado</span></label>{% endif %}
+  <button class="btn-negro">GUARDAR</button>
+</form>

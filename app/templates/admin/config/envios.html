@@ -1,14 +1,9 @@
-{% extends "admin/base.html" %}
-{% block contenido %}
-<div class="res-cab"><h1>Envío y pagos</h1></div>
-{% if ok %}<p class="ok">Guardado ✓ El checkout ya usa estos datos.</p>{% endif %}
 {% if prueba %}<div class="{{ 'ok' if prueba.ok else 'error' }}"><b>{{ prueba.mensaje }}</b>
   {% if prueba.paqueterias %}<br>Paqueterías habilitadas en tu cuenta:
   <ul>{% for n, servs in prueba.paqueterias %}<li><b>{{ n }}</b>{% if servs %}: {{ servs|join(', ') }}{% endif %}</li>{% endfor %}</ul>
   Usa esos nombres (en minúsculas) en "Paqueterías a cotizar".{% endif %}</div>{% endif %}
-<form method="post" action="/admin/pagos" class="ad-form pagos-form">
+<form method="post" action="/admin/configuracion/envios" class="ad-form pagos-form">
 <section class="res-bloque">
-  <h2>Envío</h2>
   <p class="ad-ayuda">Entrega local en <b>{{ cfg.ENTREGA_CIUDAD }}, {{ cfg.ENTREGA_ESTADO }}</b>: {{ local|pesos if local else 'gratis' }}, con pago contra entrega.
   Al resto del país el cliente elige paquetería y paga el precio exacto que cotiza Envia.com. Si Envia.com no está configurado o no responde, se cobra la tarifa fija de <b>{{ nacional|pesos }}</b>.
   {% if activo %}<br>✓ <b>Cotizador activo.</b>{% else %}<br>⚠️ <b>Cotizador apagado:</b> falta el token o la dirección de origen.{% endif %}</p>
@@ -40,13 +35,6 @@
       {% for x in ('kg', 'l', 'w', 'h') %}<td><input name="paq_{{ k }}_{{ x }}" type="number" min="0.01" step="0.01" value="{{ v[loop.index0]|round(2) }}"></td>{% endfor %}</tr>{% endfor %}</tbody>
   </table>
 </section>
-<section class="res-bloque">
-  <h2>Formas de pago</h2>
-  <p class="ad-ayuda"><b>Pago contra entrega</b>: solo se ofrece con entrega local. <b>Transferencia bancaria</b>: se ofrece en todo el país.</p>
-  <label>Instrucciones de transferencia bancaria <small>(el cliente las ve al elegir transferencia y en la confirmación de su pedido)</small>
-    <textarea name="transferencia" rows="6" placeholder="Banco: …&#10;Titular: …&#10;CLABE: …&#10;Número de tarjeta: …">{{ transferencia }}</textarea></label>
-  <button class="btn-negro">GUARDAR</button>
-</section>
+<button class="btn-negro">GUARDAR</button>
 </form>
-<form method="post" action="/admin/pagos/probar" class="pagos-probar"><button class="btn-negro-borde">PROBAR CONEXIÓN CON ENVIA.COM</button> <small>Guarda primero si cambiaste el token o el ambiente.</small></form>
-{% endblock %}
+<form method="post" action="/admin/configuracion/envios/probar" class="pagos-probar" style="margin-top:14px"><button class="btn-negro-borde">PROBAR CONEXIÓN CON ENVIA.COM</button> <small>Guarda primero si cambiaste el token o el ambiente.</small></form>

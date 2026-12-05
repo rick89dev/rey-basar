@@ -153,3 +153,26 @@ body.mg-login{display:flex;align-items:center;justify-content:center;min-height:
 .mg .reventa-campos{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:12px 0 6px}
 .mg .reventa-admin small{color:#666}
 @media (max-width:760px){.mg .reventa-campos{grid-template-columns:1fr}}
+
+/* Admin › Configuración: secciones a la izquierda (como Tiendas › Configuración de Magento) */
+.mg .cf{display:grid;grid-template-columns:260px 1fr;gap:24px;align-items:start}
+.mg .cf-menu{background:#fff;border:1px solid var(--mg-borde);position:sticky;top:76px}
+.mg .cf-grupo{border-bottom:1px solid var(--mg-borde);padding:6px 0 10px}
+.mg .cf-grupo:last-child{border-bottom:0}
+.mg .cf-grupo strong{display:block;padding:12px 18px 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mg-titulo)}
+.mg .cf-grupo a{display:block;padding:8px 18px 8px 26px;color:var(--mg-texto);font-size:14px;border-left:4px solid transparent}
+.mg .cf-grupo a:hover{background:#f0f0f0}
+.mg .cf-grupo a.activo{border-left-color:var(--mg-naranja);background:#f8f8f8;font-weight:600;color:#000}
+.mg .cf-cuerpo{min-width:0}
+.mg .cf-titulo{font-size:22px;font-weight:400;margin:0 0 14px}
+.mg .cf-cuerpo .ad-form:not(.pagos-form){display:flex;flex-direction:column;gap:14px;max-width:760px}
+.mg .cf-cuerpo .ad-form label{display:flex;flex-direction:column;gap:4px}
+.mg .cf-cuerpo .ad-form label.radio{flex-direction:row}
+.mg .cf-cuerpo .ad-form small{font-weight:400;color:#666}
+.mg .cf-cuerpo .ad-form .btn-negro{align-self:flex-start;padding:10px 22px}
+.mg .cf-nota{background:#fffbe6;border:1px solid #e8d48a;padding:10px 14px;font-size:14px;margin:0 0 14px;max-width:760px}
+.mg .cf-cuerpo details{font-size:14px;max-width:760px;margin:0 0 14px;background:#fff;border:1px solid var(--mg-borde);padding:10px 14px}
+.mg .cf-cuerpo details ol{line-height:1.5;margin:8px 0 0}
+.mg .cf-cuerpo pre{white-space:pre-wrap;word-break:break-word;background:#f7f5f2;padding:8px;font-size:12px;max-height:420px;overflow:auto}
+@media (max-width:900px){.mg .cf{grid-template-columns:1fr}.mg .cf-menu{position:static}}
+.mg .cf-cuerpo .mt-url{display:flex;gap:6px}.mg .cf-cuerpo .mt-url input{flex:1;min-width:0;font-family:monospace;font-size:13px}

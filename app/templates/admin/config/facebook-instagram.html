@@ -1,0 +1,31 @@
+<p class="cf-nota">Facebook e Instagram se leen con el token guardado en <a href="/admin/configuracion/catalogo-facebook">Catálogo de Facebook</a>.{% if not hay_token %} <b>Todavía no hay token.</b>{% endif %}</p>
+<details><summary>Permisos que necesita el token (una sola vez)</summary>
+<ol>
+  <li>En <a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noopener">Usuarios del sistema</a> → reybasar-sync → Asignar activos: la página de Facebook y la cuenta de Instagram (con «Ver estadísticas»).</li>
+  <li>Genera un token nuevo con los permisos pages_show_list, pages_read_engagement, read_insights, instagram_basic, instagram_manage_insights, business_management, catalog_management y ads_read.</li>
+  <li>Guárdalo en <a href="/admin/configuracion/catalogo-facebook">Catálogo de Facebook</a>.</li>
+</ol></details>
+<form method="post" action="/admin/configuracion/facebook-instagram" class="ad-form">
+  <label>ID de la página de Facebook
+    <input name="fb_pagina_id" inputmode="numeric" value="{{ fb_pagina }}"></label>
+  <label>Cuenta de Instagram <small>(la que se lee en Métricas)</small>
+    <select name="ig_cuenta_id">
+      <option value="">La ligada a la página de Facebook</option>
+      {% for c in cuentas_ig %}<option value="{{ c.id }}" {{ 'selected' if c.id == ig_elegida }}>@{{ c.usuario or c.id }}{% if c.seguidores is not none %} · {{ c.seguidores }} seguidores{% endif %} ({{ c.origen }})</option>{% endfor %}
+      {% if ig_elegida and ig_elegida not in cuentas_ig|map(attribute='id')|list %}<option value="{{ ig_elegida }}" selected>{{ ig_elegida }}</option>{% endif %}
+    </select></label>
+  <button class="btn-negro">GUARDAR</button>
+</form>
+<section class="res-bloque" id="diagnostico" style="margin-top:20px;max-width:760px">
+  <h2>Diagnóstico de Meta</h2>
+  <p class="ad-ayuda" style="margin:6px 0 10px">Muestra qué responde Meta a cada consulta de Facebook e Instagram (últimos 7 días). Sirve para saber por qué un número sale en 0. No muestra el token.</p>
+  <a href="/admin/configuracion/facebook-instagram/diagnostico#diagnostico" class="btn-negro" onclick="this.textContent='REVISANDO… (puede tardar)'">VER DIAGNÓSTICO</a>
+  {% if diag %}
+  <div style="margin-top:14px">{% for d in diag %}
+    <details {{ 'open' if d.estado != 200 }}>
+      <summary><b>{{ d.prueba }}</b> · <span style="color:{{ '#4d7a12' if d.estado == 200 else '#c02b27' }}">{{ 'OK' if d.estado == 200 else 'Error ' ~ d.estado }}</span></summary>
+      <small style="color:#6b625b">{{ d.consulta }}</small>
+      <pre>{{ d.texto }}</pre>
+    </details>{% endfor %}</div>
+  {% endif %}
+</section>

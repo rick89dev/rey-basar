@@ -207,11 +207,12 @@ def _texto_plantilla(piezas: list[Producto]) -> tuple[str, str]:
 
 
 async def texto_ia(piezas: list[Producto]) -> tuple[str, str]:
-    if not config.OPENAI_API_KEY:
+    from .claves import openai as clave_openai
+    if not clave_openai():
         return _texto_plantilla(piezas)
     try:
         from openai import AsyncOpenAI
-        cliente = AsyncOpenAI(api_key=config.OPENAI_API_KEY, timeout=45)
+        cliente = AsyncOpenAI(api_key=clave_openai(), timeout=45)
         r = await cliente.chat.completions.create(
             model=config.IA_MODELO, temperature=0.7,
             messages=[{"role": "system", "content": REGLAS.format(
@@ -444,7 +445,8 @@ async def parrilla(inicio: str = Form(""), yo: Usuario = Depends(solo_admin), db
     if primero <= datetime.now().date():
         primero = (datetime.now() + timedelta(days=1)).date()
     dias = [primero + timedelta(days=i) for i in range(DIAS_PARRILLA)]
-    hay_ia = bool(config.OPENAI_API_KEY)
+    from .claves import openai as clave_openai
+    hay_ia = bool(clave_openai())
 
     trabajos_productos = []
     piezas = _piezas_para_semana(db, DIAS_PARRILLA)

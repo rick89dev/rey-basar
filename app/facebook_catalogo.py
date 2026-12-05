@@ -1,4 +1,4 @@
-"""Admin → Catálogo de Facebook: manda los productos de Rey Basar al catálogo de Meta
+"""Admin → Catálogo → Sincronizar catálogos (ajustes en Configuración → Catálogo de Facebook): manda los productos de Rey Basar al catálogo de Meta
 (Commerce Manager) con el botón Sincronizar.
 
 Decisiones del usuario (4-dic-2026):
@@ -174,26 +174,13 @@ def _ctx(db, **extra):
                 disponibles=len(items), sin_foto=sin_foto, **extra)
 
 
-@router.get("", response_class=HTMLResponse)
-def pagina(request: Request, ok: int = 0, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    return render(request, "admin/facebook.html", ok=ok, resultado=None, **_ctx(db))
-
-
-@router.post("")
-async def guardar(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    f = await request.form()
-    guardar_ajuste(db, "fb_catalogo_id", re.sub(r"\D", "", str(f.get("catalogo_id", "")))[:30])
-    guardar_ajuste(db, "fb_pixel_id", re.sub(r"\D", "", str(f.get("pixel_id", "")))[:20])
-    nuevo = str(f.get("token", "")).strip()
-    if f.get("borrar_token"):
-        guardar_ajuste(db, "fb_catalogo_token", "")
-    elif nuevo:  # vacío = conservar el que ya está guardado
-        guardar_ajuste(db, "fb_catalogo_token", nuevo[:600])
-    db.commit()
-    return RedirectResponse("/admin/facebook?ok=1", 303)
+@router.get("")
+def pagina(yo: Usuario = Depends(solo_admin)):
+    """Dirección vieja: Sincronizar está en Catálogo › Sincronizar catálogos y los ajustes en Configuración."""
+    return RedirectResponse("/admin/sincronizar", 303)
 
 
 @router.post("/sincronizar", response_class=HTMLResponse)
 def boton_sincronizar(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    resultado = sincronizar(db)
-    return render(request, "admin/facebook.html", ok=0, resultado=resultado, **_ctx(db))
+    from .configuracion import pagina_sincronizar
+    return pagina_sincronizar(request, db, fb_resultado=sincronizar(db))

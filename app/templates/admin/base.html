@@ -18,7 +18,7 @@
   <a href="/admin" class="mg-logo"><img src="/static/img/logo-blanco-420.webp" alt="ReyBasar" width="130" height="34"></a>
   <nav>
     {{ item('/admin', 'Panel', 'panel', true) }}
-    {% set en_catalogo = ruta.startswith('/admin/producto') or ruta.startswith('/admin/nuevo') or ruta.startswith('/admin/categorias') or ruta.startswith('/admin/proveedores') or ruta.startswith('/admin/portada') %}
+    {% set en_catalogo = ruta.startswith('/admin/producto') or ruta.startswith('/admin/nuevo') or ruta.startswith('/admin/categorias') or ruta.startswith('/admin/proveedores') or ruta.startswith('/admin/portada') or ruta.startswith('/admin/sincronizar') %}
     <div class="mg-grupo {{ 'activo' if en_catalogo }}">
       <button type="button" class="mg-btn" onclick="mgGrupo(this)">{{ icono('productos') }}<span>Catálogo</span></button>
       <div class="mg-sub">
@@ -28,6 +28,7 @@
         <a href="/admin/categorias" class="{{ 'activo' if ruta.startswith('/admin/categorias') }}">Categorías</a>
         <a href="/admin/proveedores" class="{{ 'activo' if ruta.startswith('/admin/proveedores') }}">Proveedores</a>
         <a href="/admin/portada" class="{{ 'activo' if ruta.startswith('/admin/portada') }}">Carruseles de portada</a>
+        <a href="/admin/sincronizar" class="{{ 'activo' if ruta.startswith('/admin/sincronizar') }}">Sincronizar catálogos</a>
         <a href="/admin/productos?estado=revision" class="{{ 'activo' if request.query_params.get('estado') == 'revision' }}">En revisión</a>
         <a href="/admin/productos?estado=vendedores" class="{{ 'activo' if request.query_params.get('estado') == 'vendedores' }}">Productos de vendedores</a>
         <a href="/admin/productos?estado=consigna" class="{{ 'activo' if request.query_params.get('estado') == 'consigna' }}">Productos a consignación</a>
@@ -37,14 +38,12 @@
     {{ item('/admin/metricas', 'Métricas', 'metricas') }}
     {{ item('/admin/pedidos', 'Pedidos', 'pedidos') }}
     {{ item('/admin/apartados', 'Apartados', 'apartados') }}
-    {{ item('/admin/pagos', 'Envío y pagos', 'gastos') }}
     {{ item('/admin/vendedores', 'Vendedores', 'vendedores') }}
     {{ item('/admin/contratos', 'Contratos', 'contratos') }}
     {{ item('/admin/gastos', 'Gastos', 'gastos') }}
     {{ item('/admin/marketing', 'Marketing', 'marketing') }}
-    {{ item('/admin/facebook', 'Catálogo de Facebook', 'marketing') }}
-    {{ item('/admin/google-shopping', 'Google Shopping', 'marketing') }}
     {{ item('/admin/usuarios', 'Usuarios', 'usuarios') }}
+    {{ item('/admin/configuracion', 'Configuración', 'configuracion') }}
   </nav>
 </aside>
 <script>

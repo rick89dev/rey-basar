@@ -7,7 +7,7 @@ Funciona igual que el catálogo de Facebook (decisión del usuario, 4-dic-2026):
 - el número de cuenta de Merchant Center se captura aquí en el admin.
 
 Usa la API de Merchant (merchantapi.googleapis.com, v1) con la misma cuenta de servicio de
-Admin → Métricas (Ajuste ga4_credenciales). Esa cuenta debe estar agregada como usuario en
+Admin → Configuración → Google Analytics (Ajuste ga4_credenciales). Esa cuenta debe estar agregada como usuario en
 Merchant Center. La primera sincronización crea sola la fuente de datos "Rey Basar (admin)".
 """
 import json
@@ -115,7 +115,7 @@ def _cliente(db) -> tuple[httpx.Client, str]:
     if not cid:
         raise ErrorGoogle("Falta guardar el número de cuenta de Merchant Center.")
     if not cred:
-        raise ErrorGoogle("Falta la cuenta de servicio de Google (se captura en Admin → Métricas).")
+        raise ErrorGoogle("Falta la cuenta de servicio de Google (se captura en Admin → Configuración → Google Analytics).")
     try:
         tk = ga4._token(cred, ALCANCE)
     except ga4.ErrorGA as e:
@@ -240,30 +240,19 @@ def _ctx(db, **extra):
                 disponibles=len(items), sin_foto=sin_foto, **extra)
 
 
-@router.get("", response_class=HTMLResponse)
-def pagina(request: Request, ok: int = 0, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    return render(request, "admin/google_shopping.html", ok=ok, resultado=None, revision=None, **_ctx(db))
-
-
-@router.post("")
-async def guardar(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    f = await request.form()
-    nueva = re.sub(r"\D", "", str(f.get("cuenta", "")))[:20]
-    if nueva != cuenta(db):  # otra cuenta: su fuente de datos y sus productos son otros
-        guardar_ajuste(db, "gmc_fuente", "")
-        guardar_ajuste(db, "gmc_ids", "[]")
-    guardar_ajuste(db, "gmc_cuenta", nueva)
-    guardar_ajuste(db, "google_verificacion", _codigo_verificacion(str(f.get("verificacion", ""))))
-    db.commit()
-    return RedirectResponse("/admin/google-shopping?ok=1", 303)
+@router.get("")
+def pagina(yo: Usuario = Depends(solo_admin)):
+    """Dirección vieja: Sincronizar está en Catálogo › Sincronizar catálogos y los ajustes en Configuración."""
+    return RedirectResponse("/admin/sincronizar", 303)
 
 
 @router.post("/sincronizar", response_class=HTMLResponse)
 def boton_sincronizar(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    resultado = sincronizar(db)
-    return render(request, "admin/google_shopping.html", ok=0, resultado=resultado, revision=None, **_ctx(db))
+    from .configuracion import pagina_sincronizar
+    return pagina_sincronizar(request, db, gmc_resultado=sincronizar(db))
 
 
 @router.post("/estado", response_class=HTMLResponse)
 def boton_estado(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    return render(request, "admin/google_shopping.html", ok=0, resultado=None, revision=estado(db), **_ctx(db))
+    from .configuracion import pagina_sincronizar
+    return pagina_sincronizar(request, db, revision=estado(db))

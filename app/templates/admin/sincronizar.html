@@ -1,0 +1,55 @@
+{% extends "admin/base.html" %}
+{#- Catálogo › Sincronizar catálogos: manda los productos disponibles a Facebook/Instagram y a Google Shopping.
+    Los números de cuenta y tokens se capturan en Configuración. -#}
+{% macro sin_fotos(lista, donde) %}{% if lista %}
+  <details style="margin-top:12px"><summary>{{ lista|length }} producto{{ 's' if lista|length != 1 }} sin foto (no se mandan a {{ donde }})</summary>
+  <ul class="vf-lista">{% for p in lista %}
+    <li class="vf"><div class="vf-info"><b>{{ p.sku }}</b> · {{ p.nombre }}</div>
+      <div class="vf-acc"><a href="/admin/producto/{{ p.id }}" class="mini">Editar</a></div></li>{% endfor %}
+  </ul></details>{% endif %}{% endmacro %}
+{% macro resultado_de(res, donde, extra='') %}{% if res %}
+  {% if res.ok %}<p class="ok">Sincronizado ✓ {{ res.enviados }} producto{{ 's' if res.enviados != 1 }} enviados{% if res.borrados %} y {{ res.borrados }} quitados (ya no están disponibles){% endif %}.{{ extra }}</p>
+  {% elif res.mensaje %}<p class="error">{{ res.mensaje }}</p>
+  {% else %}<p class="error">Se enviaron {{ res.enviados }} productos, pero {{ donde }} rechazó algunos:</p>
+    <ul class="ad-ayuda">{% for e in res.errores %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+{% endif %}{% endmacro %}
+{% macro ultima(u) %}{% if u.fecha %}<br><small>Última sincronización: {{ u.fecha }} ({{ u.enviados }} enviados{% if u.borrados %}, {{ u.borrados }} quitados{% endif %}{% if u.errores %}, {{ u.errores|length }} con error{% endif %}).</small>{% endif %}{% endmacro %}
+{% block contenido %}
+<div class="res-cab"><h1>Sincronizar catálogos</h1></div>
+<p class="ad-ayuda">Cada vez que presionas <b>Sincronizar</b> se agregan los productos nuevos, se actualizan precio, fotos y descripción, y se quitan los vendidos o apartados. Los productos sin foto no se mandan porque Facebook y Google exigen imagen.</p>
+
+<section class="res-bloque" id="facebook">
+  <h2>Facebook e Instagram</h2>
+  {{ resultado_de(fb_resultado, 'Facebook') }}
+  <p>Hoy hay <b>{{ fb.disponibles }}</b> producto{{ 's' if fb.disponibles != 1 }} listo{{ 's' if fb.disponibles != 1 }} para mandar al catálogo de Meta (Commerce Manager).{{ ultima(fb.ultimo) }}</p>
+  {% if fb.cid and fb.token_mask %}
+  <form method="post" action="/admin/facebook/sincronizar" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='SINCRONIZANDO… (puede tardar un minuto)'">
+    <button class="btn-negro">SINCRONIZAR CON FACEBOOK</button></form>
+  {% else %}<p class="error">Falta el número de catálogo o el token: guárdalos en <a href="/admin/configuracion/catalogo-facebook">Configuración › Catálogo de Facebook</a>.</p>{% endif %}
+  {{ sin_fotos(fb.sin_foto, 'Facebook') }}
+</section>
+
+<section class="res-bloque" id="google">
+  <h2>Google Shopping</h2>
+  {{ resultado_de(gmc_resultado, 'Google', ' Google tarda unos minutos en revisarlos.') }}
+  <p>Hoy hay <b>{{ gm.disponibles }}</b> producto{{ 's' if gm.disponibles != 1 }} listo{{ 's' if gm.disponibles != 1 }} para mandar a Merchant Center (salen <b>gratis</b> en la pestaña Shopping de Google).{{ ultima(gm.ultimo) }}</p>
+  {% if gm.cid and gm.correo %}
+  <form method="post" action="/admin/google-shopping/sincronizar" style="display:inline" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='SINCRONIZANDO… (puede tardar un minuto)'">
+    <button class="btn-negro">SINCRONIZAR CON GOOGLE</button></form>
+  <form method="post" action="/admin/google-shopping/estado" style="display:inline" onsubmit="this.querySelector('button').disabled=true">
+    <button class="mini">Ver estado en Google</button></form>
+  {% elif not gm.correo %}<p class="error">Falta la cuenta de servicio de Google: súbela en <a href="/admin/configuracion/google-analytics">Configuración › Google Analytics</a>.</p>
+  {% else %}<p class="error">Falta el número de cuenta de Merchant Center: guárdalo en <a href="/admin/configuracion/google-shopping">Configuración › Google Shopping</a>.</p>{% endif %}
+  {% if revision %}
+  <div style="margin-top:14px">
+  {% if revision.mensaje %}<p class="error">{{ revision.mensaje }}</p>
+  {% else %}
+  <p><b>{{ revision.aprobados }}</b> de {{ revision.total }} producto{{ 's' if revision.total != 1 }} aprobado{{ 's' if revision.total != 1 }} para salir en Google.{% if revision.total and not revision.aprobados %} <small>(Si acabas de sincronizar, espera unos minutos; también revisa que en Merchant Center estén listos el envío y la política de devoluciones.)</small>{% endif %}</p>
+  {% if revision.problemas %}<p class="ad-ayuda">Problemas que reporta Google:</p>
+  <ul class="ad-ayuda">{% for texto, ids in revision.problemas %}<li><b>{{ texto }}</b> — {{ ids|length }} producto{{ 's' if ids|length != 1 }}{% if ids|length <= 5 %}: {{ ids|join(', ') }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% endif %}
+  </div>
+  {% endif %}
+  {{ sin_fotos(gm.sin_foto, 'Google') }}
+</section>
+{% endblock %}

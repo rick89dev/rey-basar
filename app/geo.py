@@ -4,7 +4,7 @@ Cada semana (el lunes, desde el bucle de main.py) se hacen las mismas preguntas 
 su API, con búsqueda web activada, y se anota si la respuesta menciona a la tienda y si la enlaza.
 Google (resúmenes con IA del buscador) no tiene API: el admin lo marca a mano en Métricas.
 
-Todo es configurable en Admin → Métricas → Conexiones: las preguntas (una por renglón), las claves
+Todo es configurable en Admin → Configuración → Menciones en IA: las preguntas (una por renglón), las claves
 de Perplexity y Gemini (OpenAI usa la clave del servidor, la misma de Marketing) y el modelo de cada
 una (los nombres cambian seguido; si uno deja de existir se cambia ahí, sin tocar código).
 Las respuestas se leen de forma tolerante (se juntan todos los textos y enlaces que traiga el JSON)
@@ -55,7 +55,8 @@ def modelo(db, ia: str) -> str:
 
 def clave(db, ia: str) -> str:
     if ia == "chatgpt":
-        return config.OPENAI_API_KEY
+        from .claves import openai as clave_openai
+        return clave_openai()
     return _ajuste(db, f"geo_clave_{ia}").strip()
 
 
@@ -102,7 +103,7 @@ def _post(url: str, cuerpo: dict, headers: dict) -> dict:
         if r.status_code in (401, 403):
             msg = "la clave no es válida o no tiene permiso. " + str(msg)
         elif r.status_code == 404:
-            msg = "ese modelo ya no existe; cámbialo en Conexiones. " + str(msg)
+            msg = "ese modelo ya no existe; cámbialo en Configuración › Menciones en IA. " + str(msg)
         raise ErrorGeo(f"Error {r.status_code}: {str(msg)[:220]}")
     return d
 

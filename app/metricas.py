@@ -18,7 +18,6 @@ Pensado para reusarse con otros negocios: los datos de conexión viven en Ajuste
 import hmac
 import json
 import re
-import secrets
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 
@@ -419,7 +418,7 @@ def datos_meta(db, p: dict, avisos: list) -> tuple[dict | None, dict | None]:
     from .facebook_catalogo import catalogo_id, pixel_id, token
     tk = token(db)
     if not tk:
-        avisos.append("Facebook e Instagram no están conectados: falta el token en Admin → Catálogo de Facebook.")
+        avisos.append("Facebook e Instagram no están conectados: falta el token en Admin → Configuración → Catálogo de Facebook.")
         return None, None
     pagina = re.sub(r"\D", "", _ajuste(db, "fb_pagina_id", PAGINA_FB_DEFECTO)) or PAGINA_FB_DEFECTO
     redes, salud = {}, {}
@@ -434,7 +433,7 @@ def datos_meta(db, p: dict, avisos: list) -> tuple[dict | None, dict | None]:
     except meta_metricas.ErrorMeta as e:
         avisos.append(f"Facebook respondió con error: {e}")
         ig_id = ""
-    ig_id = re.sub(r"\D", "", _ajuste(db, "ig_cuenta_id")) or ig_id  # la elegida en Conexiones manda
+    ig_id = re.sub(r"\D", "", _ajuste(db, "ig_cuenta_id")) or ig_id  # la elegida en Configuración manda
     if ig_id:
         try:
             ig, ig_ant = (meta_metricas.instagram(tk, ig_id, p["desde"], p["hasta"]),
@@ -718,91 +717,17 @@ def _clave(db) -> str:
     return _ajuste(db, "metricas_clave_agente").strip()
 
 
-def _meta_conexion(db) -> tuple[str, str]:
-    from .facebook_catalogo import token
-    return token(db), re.sub(r"\D", "", _ajuste(db, "fb_pagina_id", PAGINA_FB_DEFECTO)) or PAGINA_FB_DEFECTO
-
-
 def _ctx(request: Request, db, dias: int, **extra):
+    """Solo reportes: los ajustes (conexiones, claves, enlace del agente) viven en Admin › Configuración."""
     r = resumen(db, dias)
-    tk, pagina = _meta_conexion(db)
-    try:
-        cuentas_ig = meta_metricas.cuentas_instagram(tk, pagina) if tk else []
-    except Exception:
-        cuentas_ig = []
-    cred, prop = conexion_ga(db)
-    clave = _clave(db)
-    base = str(request.base_url).rstrip("/")
-    if request.headers.get("x-forwarded-proto") == "https":
-        base = base.replace("http://", "https://", 1)
-    return dict(r=r, dias=r["periodo"]["dias"], periodos=PERIODOS, ga_prop=prop,
-                ga_correo=cred["client_email"] if cred else "", ga_guardado=bool(_ajuste(db, "ga4_credenciales").strip()),
-                gsc_sitio=_ajuste(db, "gsc_sitio"), fb_pagina=_ajuste(db, "fb_pagina_id", PAGINA_FB_DEFECTO),
-                cuentas_ig=cuentas_ig, ig_elegida=_ajuste(db, "ig_cuenta_id"), diag=extra.pop("diag", None),
-                clarity_proyecto=clarity.proyecto_id(db), clarity_token=bool(clarity.token(db)),
-                clarity_crudo=extra.pop("clarity_crudo", ""),
-                geo_preguntas="\n".join(geo.preguntas(db)), geo_claves={ia: bool(geo.clave(db, ia)) for ia in geo.IAS_AUTO},
-                geo_modelos={ia: geo.modelo(db, ia) for ia in geo.IAS_AUTO}, geo_nombres=geo.NOMBRES,
-                geo_semana=geo.lunes().isoformat(), openai_servidor=bool(config.OPENAI_API_KEY),
-                url_agente=f"{base}/metricas/agente.md?clave={clave}" if clave else "",
-                url_agente_json=f"{base}/metricas/agente.json?clave={clave}" if clave else "", **extra)
+    return dict(r=r, dias=r["periodo"]["dias"], periodos=PERIODOS,
+                geo_claves={ia: bool(geo.clave(db, ia)) for ia in geo.IAS_AUTO}, geo_nombres=geo.NOMBRES,
+                geo_preguntas="\n".join(geo.preguntas(db)), clarity_proyecto=clarity.proyecto_id(db), geo_semana=geo.lunes().isoformat(), **extra)
 
 
 @router.get("", response_class=HTMLResponse)
 def pagina(request: Request, dias: int = 30, ok: str = "", yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     return render(request, "admin/metricas.html", ok=ok, error="", **_ctx(request, db, dias))
-
-
-@router.post("/conexion", response_class=HTMLResponse)
-async def guardar_conexion(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    f = await request.form()
-    prop = re.sub(r"\D", "", str(f.get("propiedad", "")))[:20]
-    texto = str(f.get("credenciales", "")).strip()
-    archivo = f.get("archivo")
-    if archivo is not None and hasattr(archivo, "read"):
-        contenido = (await archivo.read())[:20000]
-        if contenido:
-            texto = contenido.decode("utf-8", "ignore").strip()
-    if texto:
-        try:
-            ga4.leer_credenciales(texto)
-        except ga4.ErrorGA as e:
-            return render(request, "admin/metricas.html", ok="", error=str(e), **_ctx(request, db, 30))
-        guardar_ajuste(db, "ga4_credenciales", texto)
-    if f.get("borrar"):
-        guardar_ajuste(db, "ga4_credenciales", "")
-    guardar_ajuste(db, "ga4_propiedad", prop)
-    guardar_ajuste(db, "gsc_sitio", str(f.get("gsc_sitio", "")).strip()[:120])
-    guardar_ajuste(db, "fb_pagina_id", re.sub(r"\D", "", str(f.get("fb_pagina_id", "")))[:30])
-    guardar_ajuste(db, "ig_cuenta_id", re.sub(r"\D", "", str(f.get("ig_cuenta_id", "")))[:30])
-    # Microsoft Clarity: el ID va en la etiqueta de la tienda; el token solo para leer su API
-    guardar_ajuste(db, "clarity_proyecto", re.sub(r"[^a-z0-9]", "", str(f.get("clarity_proyecto", "")).strip().lower())[:20])
-    tok_cl = str(f.get("clarity_token", "")).strip()
-    if tok_cl:
-        guardar_ajuste(db, "clarity_token", tok_cl[:2000])
-    if f.get("clarity_borrar"):
-        guardar_ajuste(db, "clarity_token", "")
-    # Menciones en IA: preguntas, claves y modelos (vacío = el de fábrica)
-    if "geo_preguntas" in f:
-        lineas = [x.strip()[:300] for x in str(f.get("geo_preguntas", "")).splitlines() if x.strip()][:geo.MAX_PREGUNTAS]
-        guardar_ajuste(db, "geo_preguntas", "\n".join(lineas))
-    for ia in ("perplexity", "gemini"):
-        k = str(f.get(f"geo_clave_{ia}", "")).strip()
-        if k:
-            guardar_ajuste(db, f"geo_clave_{ia}", k[:500])
-        if f.get(f"geo_borrar_{ia}"):
-            guardar_ajuste(db, f"geo_clave_{ia}", "")
-    for ia in geo.IAS_AUTO:
-        if f"geo_modelo_{ia}" in f:
-            m = re.sub(r"[^\w.\-/:]", "", str(f.get(f"geo_modelo_{ia}", "")))[:80]
-            guardar_ajuste(db, f"geo_modelo_{ia}", "" if m == geo.MODELOS_DEFECTO[ia] else m)
-    db.commit()
-    if tok_cl:  # primera foto en cuanto se guarda (si aún no hay una de ayer)
-        err = clarity.tomar_foto(db)
-        guardar_ajuste(db, "clarity_error", err[:300])
-        db.commit()
-    _limpiar()
-    return RedirectResponse("/admin/metricas?ok=conexion#conexion", 303)
 
 
 def _limpiar() -> None:
@@ -811,29 +736,16 @@ def _limpiar() -> None:
     meta_metricas.limpiar_cache()
 
 
-@router.get("/diagnostico", response_class=HTMLResponse)
-def diagnostico_meta(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    tk, pagina = _meta_conexion(db)
-    if not tk:
-        diag = [{"prueba": "Token", "consulta": "", "estado": 0, "respuesta": {"error": "No hay token guardado en Catálogo de Facebook."}}]
-    else:
-        cuentas = meta_metricas.cuentas_instagram(tk, pagina)
-        ig = re.sub(r"\D", "", _ajuste(db, "ig_cuenta_id")) or (cuentas[0]["id"] if cuentas else "")
-        diag = meta_metricas.diagnostico(tk, pagina, ig)
-    for d in diag:
-        d["texto"] = json.dumps(d["respuesta"], ensure_ascii=False, indent=1)[:2500]
-    return render(request, "admin/metricas.html", ok="", error="", **_ctx(request, db, 30, diag=diag))
+@router.get("/diagnostico")
+def diagnostico_meta(yo: Usuario = Depends(solo_admin)):
+    """Dirección vieja: el diagnóstico vive en Configuración › Facebook e Instagram."""
+    return RedirectResponse("/admin/configuracion/facebook-instagram/diagnostico#diagnostico", 303)
 
 
-@router.get("/clarity", response_class=HTMLResponse)
-def diagnostico_clarity(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    """Respuesta original de Clarity de la última foto (para revisar si cambió algo)."""
-    crudo = clarity.crudo_ultimo(db)
-    try:
-        crudo = json.dumps(json.loads(crudo), ensure_ascii=False, indent=1)[:6000] if crudo else "Todavía no hay fotos de Clarity."
-    except ValueError:
-        pass
-    return render(request, "admin/metricas.html", ok="", error="", **_ctx(request, db, 30, clarity_crudo=crudo))
+@router.get("/clarity")
+def diagnostico_clarity(yo: Usuario = Depends(solo_admin)):
+    """Dirección vieja: el diagnóstico vive en Configuración › Microsoft Clarity."""
+    return RedirectResponse("/admin/configuracion/clarity/diagnostico#clarity-crudo", 303)
 
 
 @router.post("/menciones/revisar")
@@ -858,14 +770,6 @@ async def menciones_google(request: Request, yo: Usuario = Depends(solo_admin), 
 def actualizar(yo: Usuario = Depends(solo_admin)):
     _limpiar()
     return RedirectResponse("/admin/metricas?ok=actualizado", 303)
-
-
-@router.post("/clave")
-async def clave_agente(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    f = await request.form()
-    guardar_ajuste(db, "metricas_clave_agente", "" if f.get("quitar") else secrets.token_urlsafe(24))
-    db.commit()
-    return RedirectResponse("/admin/metricas?ok=clave#agente", 303)
 
 
 @router_agente.get("/admin/metricas.json")

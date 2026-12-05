@@ -36,10 +36,10 @@
 {% set ga_local = request.url.hostname in ('localhost', '127.0.0.1') %}
 {% set medir = ga_local or not staff %}
 {% set ga = M.ga if medir else '' %}{% set gtm = M.gtm if medir else '' %}
-{#- Pixel de Meta (Admin › Catálogo de Facebook): solo en Rey Basar. Manda las mismas visitas, carritos y
+{#- Pixel de Meta (Admin › Configuración › Pixel de Meta): solo en Rey Basar. Manda las mismas visitas, carritos y
     compras que GA4, con el SKU (RB-0001) que también usa el catálogo de Facebook. -#}
 {% set px = FB_PIXEL if (medir and M.es_rb) else '' %}
-{#- Microsoft Clarity (Admin › Métricas › Conexiones): grabaciones y mapas de calor, solo en Rey Basar. -#}
+{#- Microsoft Clarity (Admin › Configuración › Microsoft Clarity): grabaciones y mapas de calor, solo en Rey Basar. -#}
 {% set cl = CLARITY if (medir and M.es_rb) else '' %}
 {#- Tag Manager, Clarity y el Pixel de Meta se descargan 2.5 s después de que carga la página (o en cuanto
     la persona toca, teclea o desliza): así no frenan la primera carga. Mientras tanto sus colas (dataLayer,

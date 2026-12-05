@@ -310,15 +310,8 @@ def _ctx_admin(db, **extra):
                 paquetes=envia.paquetes(db), activo=envia.activo(db), **extra)
 
 
-@router.get("/admin/pagos", response_class=HTMLResponse)
-def admin_pagos(request: Request, ok: int = 0, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    return render(request, "admin/pagos.html", ok=ok, prueba=None, **_ctx_admin(db))
-
-
-@router.post("/admin/pagos")
-async def admin_pagos_guardar(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    f = await request.form()
-    envia.guardar_ajuste(db, AJUSTE_TRANSFERENCIA, str(f.get("transferencia", "")).strip()[:2000])
+def guardar_envios(db, f) -> None:
+    """Admin › Configuración › Envíos: Envia.com, dirección de origen y paquete típico por categoría."""
     nuevo_token = str(f.get("envia_token", "")).strip()
     if f.get("borrar_token"):
         envia.guardar_ajuste(db, "envia_token", "")
@@ -334,10 +327,9 @@ async def admin_pagos_guardar(request: Request, yo: Usuario = Depends(solo_admin
     for k, _ in config.CATEGORIAS:
         paq[k] = [envia._num(f.get(f"paq_{k}_{x}")) or d for x, d in zip(("kg", "l", "w", "h"), envia.paquetes(db)[k])]
     envia.guardar_ajuste(db, "envia_paquetes", json.dumps(paq))
-    db.commit()
-    return RedirectResponse("/admin/pagos?ok=1", 303)
 
 
-@router.post("/admin/pagos/probar", response_class=HTMLResponse)
-def admin_pagos_probar(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    return render(request, "admin/pagos.html", ok=0, prueba=envia.probar(db), **_ctx_admin(db))
+@router.get("/admin/pagos")
+def admin_pagos(yo: Usuario = Depends(solo_admin)):
+    """Dirección vieja: ahora vive en Admin › Configuración › Envíos."""
+    return RedirectResponse("/admin/configuracion/envios", 303)

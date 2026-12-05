@@ -1,6 +1,6 @@
 """Lectura de Facebook, Instagram, Pixel y catálogo de Meta para Admin → Métricas (fase 2, dic 2026).
 
-Usa el MISMO token del usuario del sistema que ya se capturó en Admin → Catálogo de Facebook
+Usa el MISMO token del usuario del sistema que ya se capturó en Admin → Configuración → Catálogo de Facebook
 (Ajuste fb_catalogo_token). Para leer estadísticas, ese usuario del sistema necesita en
 Configuración del negocio:
 - la página de Facebook y la cuenta de Instagram asignadas como activos (con permiso de ver estadísticas);

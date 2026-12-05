@@ -82,10 +82,11 @@ def _explicar(e):
 
 
 def _cliente():
-    if not config.OPENAI_API_KEY:
-        raise SinClave("Falta la clave de OpenAI en el servidor (OPENAI_API_KEY).")
+    from .claves import openai as clave_openai
+    if not clave_openai():
+        raise SinClave("Falta la clave de OpenAI (Admin › Configuración › Menciones en IA).")
     from openai import OpenAI
-    return OpenAI(api_key=config.OPENAI_API_KEY, timeout=240, max_retries=4)
+    return OpenAI(api_key=clave_openai(), timeout=240, max_retries=4)
 
 
 def _telefono() -> str:

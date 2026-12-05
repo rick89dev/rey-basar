@@ -1,0 +1,12 @@
+<p class="cf-nota">Para mandar los productos usa <a href="/admin/sincronizar">Catálogo › Sincronizar catálogos</a>.</p>
+{% if correo %}<details><summary>Permisos que pide Google (una sola vez)</summary>
+<ol>
+  <li>En Merchant Center › Configuración › <b>Personas y acceso</b>, agrega como usuario a <code>{{ correo }}</code> con acceso de <b>Administrador</b>.</li>
+  <li>En Google Cloud (proyecto rey-basar) habilita la <b>Merchant API</b>.</li>
+</ol></details>
+{% else %}<p class="error">Falta la cuenta de servicio de Google. Súbela en <a href="/admin/configuracion/google-analytics">Google Analytics</a> (es la misma).</p>{% endif %}
+<form method="post" action="/admin/configuracion/google-shopping" class="ad-form">
+  <label>Número de cuenta de Merchant Center <small>(el número que sale arriba a la derecha en merchants.google.com)</small>
+    <input name="cuenta" inputmode="numeric" value="{{ cid }}" placeholder="Ej. 5123456789"></label>
+  <button class="btn-negro">GUARDAR</button>
+</form>
