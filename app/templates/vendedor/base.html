@@ -36,8 +36,16 @@
         <a href="/vendedor/otros/comision" class="{{ 'activo' if ruta == '/vendedor/otros/comision' }}">Mayor comisión</a>
       </div>
     </div>
-    <a href="/vendedor/pedidos" class="{{ 'activo' if ruta.startswith('/vendedor/pedidos') }}">{{ icono('pedidos') }}<span>Pedidos</span></a>
-    <a href="/vendedor/apartados" class="{{ 'activo' if ruta.startswith('/vendedor/apartados') }}">{{ icono('apartados') }}<span>Apartados</span></a>
+    {% set en_ordenes = ruta.startswith('/vendedor/ordenes') or ruta.startswith('/vendedor/pedidos') or ruta.startswith('/vendedor/apartados') %}
+    <div class="mg-grupo {{ 'activo' if en_ordenes }}">
+      <button type="button" class="mg-btn" onclick="mgGrupo(this)">{{ icono('ordenes') }}<span>Órdenes</span></button>
+      <div class="mg-sub">
+        <div class="mg-sub-cab"><strong>Órdenes</strong><button type="button" aria-label="Cerrar" onclick="mgGrupo(null)">×</button></div>
+        <a href="/vendedor/ordenes" class="{{ 'activo' if ruta.startswith('/vendedor/ordenes') }}">Órdenes</a>
+        <a href="/vendedor/pedidos" class="{{ 'activo' if ruta.startswith('/vendedor/pedidos') }}">Pedidos</a>
+        <a href="/vendedor/apartados" class="{{ 'activo' if ruta.startswith('/vendedor/apartados') }}">Apartados</a>
+      </div>
+    </div>
     <a href="/vendedor/gastos" class="{{ 'activo' if ruta.startswith('/vendedor/gastos') }}">{{ icono('gastos') }}<span>Mis gastos</span></a>
   </nav>
 </aside>

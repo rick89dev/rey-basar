@@ -1,0 +1,78 @@
+{% extends layout or "admin/base.html" %}
+{% block contenido %}
+{% set B = B or "/admin" %}
+<style>
+.or-filtros select,.or-filtros input[type=date]{flex:0 0 auto}
+.or-tipo{display:inline-block;font-size:12px;padding:2px 7px;border:1px solid #999;white-space:nowrap}
+.or-tipo.linea{border-color:#1c64f2;color:#1c64f2}.or-tipo.fuera{border-color:#000;color:#000}
+.or-tipo.apartado{border-color:#1faa53;color:#1a7f3f}.or-tipo.devolucion{border-color:#c62828;color:#c62828}
+.ad-tabla tr.or-devol td{background:#fdecec}.or-neg{color:#c62828}
+.or-prod{max-width:280px}.or-prod small{color:#666}
+.or-pag{display:flex;gap:6px;align-items:center;justify-content:flex-end;margin:12px 0}
+.or-pag a,.or-pag span{padding:6px 12px;border:1px solid #ccc;background:#fff}.or-pag span.on{background:#000;color:#fff;border-color:#000}
+</style>
+<h1>Órdenes</h1>
+<p class="ad-ayuda">Todas las ventas en una lista: pedidos en línea, ventas por fuera de la plataforma{% if not v %} (las que registras desde el producto){% endif %} y apartados liquidados. Las devoluciones salen en rojo y restan.{% if v %} Solo ves las ventas de tus productos.{% endif %}</p>
+
+<section class="finanzas finanzas-res">
+  <div class="fz-tarjeta"><small>Ventas</small><b>{{ totales.ordenes }}</b><span>{{ total_filas }} fila(s) con este filtro</span></div>
+  <div class="fz-tarjeta"><small>Vendido</small><b>{{ '−' if totales.vendido < 0 }}{{ (totales.vendido|abs)|pesos }}</b><span>{% if totales.devoluciones %}ya descontadas {{ totales.devoluciones|pesos }} en devoluciones{% else %}sin pedidos cancelados{% endif %}</span></div>
+  <div class="fz-tarjeta {{ 'verde' if totales.ganancia > 0 }}"><small>Ganancia</small><b>{{ '−' if totales.ganancia < 0 }}{{ (totales.ganancia|abs)|pesos }}</b><span>de las ventas con costo capturado</span></div>
+  <div class="fz-tarjeta"><small>Por cobrar</small><b>{{ totales.por_cobrar|pesos }}</b><span>pedidos confirmados o entregados sin pago</span></div>
+</section>
+
+<form class="ad-filtros or-filtros" method="get">
+  <input name="q" value="{{ q }}" placeholder="Buscar folio, cliente, teléfono o producto">
+  <select name="periodo" aria-label="Fechas" onchange="document.getElementById('orRango').style.display=this.value==='rango'?'contents':'none';if(this.value!=='rango')this.form.submit()">
+    {% for k, n in periodos %}<option value="{{ k }}" {{ 'selected' if periodo == k }}>{{ n }}</option>{% endfor %}
+  </select>
+  <span id="orRango" style="display:{{ 'contents' if periodo == 'rango' else 'none' }}">
+    <input type="date" name="desde" value="{{ desde }}" aria-label="Desde">
+    <input type="date" name="hasta" value="{{ hasta }}" aria-label="Hasta">
+  </span>
+  <select name="tipo" aria-label="Tipo" onchange="this.form.submit()">
+    <option value="">Todos los tipos</option>
+    {% for k, n in tipos %}<option value="{{ k }}" {{ 'selected' if tipo == k }}>{{ n }}</option>{% endfor %}
+  </select>
+  <select name="estado" aria-label="Estado del pedido" onchange="this.form.submit()">
+    <option value="">Todos (sin cancelados)</option>
+    {% for k, n in estados %}<option value="{{ k }}" {{ 'selected' if estado == k }}>Pedidos: {{ n|lower }}</option>{% endfor %}
+  </select>
+  {% if not v %}<select name="vendedor" aria-label="Vendedor" onchange="this.form.submit()">
+    <option value="">Todos los vendedores</option>
+    <option value="rb" {{ 'selected' if vendedor == 'rb' }}>Rey Basar</option>
+    {% for x in vendedores %}<option value="{{ x.id }}" {{ 'selected' if vendedor == x.id|string }}>{{ x.nombre }}</option>{% endfor %}
+  </select>{% endif %}
+  <button class="btn-negro">BUSCAR</button>
+  {% if params %}<a href="{{ B }}/ordenes" class="btn-negro-borde">LIMPIAR</a>{% endif %}
+</form>
+
+{% if ordenes %}
+<table class="ad-tabla">
+  <thead><tr><th>Folio</th><th>Fecha</th><th>Tipo</th><th>Cliente</th><th>Productos</th>{% if not v %}<th>Vendedor</th>{% endif %}<th>Total</th><th>Ganancia</th><th>Estado</th></tr></thead>
+  <tbody>
+  {% for o in ordenes %}
+  <tr class="{{ 'or-devol' if o.tipo == 'devolucion' }}" {% if o.url %}onclick="location='{{ o.url }}'" style="cursor:pointer"{% endif %}>
+    <td>{% if o.url %}<a href="{{ o.url }}"><b>{{ o.folio }}</b></a>{% else %}<b>{{ o.folio }}</b>{% endif %}</td>
+    <td>{{ o.fecha.strftime('%d/%m/%Y') }}<br><small>{{ o.fecha.strftime('%H:%M') }}</small></td>
+    <td><span class="or-tipo {{ o.tipo }}">{{ o.tipo_nombre }}</span></td>
+    <td>{% if o.cliente %}{{ o.cliente }}<br><small>{{ o.telefono }}</small>{% else %}<small>{{ 'En persona' if o.tipo == 'fuera' else '—' }}</small>{% endif %}</td>
+    <td class="or-prod">{{ o.productos[:3]|join(', ') }}{% if o.productos|length > 3 %} <small>y {{ o.productos|length - 3 }} más</small>{% endif %}{% if o.nota %}<br><small>{{ o.nota }}</small>{% endif %}</td>
+    {% if not v %}<td>{{ o.vendedores|join(', ') or '—' }}</td>{% endif %}
+    <td class="{{ 'or-neg' if o.total < 0 }}"><b>{{ '−' if o.total < 0 }}{{ (o.total|abs)|pesos }}</b><br><small>{{ o.piezas|abs }} pieza(s)</small></td>
+    <td>{% if o.ganancia is not none %}<span class="{{ 'or-neg' if o.ganancia < 0 }}">{{ '−' if o.ganancia < 0 }}{{ (o.ganancia|abs)|pesos }}</span>{% else %}<small>—</small>{% endif %}</td>
+    <td><span class="estado {{ o.estado }}">{{ o.estado_nombre }}</span>
+      {% if o.pago == 'Pagado' %}<br><span class="estado pagado">Pagado</span>{% elif o.pago %}<br><span class="estado sinpago">Sin pago</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if paginas > 1 %}
+<nav class="or-pag">
+  {% if pagina > 1 %}<a href="?{{ params|urlencode }}&pagina={{ pagina - 1 }}">‹ Anterior</a>{% endif %}
+  <span class="on">{{ pagina }} de {{ paginas }}</span>
+  {% if pagina < paginas %}<a href="?{{ params|urlencode }}&pagina={{ pagina + 1 }}">Siguiente ›</a>{% endif %}
+</nav>
+{% endif %}
+{% else %}<div class="vacio"><img src="/static/img/conejo-300.webp" alt=""><p>No hay ventas {{ 'con este filtro' if params else 'todavía' }}.</p></div>{% endif %}
+{% endblock %}

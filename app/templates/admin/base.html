@@ -36,8 +36,16 @@
       </div>
     </div>
     {{ item('/admin/metricas', 'Métricas', 'metricas') }}
-    {{ item('/admin/pedidos', 'Pedidos', 'pedidos') }}
-    {{ item('/admin/apartados', 'Apartados', 'apartados') }}
+    {% set en_ordenes = ruta.startswith('/admin/ordenes') or ruta.startswith('/admin/pedidos') or ruta.startswith('/admin/apartados') %}
+    <div class="mg-grupo {{ 'activo' if en_ordenes }}">
+      <button type="button" class="mg-btn" onclick="mgGrupo(this)">{{ icono('ordenes') }}<span>Órdenes</span></button>
+      <div class="mg-sub">
+        <div class="mg-sub-cab"><strong>Órdenes</strong><button type="button" aria-label="Cerrar" onclick="mgGrupo(null)">×</button></div>
+        <a href="/admin/ordenes" class="{{ 'activo' if ruta.startswith('/admin/ordenes') }}">Órdenes</a>
+        <a href="/admin/pedidos" class="{{ 'activo' if ruta.startswith('/admin/pedidos') }}">Pedidos</a>
+        <a href="/admin/apartados" class="{{ 'activo' if ruta.startswith('/admin/apartados') }}">Apartados</a>
+      </div>
+    </div>
     {{ item('/admin/vendedores', 'Vendedores', 'vendedores') }}
     {{ item('/admin/contratos', 'Contratos', 'contratos') }}
     {{ item('/admin/gastos', 'Gastos', 'gastos') }}
