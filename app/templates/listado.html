@@ -35,7 +35,7 @@
     {% endif %}
   </div>
   {% if productos %}
-  <div class="grid-listado">{% for p in productos %}{{ tarjeta(p, 'desc' if p.descuento_pct else '') }}{% endfor %}</div>
+  <div class="grid-listado">{% for p in productos %}{{ tarjeta(p, 'desc' if p.descuento_pct else '', loop.index <= 2) }}{% endfor %}</div>
   {% else %}
   <div class="vacio">
     <img src="/static/img/conejo-300.webp" alt="">

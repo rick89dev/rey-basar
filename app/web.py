@@ -42,6 +42,28 @@ def foto_categoria(clave: str, ancho: int = 900) -> str:
             f"?w={ancho}&q=60&fit=crop&auto=format")
 
 
+def _miniatura(url: str | None, ancho: int) -> str | None:
+    """/media/<nombre>.jpg -> /media/<nombre>-<ancho>.webp si esa copia existe (fotos subidas antes no la tienen)."""
+    from .catalogo import ruta_miniatura
+    if not url or not url.startswith("/media/") or "/" in url[7:]:
+        return None
+    ruta = ruta_miniatura(url[7:], ancho)
+    return f"/media/{ruta.name}" if ruta.exists() else None
+
+
+def foto_mini(url: str | None, ancho: int = 400) -> str | None:
+    """La foto en tamaño chico para tarjetas y miniaturas; si no hay copia, la original."""
+    return _miniatura(url, ancho) or url
+
+
+def foto_srcset(url: str | None) -> str:
+    """srcset con las copias de 400 y 800px y la original (1600px). Vacío si la foto no tiene copias."""
+    chica, media = _miniatura(url, 400), _miniatura(url, 800)
+    if not chica or not media:
+        return ""
+    return f"{chica} 400w, {media} 800w, {url} 1600w"
+
+
 def _version(nombre: str) -> str:
     """Huella del archivo estático: cambia sola cuando cambia el archivo (rompe la caché del navegador)."""
     import hashlib
@@ -56,7 +78,7 @@ ASSET_V = {"css": _version("rb.css"), "js": _version("rb.js"), "mg": _version("a
 
 templates.env.filters["pesos"] = pesos
 templates.env.globals.update(ASSET_V=ASSET_V, cfg=config, CATEGORIAS=CATEGORIAS, SUBCATEGORIAS=SUBCATEGORIAS, quote=quote,
-                             foto_categoria=foto_categoria, dict=dict)
+                             foto_categoria=foto_categoria, foto_mini=foto_mini, foto_srcset=foto_srcset, dict=dict)
 
 
 def get_db():

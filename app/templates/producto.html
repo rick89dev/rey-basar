@@ -28,13 +28,13 @@
   <div class="pdp-in">
     <div class="galeria" id="galeria">
       <div class="galeria-principal">
-        {% for f in p.fotos %}<img src="{{ f.url }}" alt="{{ p.nombre }}" data-i="{{ loop.index0 }}" {% if not loop.first %}hidden{% endif %}>{% else %}<img src="/static/img/conejo-300.webp" alt="" class="sin-foto">{% endfor %}
+        {% for f in p.fotos %}{% set ss = foto_srcset(f.url) %}<img src="{{ foto_mini(f.url, 800) }}"{% if ss %} srcset="{{ ss }}" sizes="(max-width:480px) 100vw, 440px"{% endif %} alt="{{ p.nombre }}" data-i="{{ loop.index0 }}" width="440" height="550" {% if loop.first %}fetchpriority="high"{% else %}loading="lazy" hidden{% endif %}>{% else %}<img src="/static/img/conejo-300.webp" alt="" class="sin-foto">{% endfor %}
         {% if p.fotos|length > 1 %}
         <button class="gal-flecha izq" aria-label="Anterior">‹</button><button class="gal-flecha der" aria-label="Siguiente">›</button>
         {% endif %}
       </div>
       {% if p.fotos|length > 1 %}
-      <div class="miniaturas">{% for f in p.fotos %}<button data-i="{{ loop.index0 }}" class="{{ 'on' if loop.first }}"><img src="{{ f.url }}" alt=""></button>{% endfor %}</div>
+      <div class="miniaturas">{% for f in p.fotos %}<button type="button" data-i="{{ loop.index0 }}" class="{{ 'on' if loop.first }}" aria-label="Ver foto {{ loop.index }} de {{ loop.length }}"><img src="{{ foto_mini(f.url, 400) }}" alt="" loading="lazy" width="64" height="80"></button>{% endfor %}</div>
       {% endif %}
     </div>
     <div class="pdp-info">

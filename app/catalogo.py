@@ -12,6 +12,7 @@ from .config import CATEGORIA_NOMBRE, MEDIA_DIR
 from .db import Foto, Producto, dinero
 
 MAX_LADO = 1600
+MINIATURAS = (400, 800)  # copias WebP para tarjetas y galería: <nombre>-400.webp y <nombre>-800.webp
 
 
 def slugify(texto: str) -> str:
@@ -45,7 +46,33 @@ def guardar_imagen(datos: bytes) -> str:
     else:
         nombre += ".jpg"
         img.save(MEDIA_DIR / nombre, quality=88, optimize=True)
+    guardar_miniaturas(img, nombre)
     return nombre
+
+
+def ruta_miniatura(nombre: str, ancho: int) -> Path:
+    return MEDIA_DIR / f"{Path(nombre).stem}-{ancho}.webp"
+
+
+def guardar_miniaturas(img: Image.Image, nombre: str) -> None:
+    """Copias WebP chicas de la foto (el original de 1600px pesa 300-400 KB y en una tarjeta se ve de ~200px)."""
+    for ancho in MINIATURAS:
+        copia = img.copy()
+        copia.thumbnail((ancho, ancho * 2))  # limita el ancho; las fotos verticales conservan su proporción
+        copia.save(ruta_miniatura(nombre, ancho), "WEBP", quality=80, method=6)
+
+
+def generar_miniaturas(nombre: str) -> bool:
+    """Crea las miniaturas que falten de una foto ya guardada. Devuelve True si creó alguna."""
+    if "/" in nombre or not (MEDIA_DIR / nombre).exists():
+        return False
+    if all(ruta_miniatura(nombre, a).exists() for a in MINIATURAS):
+        return False
+    img = Image.open(MEDIA_DIR / nombre)
+    if img.mode not in ("RGB", "RGBA"):
+        img = img.convert("RGB")
+    guardar_miniaturas(img, nombre)
+    return True
 
 
 def normalizar_categoria(categoria: str, sub: str | None = "") -> tuple[str, str]:
@@ -126,6 +153,8 @@ def eliminar(db: Session, p: Producto) -> None:
 def _borrar_archivo(nombre: str) -> None:
     if "/" not in nombre:
         Path(MEDIA_DIR / nombre).unlink(missing_ok=True)
+        for ancho in MINIATURAS:
+            ruta_miniatura(nombre, ancho).unlink(missing_ok=True)
 
 
 def en_catalogo_de(vid: int):
