@@ -24,7 +24,7 @@
 <link rel="preload" href="/static/fonts/TitilliumWeb-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/TitilliumWeb-Bold.woff2" as="font" type="font/woff2" crossorigin>
 {% if M.es_rb %}<script type="application/ld+json">
-{"@context":"https://schema.org","@type":"Organization","name":"ReyBasar","url":"{{ request.base_url }}","logo":"{{ request.base_url }}static/img/logo-negro.png","telephone":"{{ cfg.TELEFONO }}","sameAs":["{{ cfg.FACEBOOK }}","{{ cfg.INSTAGRAM }}","{{ cfg.TIKTOK }}"]}
+{"@context":"https://schema.org","@type":"Organization","name":"ReyBasar","url":"{{ request.base_url }}","logo":"{{ request.base_url }}static/img/logo-negro.png","image":"{{ request.base_url }}static/img/logo-negro.png","address":{"@type":"PostalAddress","streetAddress":"Encino 23, Col. Villa Santiago","addressLocality":"Cuernavaca","addressRegion":"Morelos","postalCode":"62306","addressCountry":"MX"},"telephone":"{{ cfg.TELEFONO }}","sameAs":["{{ cfg.FACEBOOK }}","{{ cfg.INSTAGRAM }}","{{ cfg.TIKTOK }}"]}
 </script>{% endif %}
 {% if M.es_rb and request.url.path == '/' %}<script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebSite","name":"Rey Basar","alternateName":["ReyBasar","Rey Basar Online"],"url":"{{ request.base_url }}"}
