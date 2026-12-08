@@ -719,8 +719,9 @@ def _clave(db) -> str:
 
 def _ctx(request: Request, db, dias: int, **extra):
     """Solo reportes: los ajustes (conexiones, claves, enlace del agente) viven en Admin › Configuración."""
+    from . import salud  # aquí para evitar import circular
     r = resumen(db, dias)
-    return dict(r=r, dias=r["periodo"]["dias"], periodos=PERIODOS,
+    return dict(r=r, dias=r["periodo"]["dias"], periodos=PERIODOS, medicion=salud.revisar(db, r),
                 geo_claves={ia: bool(geo.clave(db, ia)) for ia in geo.IAS_AUTO}, geo_nombres=geo.NOMBRES,
                 geo_preguntas="\n".join(geo.preguntas(db)), clarity_proyecto=clarity.proyecto_id(db), geo_semana=geo.lunes().isoformat(), **extra)
 
@@ -731,9 +732,11 @@ def pagina(request: Request, dias: int = 30, ok: str = "", yo: Usuario = Depends
 
 
 def _limpiar() -> None:
+    from . import salud
     ga4.limpiar_cache()
     gsc.limpiar_cache()
     meta_metricas.limpiar_cache()
+    salud.limpiar_cache()
 
 
 @router.get("/diagnostico")
@@ -746,6 +749,15 @@ def diagnostico_meta(yo: Usuario = Depends(solo_admin)):
 def diagnostico_clarity(yo: Usuario = Depends(solo_admin)):
     """Dirección vieja: el diagnóstico vive en Configuración › Microsoft Clarity."""
     return RedirectResponse("/admin/configuracion/clarity/diagnostico#clarity-crudo", 303)
+
+
+@router.post("/diagnosticar")
+async def diagnosticar(request: Request, yo: Usuario = Depends(solo_admin)):
+    """«Diagnosticar ahora»: borra lo guardado en memoria y vuelve a revisar cada servicio en este momento."""
+    f = await request.form()
+    dias = int(f.get("dias") or 30) if str(f.get("dias") or "30").isdigit() else 30
+    _limpiar()
+    return RedirectResponse(f"/admin/metricas?dias={dias}&ok=diagnostico#medicion", 303)
 
 
 @router.post("/menciones/revisar")

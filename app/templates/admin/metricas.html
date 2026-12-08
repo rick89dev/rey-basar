@@ -28,6 +28,15 @@
 .mt-tabla td.n,.mt-tabla th.n{text-align:right;white-space:nowrap}
 .mt-mini{display:inline-block;height:8px;background:#eb5202;vertical-align:middle;margin-right:6px}
 .mt-obs li{margin:0 0 6px}
+.mt-medicion h2 small{font-size:13px;font-weight:600;margin-left:6px}
+.mt-mal{color:#c02b27}.mt-bien{color:#4d7a12}
+.mt-med-item{margin:8px 0}
+.mt-falta{background:#fffbbb;color:#41362f;border-left:4px solid #e2b007;padding:10px 14px}
+.mt-medicion details{margin-top:10px}
+.mt-medicion summary{cursor:pointer;font-weight:600}
+.mt-med-cab{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.mt-med-cab h2{margin:0}
+.mt-nota{font-size:13px;color:#6b625b;margin:10px 0 0}
 .mt-url{display:flex;gap:6px}.mt-url input{flex:1;min-width:0;font-family:monospace;font-size:13px}
 .mt-scroll{overflow-x:auto}
 </style>
@@ -49,8 +58,21 @@
   </div>
   <small>{{ r.periodo.desde }} a {{ r.periodo.hasta }}, comparado con {{ r.periodo_anterior.desde }} a {{ r.periodo_anterior.hasta }}</small>
 </div>
-{% if ok == 'menciones' %}<p class="ok">Revisión de menciones en curso: tarda unos minutos. Recarga la página después ✓</p>{% elif ok == 'google' %}<p class="ok">Marcas de Google guardadas ✓</p>{% elif ok == 'actualizado' %}<p class="ok">Datos de Google actualizados ✓</p>{% endif %}
+{% if ok == 'menciones' %}<p class="ok">Revisión de menciones en curso: tarda unos minutos. Recarga la página después ✓</p>{% elif ok == 'google' %}<p class="ok">Marcas de Google guardadas ✓</p>{% elif ok == 'actualizado' %}<p class="ok">Datos de Google actualizados ✓</p>{% elif ok == 'diagnostico' %}<p class="ok">Diagnóstico listo: revisé cada servicio en este momento ✓</p>{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if medicion %}{% set mal = medicion|selectattr('estado', 'equalto', 'corregir')|list %}{% set falta = medicion|selectattr('estado', 'equalto', 'falta')|list %}{% set bien = medicion|selectattr('estado', 'equalto', 'ok')|list %}
+<section class="res-bloque mt-medicion" id="medicion">
+  <div class="mt-med-cab">
+    <h2>¿Estamos midiendo bien? {% if mal or falta %}<small class="mt-mal">{{ (mal + falta)|length }} por resolver</small>{% else %}<small class="mt-bien">todo funcionando ✓</small>{% endif %}</h2>
+    <form method="post" action="/admin/metricas/diagnosticar" style="margin:0" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='REVISANDO…'">
+      <input type="hidden" name="dias" value="{{ dias }}"><button class="btn-negro">DIAGNOSTICAR AHORA</button></form>
+  </div>
+  {% for m in mal %}<p class="error mt-med-item"><b>Corrige {{ m.nombre }}:</b> {{ m.detalle }}{% if m.enlace %} <a href="{{ m.enlace }}">Ir a configurar ›</a>{% endif %}</p>{% endfor %}
+  {% for m in falta %}<p class="mt-falta mt-med-item"><b>Te falta configurar {{ m.nombre }}:</b> {{ m.detalle }}{% if m.enlace %} <a href="{{ m.enlace }}">Ir a configurar ›</a>{% endif %}</p>{% endfor %}
+  {% if bien %}<details {{ 'open' if not (mal or falta) }}><summary>Funcionando ({{ bien|length }})</summary>
+    <ul class="mt-obs">{% for m in bien %}<li><b class="mt-bien">✓ {{ m.nombre }}</b>: {{ m.detalle }}</li>{% endfor %}</ul></details>{% endif %}
+  <p class="mt-nota">Se revisa al abrir esta página (cada 10 minutos) o al momento con «Diagnosticar ahora». Tus visitas y clics con la sesión del admin abierta no se cuentan.</p>
+</section>{% endif %}
 {% for a in r.avisos %}<p class="ad-ayuda">{{ a }} {% if not ga %}<a href="/admin/configuracion/google-analytics">Conectar</a>{% endif %}</p>{% endfor %}
 
 <section class="mt-tarjetas">
