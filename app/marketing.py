@@ -23,7 +23,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
-from . import config, marketing_ia, marketing_img
+from . import config, marketing_ia, marketing_img, meta_publicar
 from .admin_extra import solo_admin
 from .db import ESTADOS_PUBLICACION, Producto, Publicacion, SessionLocal, Usuario
 from .web import get_db, o404, render
@@ -31,6 +31,8 @@ from .web import get_db, o404, render
 router = APIRouter(prefix="/admin/marketing")
 MAX_PIEZAS = 4
 BASE_HASHTAGS = "#ReyBasar #Cuernavaca #Morelos"
+BASE_HASHTAGS_IG = "#ReyBasar #Cuernavaca #Morelos #BazarEnLinea #RopaSeminueva #ModaCircular #CompraVenta #SegundaMano"
+REDES = (("fb", "Facebook"), ("ig", "Instagram"))
 
 
 def _volver(pid: int | None = None, **q) -> RedirectResponse:
@@ -158,7 +160,7 @@ def cargar_campana(db) -> int:
             continue
         db.add(Publicacion(tipo="campana", titulo=titulo, encabezado=enc, subtitulo=sub, orden=orden,
                            texto=texto.format(sitio=sitio, telefono=_telefono()),
-                           hashtags=f"{BASE_HASHTAGS} {tags}",
+                           hashtags=f"{BASE_HASHTAGS} {tags}", hashtags_ig=f"{BASE_HASHTAGS_IG} {tags}",
                            imagen=marketing_img.tarjeta(enc, sub)))
         nuevas += 1
     db.commit()
@@ -178,10 +180,22 @@ Te paso los datos reales de 1 a 4 piezas. Devuelve:
   pedirla en el enlace que te paso (o en {sitio} si son varias) y recordando que son piezas únicas.
   Como máximo 2 emojis en todo el texto. No pongas hashtags en el texto.
 - hashtags: de 5 a 8 hashtags en español, separados por espacio, relevantes a las piezas. Incluye
-  siempre #ReyBasar y #Cuernavaca."""
+  siempre #ReyBasar y #Cuernavaca.
+- texto_ig: la misma publicación para Instagram, con los mismos datos y reglas, pero SIN enlaces (en
+  Instagram no se pueden abrir): termina con "Link en la bio 👆" y el WhatsApp {telefono}.
+- hashtags_ig: de 10 a 15 hashtags en español para Instagram; siempre #ReyBasar y #Cuernavaca."""
 
-ESQUEMA = {"type": "object", "additionalProperties": False, "required": ["texto", "hashtags"],
-           "properties": {"texto": {"type": "string"}, "hashtags": {"type": "string"}}}
+ESQUEMA = {"type": "object", "additionalProperties": False, "required": ["texto", "hashtags", "texto_ig", "hashtags_ig"],
+           "properties": {"texto": {"type": "string"}, "hashtags": {"type": "string"},
+                          "texto_ig": {"type": "string"}, "hashtags_ig": {"type": "string"}}}
+
+
+def con_base(tags: str, limite: int) -> str:
+    """Hashtags en un renglón, siempre con #ReyBasar y #Cuernavaca."""
+    for base in ("#Cuernavaca", "#ReyBasar"):
+        if base.lower() not in (tags or "").lower():
+            tags = f"{base} {tags or ''}".strip()
+    return " ".join(tags.split())[:limite]
 
 
 def _datos_pieza(p: Producto) -> dict:
@@ -191,7 +205,7 @@ def _datos_pieza(p: Producto) -> dict:
             "enlace": f"{config.SITIO_URL}/producto/{p.slug}"}
 
 
-def _texto_plantilla(piezas: list[Producto]) -> tuple[str, str]:
+def _texto_plantilla(piezas: list[Producto]) -> tuple[str, str, str, str]:
     """Sin clave de OpenAI (o si falla): un texto sencillo y correcto con los datos reales."""
     sitio = config.SITIO_URL
     renglones = []
@@ -203,10 +217,13 @@ def _texto_plantilla(piezas: list[Producto]) -> tuple[str, str]:
     texto = ("Nuevo en ReyBasar:\n\n" if len(piezas) > 1 else "") + "\n".join(renglones) + \
         f"\n\nSon piezas únicas: cuando se van, se van.\nPíde{'la' if len(piezas) == 1 else 'las'} en {destino} " \
         f"o por WhatsApp al {_telefono()}."
-    return texto, f"{BASE_HASHTAGS} #RopaSeminueva #ModaCircular"
+    texto_ig = ("Nuevo en ReyBasar:\n\n" if len(piezas) > 1 else "") + "\n".join(renglones) + \
+        f"\n\nSon piezas únicas: cuando se van, se van.\nLink en la bio 👆 o por WhatsApp al {_telefono()}."
+    return texto, f"{BASE_HASHTAGS} #RopaSeminueva #ModaCircular", texto_ig, BASE_HASHTAGS_IG
 
 
-async def texto_ia(piezas: list[Producto]) -> tuple[str, str]:
+async def texto_ia(piezas: list[Producto]) -> tuple[str, str, str, str]:
+    """Texto y hashtags para Facebook y para Instagram, con los datos reales de las piezas."""
     from .claves import openai as clave_openai
     if not clave_openai():
         return _texto_plantilla(piezas)
@@ -221,53 +238,40 @@ async def texto_ia(piezas: list[Producto]) -> tuple[str, str]:
             response_format={"type": "json_schema",
                              "json_schema": {"name": "publicacion", "schema": ESQUEMA, "strict": True}})
         d = json.loads(r.choices[0].message.content or "{}")
-        texto, tags = (d.get("texto") or "").strip(), (d.get("hashtags") or "").strip()
+        texto = (d.get("texto") or "").strip()
         if not texto:
             return _texto_plantilla(piezas)
-        for base in ("#ReyBasar", "#Cuernavaca"):
-            if base.lower() not in tags.lower():
-                tags = f"{base} {tags}".strip()
-        return texto, tags
+        return (texto, con_base(d.get("hashtags", ""), 400), (d.get("texto_ig") or "").strip()[:2000],
+                con_base(d.get("hashtags_ig", ""), 600))
     except Exception:
         return _texto_plantilla(piezas)
 
 
-# ── Facebook ─────────────────────────────────────────────────────────────────
-class ErrorFacebook(Exception):
-    pass
-
-
-async def publicar_en_facebook(pub: Publicacion) -> str:
-    """Sube la imagen con su texto a la página. Devuelve el id del post."""
-    if not (config.FB_PAGE_ID and config.FB_PAGE_TOKEN):
-        raise ErrorFacebook("Falta conectar la página: REYBASAR_FB_PAGE_ID y REYBASAR_FB_PAGE_TOKEN en el servidor.")
-    import httpx
-    ruta = marketing_img.CARPETA / pub.imagen
-    if not pub.imagen or not ruta.exists():
-        raise ErrorFacebook("La publicación no tiene imagen.")
-    async with httpx.AsyncClient(timeout=90) as cliente:
-        r = await cliente.post(f"{config.FB_GRAPH}/{config.FB_PAGE_ID}/photos",
-                               data={"message": pub.mensaje, "published": "true",
-                                     "access_token": config.FB_PAGE_TOKEN},
-                               files={"source": (ruta.name, ruta.read_bytes(), "image/jpeg")})
-    try:
-        d = r.json()
-    except ValueError:
-        d = {}
-    if r.status_code != 200 or not (d.get("post_id") or d.get("id")):
-        msg = (d.get("error") or {}).get("message") or r.text[:200]
-        raise ErrorFacebook(f"Facebook respondió {r.status_code}: {msg}")
-    return d.get("post_id") or f"{config.FB_PAGE_ID}_{d['id']}"
-
-
+# ── Facebook e Instagram ─────────────────────────────────────────────────────
 async def _publicar(db, pub: Publicacion) -> None:
-    try:
-        pub.fb_post_id = await publicar_en_facebook(pub)
-        pub.estado, pub.publicada_en, pub.error = "publicada", datetime.now(), ""
-    except ErrorFacebook as e:
-        pub.error = str(e)[:400]
-    except Exception as e:  # red, timeout: se queda donde estaba y se ve el error
-        pub.error = f"No se pudo conectar con Facebook: {type(e).__name__}"[:400]
+    """Publica en las redes elegidas que falten. Si una falla, al reintentar no se repite la otra."""
+    ruta = marketing_img.CARPETA / pub.imagen if pub.imagen else None
+    if not ruta or not ruta.exists():
+        pub.error = "La publicación no tiene imagen."
+        db.commit()
+        return
+    errores = []
+    for red in pub.pendientes:
+        try:
+            if red == "fb":
+                pub.fb_post_id = await meta_publicar.publicar_facebook(db, pub.mensaje, ruta.read_bytes(), ruta.name)
+            else:
+                # Instagram descarga la imagen de la URL pública de la tienda
+                pub.ig_post_id, pub.ig_permalink = await meta_publicar.publicar_instagram(
+                    db, pub.caption_ig, f"{config.SITIO_URL.rstrip('/')}{pub.imagen_url}")
+        except meta_publicar.ErrorMeta as e:
+            errores.append(str(e))
+        except Exception as e:  # red, timeout: se queda donde estaba y se ve el error
+            errores.append(f"{dict(REDES)[red]}: no se pudo conectar ({type(e).__name__})")
+        db.commit()
+    pub.error = " · ".join(errores)[:400]
+    if not pub.pendientes:
+        pub.estado, pub.publicada_en = "publicada", pub.publicada_en or datetime.now()
     db.commit()
 
 
@@ -310,7 +314,7 @@ def lista(request: Request, estado: str = "", ok: str = "", semana: int = 0, yo:
     campana_cargada = db.scalar(select(func.count()).where(Publicacion.tipo == "campana")) or 0
     return render(request, "admin/marketing.html", pubs=pubs, estado=estado, estados=ESTADOS_PUBLICACION,
                   conteo=conteo, ok=ok, campana_cargada=campana_cargada, total_campana=len(CAMPANA),
-                  fb_listo=bool(config.FB_PAGE_ID and config.FB_PAGE_TOKEN))
+                  fb_listo=meta_publicar.listo(db))
 
 
 def calendario(request: Request, ok: str, semana: int, db):
@@ -337,7 +341,7 @@ def calendario(request: Request, ok: str, semana: int, db):
                   dias_parrilla=DIAS_PARRILLA,
                   hoy=hoy, semana=semana, dias=DIAS, estados=ESTADOS_PUBLICACION, conteo=conteo, ok=ok,
                   campana_cargada=campana_cargada, total_campana=len(CAMPANA),
-                  fb_listo=bool(config.FB_PAGE_ID and config.FB_PAGE_TOKEN))
+                  fb_listo=meta_publicar.listo(db))
 
 
 @router.post("/proponer")
@@ -451,8 +455,9 @@ async def parrilla(inicio: str = Form(""), yo: Usuario = Depends(solo_admin), db
     trabajos_productos = []
     piezas = _piezas_para_semana(db, DIAS_PARRILLA)
     for dia, p in zip(dias, piezas):
-        texto, tags = _texto_plantilla([p])
+        texto, tags, texto_ig, tags_ig = _texto_plantilla([p])
         pub = Publicacion(tipo="producto", titulo=p.nombre[:120], productos=str(p.id), texto=texto, hashtags=tags,
+                          texto_ig=texto_ig, hashtags_ig=tags_ig,
                           imagen=marketing_img.producto(p), orden=-1, trabajando=hay_ia,
                           propuesta_para=datetime.combine(dia, datetime.min.time()).replace(hour=HORA_PRODUCTO))
         db.add(pub)
@@ -537,10 +542,11 @@ async def crear(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(
         return RedirectResponse("/admin/marketing/nueva", 303)
     titulo = (form.get("titulo") or "").strip()[:60] or "Lo nuevo en ReyBasar"
     imagen = marketing_img.producto(piezas[0]) if len(piezas) == 1 else marketing_img.varios(piezas, titulo)
-    texto, tags = await texto_ia(piezas)
+    texto, tags, texto_ig, tags_ig = await texto_ia(piezas)
     nombre = piezas[0].nombre if len(piezas) == 1 else f"{titulo} ({len(piezas)} piezas)"
     pub = Publicacion(tipo="producto", titulo=nombre[:120], encabezado=titulo if len(piezas) > 1 else "",
                       productos=",".join(str(p.id) for p in piezas), texto=texto, hashtags=tags[:400],
+                      texto_ig=texto_ig, hashtags_ig=tags_ig,
                       imagen=imagen, orden=-1, propuesta_para=siguiente_libre(db))
     db.add(pub)
     db.commit()
@@ -556,7 +562,7 @@ def ver(request: Request, pid: int, ok: str = "", yo: Usuario = Depends(solo_adm
         if sugerida <= datetime.now() + timedelta(minutes=15):
             sugerida += timedelta(days=1)
     return render(request, "admin/marketing_ver.html", pub=pub, piezas=_productos(db, pub.ids_productos),
-                  ok=ok, sugerida=sugerida, fb_listo=bool(config.FB_PAGE_ID and config.FB_PAGE_TOKEN))
+                  ok=ok, sugerida=sugerida, fb_listo=meta_publicar.listo(db), redes=REDES)
 
 
 def _editable(pub: Publicacion) -> bool:
@@ -564,11 +570,17 @@ def _editable(pub: Publicacion) -> bool:
 
 
 @router.post("/{pid}/guardar")
-def guardar(pid: int, texto: str = Form(""), hashtags: str = Form(""), yo: Usuario = Depends(solo_admin),
-            db=Depends(get_db)):
+async def guardar(pid: int, request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     pub = o404(db.get(Publicacion, pid))
+    f = await request.form()
     if _editable(pub):
-        pub.texto, pub.hashtags = texto.strip()[:5000], " ".join(hashtags.split())[:400]
+        redes = [r for r, _ in REDES if f.get(f"red_{r}")]
+        if not redes:
+            return _volver(pid, error="Elige al menos una red: Facebook o Instagram.")
+        pub.texto, pub.hashtags = str(f.get("texto", "")).strip()[:5000], " ".join(str(f.get("hashtags", "")).split())[:400]
+        pub.texto_ig = str(f.get("texto_ig", "")).strip()[:2000]
+        pub.hashtags_ig = " ".join(str(f.get("hashtags_ig", "")).split())[:600]
+        pub.redes = ",".join(redes)
         db.commit()
     return _volver(pid, ok="guardada")
 
@@ -578,7 +590,7 @@ async def rehacer_texto(pid: int, yo: Usuario = Depends(solo_admin), db=Depends(
     pub = o404(db.get(Publicacion, pid))
     piezas = _productos(db, pub.ids_productos)
     if _editable(pub) and piezas:
-        pub.texto, pub.hashtags = await texto_ia(piezas)
+        pub.texto, pub.hashtags, pub.texto_ig, pub.hashtags_ig = await texto_ia(piezas)
         db.commit()
     return _volver(pid, ok="texto")
 

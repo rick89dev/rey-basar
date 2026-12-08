@@ -60,16 +60,20 @@ Devuelve:
 - escena: descripcion EN INGLES de la foto (que se ve, donde, luz, composicion), sin texto en la imagen.
 - texto: la publicacion para Facebook, de 3 a 7 renglones cortos, que termine con la llamada a la accion
   y el enlace completo con https:// (https://reybasar.mx o https://reybasar.mx/quiero-vender). Sin hashtags.
-- hashtags: de 5 a 8 en espanol separados por espacio; siempre #ReyBasar y #Cuernavaca."""
+- hashtags: de 5 a 8 en espanol separados por espacio; siempre #ReyBasar y #Cuernavaca.
+- texto_ig: la misma publicacion para Instagram, SIN enlaces (ahi no se pueden abrir): termina con la
+  llamada a la accion y "Link en la bio 👆". Sin hashtags.
+- hashtags_ig: de 10 a 15 en espanol para Instagram; siempre #ReyBasar y #Cuernavaca."""
 
 ESQUEMA = {"type": "object", "additionalProperties": False,
            "required": ["titulo", "destacado", "subtitulo", "llamada", "texto_arriba", "cambiar_escena",
-                        "escena", "texto", "hashtags"],
+                        "escena", "texto", "hashtags", "texto_ig", "hashtags_ig"],
            "properties": {"titulo": {"type": "string"}, "destacado": {"type": "string"},
                           "subtitulo": {"type": "string"}, "llamada": {"type": "string", "enum": list(LLAMADAS)},
                           "texto_arriba": {"type": "boolean"}, "cambiar_escena": {"type": "boolean"},
                           "escena": {"type": "string"}, "texto": {"type": "string"},
-                          "hashtags": {"type": "string"}}}
+                          "hashtags": {"type": "string"}, "texto_ig": {"type": "string"},
+                          "hashtags_ig": {"type": "string"}}}
 
 
 class SinClave(Exception):
@@ -106,11 +110,10 @@ def pensar_concepto(actual: dict, indicacion: str) -> dict:
     c = json.loads(r.choices[0].message.content or "{}")
     c["titulo"] = (c.get("titulo") or "").strip()[:120]
     c["destacado"] = c.get("destacado", "").strip() if c.get("destacado", "").strip() in c["titulo"] else ""
-    tags = c.get("hashtags", "")
-    for base in ("#ReyBasar", "#Cuernavaca"):
-        if base.lower() not in tags.lower():
-            tags = f"{base} {tags}".strip()
-    c["hashtags"] = " ".join(tags.split())[:400]
+    from .marketing import con_base
+    c["hashtags"] = con_base(c.get("hashtags", ""), 400)
+    c["hashtags_ig"] = con_base(c.get("hashtags_ig", ""), 600)
+    c["texto_ig"] = (c.get("texto_ig") or "").strip()[:2000]
     if c.get("llamada") not in LLAMADAS:
         c["llamada"] = LLAMADAS[0]
     return c
@@ -132,7 +135,7 @@ def pintar_escena(descripcion: str, texto_arriba: bool) -> Image.Image:
 
 def _actual(pub: Publicacion) -> dict:
     return {"tipo": pub.tipo, "titulo_imagen": pub.encabezado, "subtitulo_imagen": pub.subtitulo,
-            "texto": pub.texto, "hashtags": pub.hashtags, "escena": pub.escena or "(no tiene escena todavia)"}
+            "texto": pub.texto, "hashtags": pub.hashtags, "texto_instagram": pub.texto_instagram, "escena": pub.escena or "(no tiene escena todavia)"}
 
 
 def _guardar_escena(escena: Image.Image) -> str:
@@ -168,6 +171,7 @@ def retrabajar_sync(pid: int, indicacion: str) -> None:
             pub.llamada, pub.texto_arriba = c["llamada"], bool(c["texto_arriba"])
             pub.escena = c["escena"][:4000] if necesita else pub.escena
             pub.texto, pub.hashtags = c["texto"].strip()[:5000], c["hashtags"]
+            pub.texto_ig, pub.hashtags_ig = c["texto_ig"], c["hashtags_ig"]
             if pub.titulo.startswith(("Nueva idea", "Prueba IA")) or not pub.titulo:
                 pub.titulo = c["titulo"][:120]
             pub.error_ia = ""
@@ -201,12 +205,11 @@ def texto_con_indicacion_sync(pid: int, indicacion: str, piezas_datos: list[dict
                                  "json_schema": {"name": "publicacion", "schema": ESQ_TEXTO, "strict": True}})
             d = json.loads(r.choices[0].message.content or "{}")
             if d.get("texto"):
+                from .marketing import con_base
                 pub.texto = d["texto"].strip()[:5000]
-                tags = d.get("hashtags", "")
-                for base in ("#ReyBasar", "#Cuernavaca"):
-                    if base.lower() not in tags.lower():
-                        tags = f"{base} {tags}".strip()
-                pub.hashtags = " ".join(tags.split())[:400]
+                pub.hashtags = con_base(d.get("hashtags", ""), 400)
+                pub.texto_ig = (d.get("texto_ig") or "").strip()[:2000]
+                pub.hashtags_ig = con_base(d.get("hashtags_ig", ""), 600)
             pub.error_ia = ""
         except Exception as e:
             pub.error_ia = (str(e) if isinstance(e, SinClave) else

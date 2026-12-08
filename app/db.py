@@ -676,6 +676,12 @@ class Publicacion(Base):
     programada_para: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     publicada_en: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     fb_post_id: Mapped[str] = mapped_column(String(80), default="")
+    # Instagram (dic 2026): su propio texto (sin enlaces, que ahí no se pueden abrir) y más hashtags
+    texto_ig: Mapped[str] = mapped_column(Text, default="")
+    hashtags_ig: Mapped[str] = mapped_column(String(600), default="")
+    redes: Mapped[str] = mapped_column(String(10), default="fb,ig")      # dónde se publica
+    ig_post_id: Mapped[str] = mapped_column(String(80), default="")
+    ig_permalink: Mapped[str] = mapped_column(String(300), default="")
     error: Mapped[str] = mapped_column(String(400), default="")
     aprobada_por: Mapped[str] = mapped_column(String(60), default="")
     creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
@@ -683,6 +689,45 @@ class Publicacion(Base):
     @property
     def imagen_url(self) -> str:
         return f"/media/marketing/{self.imagen}" if self.imagen else ""
+
+    @property
+    def en_fb(self) -> bool:
+        return "fb" in (self.redes or "")
+
+    @property
+    def en_ig(self) -> bool:
+        return "ig" in (self.redes or "")
+
+    @property
+    def texto_instagram(self) -> str:
+        """El de Instagram; si la IA no lo escribió (campaña, plantilla), el de Facebook sin los renglones con enlace."""
+        import re
+        if (self.texto_ig or "").strip():
+            return self.texto_ig.strip()
+        enlace = re.compile(r"https?://|(www\.)?reybasar\.mx", re.I)
+        t = "\n".join(r for r in self.texto.splitlines() if not enlace.search(r)).strip()
+        t = re.sub(r"\n{3,}", "\n\n", t)
+        return (t + "\n\nLink en la bio 👆").strip()
+
+    @property
+    def hashtags_instagram(self) -> str:
+        return (self.hashtags_ig or "").strip() or (self.hashtags.strip() + " #BazarEnLinea #RopaSeminueva #ModaCircular "
+                                                    "#Morelos #CompraVenta").strip()
+
+    @property
+    def caption_ig(self) -> str:
+        """Lo que se manda a Instagram: texto y hashtags (máximo 2,200 caracteres)."""
+        tags = self.hashtags_instagram
+        return (self.texto_instagram + ("\n\n" + tags if tags else "")).strip()[:2200]
+
+    @property
+    def pendientes(self) -> list[str]:
+        """Redes elegidas donde todavía no se publica."""
+        return [r for r, hecho in (("fb", self.fb_post_id), ("ig", self.ig_post_id)) if r in (self.redes or "") and not hecho]
+
+    @property
+    def ig_url(self) -> str:
+        return self.ig_permalink or ""
 
     @property
     def ids_productos(self) -> list[int]:

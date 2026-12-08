@@ -165,6 +165,13 @@ def revisar(db, r: dict) -> list[dict]:
             aviso = _aviso(r, nombre) or _aviso(r, "La página de Facebook")
             out.append(_item(nombre, "corregir", aviso or f"No se pudieron leer las métricas de {nombre}.", "facebook-instagram"))
 
+    # Marketing: ¿se puede publicar en Instagram? (consulta el límite de publicaciones; no publica nada)
+    from . import meta_publicar
+    estado, detalle = _guardado("publicar_ig", lambda: meta_publicar.revisar_instagram(db))
+    if estado == "error":
+        estado, detalle = "corregir", f"No se pudo revisar: {detalle}"
+    out.append(_item("Publicar en Instagram", estado, detalle, "" if estado == "ok" else "catalogo-facebook"))
+
     # Pixel de Meta (en la tienda se escribe fbq("init", "ID"))
     px = pixel_id(db)
     marca_px = f'fbq("init", "{px}")'

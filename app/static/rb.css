@@ -856,3 +856,14 @@ a.fz-tarjeta:hover,.fz-tarjeta.activa{outline:2px solid var(--oro)}
 .pagos-paq{width:auto;max-width:100%;display:block;overflow-x:auto}
 .co-opcion>span{display:block}
 .co-opcion>b{min-width:0;font-size:17px}
+/* Marketing: vista previa de Instagram y elección de redes (dic 2026) */
+.mk-previas{display:flex;flex-direction:column;gap:6px}
+.mk-red-tit{margin:10px 0 2px;font-weight:600;color:#41362f}.mk-red-tit:first-child{margin-top:0}.mk-red-tit small{font-weight:400;color:#8a8079}
+.mk-apagada{opacity:.45}
+.mk-ig{background:#fff;border-radius:8px;box-shadow:0 1px 8px #0002;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#000}
+.mk-ig-cab{display:flex;gap:8px;align-items:center;padding:10px 12px;font-size:14px}.mk-ig-cab img{border-radius:50%;background:#000}
+.mk-ig-pie{padding:8px 12px 2px;font-size:20px;letter-spacing:6px}
+.mk-ig-texto{padding:4px 12px 14px;font-size:14px;line-height:1.4;white-space:pre-line}
+.mk-ig-tags{color:#00376b;margin-top:6px}
+.mk-redes{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:0 0 6px;font-weight:600}
+
