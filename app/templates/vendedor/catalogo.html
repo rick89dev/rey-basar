@@ -26,6 +26,14 @@
     <option value="vendidos" {{ 'selected' if estado == 'vendidos' }}>Con ventas ({{ conteo.vendidos }})</option>
     <option value="ocultos" {{ 'selected' if estado == 'ocultos' }}>Ocultos ({{ conteo.ocultos }})</option>
   </select>
+  {% if proveedores %}<select name="proveedor" onchange="if(this.form.lote)this.form.lote.value='';this.form.submit()" aria-label="Proveedor">
+    <option value="">Todos los proveedores</option>
+    {% for pv in proveedores %}<option value="{{ pv.id }}" {{ 'selected' if prov and prov.id == pv.id }}>{{ pv.nombre }}</option>{% endfor %}
+  </select>{% endif %}
+  {% if lotes %}<select name="lote" onchange="this.form.submit()" aria-label="Lote">
+    <option value="">Todos los lotes</option>
+    {% for x in lotes %}<option value="{{ x.id }}" {{ 'selected' if lt and lt.id == x.id }}>{{ x.titulo }}</option>{% endfor %}
+  </select>{% endif %}
   <button class="btn-negro">Buscar</button>
 </form>
 {% if productos %}
@@ -38,7 +46,7 @@
     <td><a href="/vendedor/producto/{{ p.id }}"><b>{{ p.nombre }}</b></a><br><small>{{ p.sku }} · {{ p.categoria_nombre }}{% if p.subcategoria_nombre %} · {{ p.subcategoria_nombre }}{% endif %} · {{ 'Nuevo' if p.condicion == 'nuevo' else 'Seminuevo' }}{% if p.talla %} · T. {{ p.talla }}{% endif %}</small>
       {% if p.reventa %}<br><small class="tag gris">REVENTA: {{ p.comision_reventa|pesos }}</small>{% endif %}
       {% if p.en_revision %}<br><small class="tag" style="background:#e6ac00">EN REVISIÓN</small>{% elif p.vendido %}<br><small class="tag">AGOTADO</small>{% elif p.apartado %}<br><small class="tag">APARTADO</small>{% elif not p.visible %}<br><small class="tag gris">OCULTO</small>{% endif %}</td>
-    <td>{{ p.costo|pesos if p.costo is not none else '—' }}</td>
+    <td>{{ p.costo|pesos if p.costo is not none else '—' }}{% if p.costo_extra %}<br><small>+{{ p.costo_extra|pesos }} lote = <b>{{ p.costo_real|pesos }}</b></small>{% endif %}</td>
     <td>{{ p.precio|pesos }}</td>
     <td>{% if p.margen is not none %}<span class="{{ 'neg' if p.margen < 0 }}">{{ p.margen|pesos }}</span>{% if p.margen_pct is not none %}<br><small>{{ p.margen_pct }}%</small>{% endif %}{% else %}—{% endif %}</td>
     <td><b>{{ p.disponibles }}</b> de {{ p.piezas }}<br><small>{{ p.vendidas }} vendida(s)</small></td>

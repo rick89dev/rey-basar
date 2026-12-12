@@ -1,0 +1,20 @@
+{# Tabla de lotes con su avance. Variables: filas = [(lote, numeros)], B = '/admin' o '/vendedor' #}
+<div style="overflow-x:auto"><table class="ad-tabla tabla-lotes">
+  <thead><tr><th>Lote</th><th>Vendido</th><th>Piezas</th><th>Compra</th><th>Gastos</th><th>Costo total</th><th>Venta total</th><th>Vendido $</th><th>Recuperado</th><th>Ganancia esperada</th></tr></thead>
+  <tbody>
+  {% for lt, n in filas %}
+  <tr>
+    <td><a href="{{ B }}/lotes/{{ lt.id }}"><b>{{ lt.nombre }}</b></a><br><small>{% if lt.proveedor %}{{ lt.proveedor.nombre }} · {% endif %}{{ lt.fecha.strftime('%d/%m/%Y') }}</small></td>
+    <td style="min-width:120px"><b>{{ n.pct_vendido }}%</b><div class="fz-barra"><i style="width:{{ [n.pct_vendido, 100]|min }}%"></i></div></td>
+    <td>{{ n.vendidas }} de {{ n.piezas }}<br><small>{{ n.disponibles }} disponible{{ 's' if n.disponibles != 1 }}{% if n.apartadas %} · {{ n.apartadas }} apartada{{ 's' if n.apartadas != 1 }}{% endif %}</small></td>
+    <td>{{ n.compra|pesos }}</td>
+    <td>{{ n.total_gastos|pesos }}</td>
+    <td><b>{{ n.costo_total|pesos }}</b></td>
+    <td>{{ n.venta_total|pesos }}</td>
+    <td>{{ n.vendido|pesos }}</td>
+    <td>{{ n.recuperado|pesos }}<br><small>{{ n.recuperado_pct }}% del costo</small></td>
+    <td><span class="{{ 'neg' if n.ganancia_esperada < 0 }}">{{ '−' if n.ganancia_esperada < 0 }}{{ (n.ganancia_esperada|abs)|pesos }}</span></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>

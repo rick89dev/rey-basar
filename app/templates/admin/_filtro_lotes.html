@@ -1,0 +1,9 @@
+{# Selects de proveedor y lote para los resúmenes. Variables: proveedores, prov, lotes, lt, sel (estilo) #}
+{% if proveedores %}<select name="proveedor" onchange="if(this.form.lote)this.form.lote.value='';this.form.submit()" aria-label="Proveedor" style="{{ sel }}">
+  <option value="">Todos los proveedores</option>
+  {% for pv in proveedores %}<option value="{{ pv.id }}" {{ 'selected' if prov and prov.id == pv.id }}>{{ pv.nombre }}{% if not pv.activo %} (inactivo){% endif %}</option>{% endfor %}
+</select>{% endif %}
+{% if lotes or lt %}<select name="lote" onchange="this.form.submit()" aria-label="Lote" style="{{ sel }}">
+  <option value="">Todos los lotes</option>
+  {% for x in lotes %}<option value="{{ x.id }}" {{ 'selected' if lt and lt.id == x.id }}>{{ x.titulo }}</option>{% endfor %}
+</select>{% endif %}

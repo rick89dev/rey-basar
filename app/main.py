@@ -275,7 +275,7 @@ def vendedor_salir(request: Request):
 
 
 @app.get("/admin", response_class=HTMLResponse, dependencies=[Depends(admin_requerido)])
-def admin_resumen(request: Request, proveedor: str = "", vendedor: str = "", db=Depends(get_db)):
+def admin_resumen(request: Request, proveedor: str = "", vendedor: str = "", lote: str = "", db=Depends(get_db)):
     """Inicio del admin: resumen de cuentas de Rey Basar (de todo, o de un solo proveedor),
     o el resumen de un vendedor (y de sus proveedores)."""
     from sqlalchemy import select
@@ -286,6 +286,12 @@ def admin_resumen(request: Request, proveedor: str = "", vendedor: str = "", db=
     vendedores = list(db.scalars(select(Vendedor).order_by(Vendedor.nombre)))
     vend = db.get(Vendedor, int(vendedor)) if vendedor.strip().isdigit() else None  # "" = Rey Basar
     prov = db.get(Proveedor, int(proveedor)) if proveedor.strip().isdigit() else None  # "" = todos
+    from . import lotes as lotes_mod
+    lt = lotes_mod.lote_valido(db, lote, vend.id if vend else None)
+    if lt and prov and lt.proveedor_id != prov.id:
+        lt = None
+    if lt and lt.proveedor and not prov:
+        prov = lt.proveedor  # el lote siempre es de un proveedor
     if vend:
         from .vendedores import _pedidos_mios, _resumen, proveedores_de
         provs = proveedores_de(db, vend)
@@ -294,26 +300,33 @@ def admin_resumen(request: Request, proveedor: str = "", vendedor: str = "", db=
         q = select(Venta).join(Producto, Venta.producto_id == Producto.id).where(Producto.vendedor_id == vend.id)
         if prov:
             q = q.where(Producto.proveedor_id == prov.id)
+        if lt:
+            q = q.where(Producto.lote_id == lt.id)
+        lotes_v = lotes_mod.lotes_de(db, vend.id, prov.id if prov else None)
         por_atender = list(db.scalars(select(Pedido).options(selectinload(Pedido.items))
                                       .where(Pedido.estado.in_(("nuevo", "confirmado")), _pedidos_mios(db, vend))
                                       .order_by(Pedido.id)))
-        return render(request, "admin/resumen.html", fin=None, r=_resumen(db, vend, prov.id if prov else None),
+        return render(request, "admin/resumen.html", fin=None,
+                      r=_resumen(db, vend, prov.id if prov else None, lt.id if lt else None),
+                      lt=lt, lotes=lotes_v, por_lote=lotes_mod.tabla(db, [lt] if lt else lotes_v),
                       vend=vend, vendedores=vendedores, ventas=list(db.scalars(q.order_by(Venta.id.desc()).limit(15))),
                       por_atender=por_atender, cats=CATEGORIAS_GASTO, hoy=datetime.now().strftime("%Y-%m-%d"),
                       prov=prov, proveedores=provs, por_proveedor=[])
-    fin = catalogo.resumen_finanzas(db, prov.id if prov else None)
+    fin = catalogo.resumen_finanzas(db, prov.id if prov else None, lt.id if lt else None)
+    lotes_rb = lotes_mod.lotes_de(db, None, prov.id if prov else None)
     por_atender = list(db.scalars(select(Pedido).options(selectinload(Pedido.items))
                                   .where(Pedido.estado.in_(("nuevo", "confirmado"))).order_by(Pedido.id)))
     return render(request, "admin/resumen.html", fin=fin, vend=None, vendedores=vendedores,
-                  ventas=catalogo.ultimas_ventas(db, 15, prov.id if prov else None),
+                  ventas=catalogo.ultimas_ventas(db, 15, prov.id if prov else None, lt.id if lt else None),
+                  lt=lt, lotes=lotes_rb, por_lote=lotes_mod.tabla(db, [lt] if lt else lotes_rb),
                   por_atender=por_atender, cats=CATEGORIAS_GASTO, hoy=datetime.now().strftime("%Y-%m-%d"),
                   prov=prov, proveedores=_proveedores(db),
-                  por_proveedor=[] if prov else catalogo.finanzas_por_proveedor(db))
+                  por_proveedor=[] if (prov or lt) else catalogo.finanzas_por_proveedor(db))
 
 
 @app.get("/admin/productos", response_class=HTMLResponse, dependencies=[Depends(admin_requerido)])
 def admin_lista(request: Request, q: str = "", estado: str = "", proveedor: str = "", vendedor: str = "",
-                db=Depends(get_db)):
+                lote: str = "", db=Depends(get_db)):
     from sqlalchemy import select
     from .db import Proveedor, Vendedor
     # El filtro manda proveedor= vacío cuando es "Todos los proveedores": se acepta como texto.
@@ -321,10 +334,18 @@ def admin_lista(request: Request, q: str = "", estado: str = "", proveedor: str 
     vendedores = list(db.scalars(select(Vendedor).order_by(Vendedor.nombre)))
     if vendedor not in {"", "rb"} | {str(v.id) for v in vendedores}:
         vendedor = ""
-    productos = catalogo.todos_admin(db, q, estado, prov.id if prov else None, vendedor)
+    from .db import Lote
+    lt = db.get(Lote, int(lote)) if lote.strip().isdigit() else None
+    if lt and prov and lt.proveedor_id != prov.id:
+        lt = None  # cambiaste de proveedor: ese lote no es de él
+    if lt and lt.proveedor and not prov:
+        prov = lt.proveedor
+    productos = catalogo.todos_admin(db, q, estado, prov.id if prov else None, vendedor, lt.id if lt else None)
     fin = catalogo.resumen_finanzas(db)
+    lotes = list(db.scalars(select(Lote).where(Lote.proveedor_id == prov.id).order_by(Lote.fecha.desc()))) if prov \
+        else list(db.scalars(select(Lote).order_by(Lote.fecha.desc())))
     return render(request, "admin/lista.html", productos=productos, q=q, estado=estado, fin=fin, prov=prov,
-                  proveedores=_proveedores(db), vendedores=vendedores, vendedor=vendedor)
+                  proveedores=_proveedores(db), vendedores=vendedores, vendedor=vendedor, lt=lt, lotes=lotes)
 
 
 def _pesos(v) -> int | float | None:
@@ -346,7 +367,7 @@ def _entero(v, minimo: int | None = None) -> int | None:
 
 def _campos(nombre, categoria, condicion, talla, marca, descripcion, precio, precio_antes, costo,
             piezas, origen, vendedor, destacado, visible, subcategoria="", vendedor_id="",
-            reventa="", reventa_tipo="pct", reventa_monto="", proveedor_id="") -> dict:
+            reventa="", reventa_tipo="pct", reventa_monto="", proveedor_id="", lote_id="") -> dict:
     categoria, subcategoria = catalogo.normalizar_categoria(categoria, subcategoria)
     # Marketplace: con cuenta de vendedor el origen es "vendedor"; sin ella no puede serlo.
     vid = _entero(vendedor_id)
@@ -356,12 +377,17 @@ def _campos(nombre, categoria, condicion, talla, marca, descripcion, precio, pre
         vid = None
     # Proveedor: solo para lo que Rey Basar compró (propio); consignación y vendedores no llevan.
     prov = _entero(proveedor_id) if origen == "propio" else None
+    lote = _entero(lote_id) if origen == "propio" else None
     # Reventa: otros vendedores pueden venderlo y ganan esta comisión (si falta o no es válida: 10%).
+    # En porcentaje se calcula sobre la ganancia (precio − costo), así que pide el costo.
     precio_n = _pesos(precio) or 0
     rev, tipo, monto = bool(reventa), ("fijo" if reventa_tipo == "fijo" else "pct"), _pesos(reventa_monto) or 0
     if rev and (monto < 1 or (tipo == "pct" and monto > 90) or (tipo == "fijo" and monto >= precio_n)):
         tipo, monto = "pct", 10
-    return dict(vendedor_id=vid, proveedor_id=prov, nombre=nombre.strip(), categoria=categoria,
+    if rev and tipo == "pct" and _pesos(costo) is None:
+        raise ValueError("Para dar la comisión de reventa en porcentaje captura cuánto pagaste por pieza: "
+                         "se calcula sobre la ganancia.")
+    return dict(vendedor_id=vid, proveedor_id=prov, lote_id=lote, nombre=nombre.strip(), categoria=categoria,
                 reventa=rev, reventa_tipo=tipo, reventa_monto=monto if rev else None,
                 subcategoria=catalogo.subcategoria_valida(categoria, subcategoria),
                 condicion=condicion, talla=talla.strip(),
@@ -374,7 +400,8 @@ FORM = dict(nombre=Form(...), categoria=Form(...), condicion=Form("usado"), tall
             marca=Form(""), descripcion=Form(""), precio=Form(...), precio_antes=Form(""),
             costo=Form(""), piezas=Form("1"), origen=Form("propio"), vendedor=Form(""), destacado=Form(""),
             visible=Form(""), subcategoria=Form(""), vendedor_id=Form(""),
-            reventa=Form(""), reventa_tipo=Form("pct"), reventa_monto=Form(""), proveedor_id=Form(""))
+            reventa=Form(""), reventa_tipo=Form("pct"), reventa_monto=Form(""), proveedor_id=Form(""),
+            lote_id=Form(""))
 
 
 def _vendedores(db) -> list:
@@ -389,20 +416,36 @@ def _vendedor_valido(db, campos: dict) -> bool:
 
 
 def _proveedor_valido(db, campos: dict) -> bool:
-    from .db import Proveedor
-    return campos["proveedor_id"] is None or db.get(Proveedor, campos["proveedor_id"]) is not None
+    """Valida proveedor y lote. El lote siempre es de un proveedor: el producto toma ese proveedor."""
+    from .db import Lote, proveedor_valido
+    if campos["proveedor_id"] is not None and proveedor_valido(db, campos["proveedor_id"], None) is None:
+        return False
+    if campos["lote_id"] is not None:
+        lt = db.get(Lote, campos["lote_id"])
+        if lt is None or lt.vendedor_id is not None:
+            return False
+        if lt.proveedor_id:
+            campos["proveedor_id"] = lt.proveedor_id
+    return True
+
+
+def _lotes(db) -> list:
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
+    from .db import Lote
+    return list(db.scalars(select(Lote).options(selectinload(Lote.proveedor)).where(Lote.vendedor_id.is_(None))
+                           .order_by(Lote.fecha.desc(), Lote.id.desc())))
 
 
 def _proveedores(db) -> list:
-    from sqlalchemy import select
-    from .db import Proveedor
-    return list(db.scalars(select(Proveedor).order_by(Proveedor.activo.desc(), Proveedor.nombre)))
+    from .db import proveedores_de_dueno
+    return proveedores_de_dueno(db, None)
 
 
 @app.get("/admin/nuevo", response_class=HTMLResponse, dependencies=[Depends(admin_requerido)])
 def admin_nuevo(request: Request, db=Depends(get_db)):
     return render(request, "admin/editar.html", p=None, ventas=[], vendedores=_vendedores(db),
-                  proveedores=_proveedores(db))
+                  proveedores=_proveedores(db), lotes=_lotes(db))
 
 
 @app.post("/admin/nuevo", dependencies=[Depends(admin_requerido)])
@@ -416,10 +459,13 @@ async def admin_crear(request: Request, db=Depends(get_db), fotos: list[UploadFi
                       visible: str = FORM["visible"], subcategoria: str = FORM["subcategoria"],
                       vendedor_id: str = FORM["vendedor_id"], reventa: str = FORM["reventa"],
                       reventa_tipo: str = FORM["reventa_tipo"], reventa_monto: str = FORM["reventa_monto"],
-                      proveedor_id: str = FORM["proveedor_id"]):
-    campos = _campos(nombre, categoria, condicion, talla, marca, descripcion, precio, precio_antes,
-                     costo, piezas, origen, vendedor, destacado, visible, subcategoria, vendedor_id,
-                     reventa, reventa_tipo, reventa_monto, proveedor_id)
+                      proveedor_id: str = FORM["proveedor_id"], lote_id: str = FORM["lote_id"]):
+    try:
+        campos = _campos(nombre, categoria, condicion, talla, marca, descripcion, precio, precio_antes,
+                         costo, piezas, origen, vendedor, destacado, visible, subcategoria, vendedor_id,
+                         reventa, reventa_tipo, reventa_monto, proveedor_id, lote_id)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     if not _vendedor_valido(db, campos):
         raise HTTPException(400, "Ese vendedor no existe.")
     if not _proveedor_valido(db, campos):
@@ -428,6 +474,8 @@ async def admin_crear(request: Request, db=Depends(get_db), fotos: list[UploadFi
     p = catalogo.crear(db, fotos=datos, creado_por="admin", **campos)
     from .envia import medidas_desde_form
     medidas_desde_form(p, await request.form())
+    from .lotes import despues_de_guardar_producto
+    despues_de_guardar_producto(db, p, None)  # reparte los gastos del lote con este producto
     db.commit()
     return RedirectResponse(f"/admin/productos?ok=guardado&pid={p.id}", 303)
 
@@ -436,7 +484,7 @@ async def admin_crear(request: Request, db=Depends(get_db), fotos: list[UploadFi
 def admin_editar(request: Request, pid: int, ok: str = "", error: str = "", db=Depends(get_db)):
     p = _o404(db.get(Producto, pid))
     return render(request, "admin/editar.html", p=p, ok=ok, error=error, ventas=catalogo.ventas_de(db, pid),
-                  vendedores=_vendedores(db), proveedores=_proveedores(db))
+                  vendedores=_vendedores(db), proveedores=_proveedores(db), lotes=_lotes(db))
 
 
 @app.post("/admin/producto/{pid}", dependencies=[Depends(admin_requerido)])
@@ -451,11 +499,14 @@ async def admin_guardar(request: Request, pid: int, db=Depends(get_db),
                         visible: str = FORM["visible"], subcategoria: str = FORM["subcategoria"],
                         vendedor_id: str = FORM["vendedor_id"], reventa: str = FORM["reventa"],
                         reventa_tipo: str = FORM["reventa_tipo"], reventa_monto: str = FORM["reventa_monto"],
-                        proveedor_id: str = FORM["proveedor_id"]):
+                        proveedor_id: str = FORM["proveedor_id"], lote_id: str = FORM["lote_id"]):
     p = _o404(db.get(Producto, pid))
-    campos = _campos(nombre, categoria, condicion, talla, marca, descripcion, precio, precio_antes,
-                     costo, piezas, origen, vendedor, destacado, visible, subcategoria, vendedor_id,
-                     reventa, reventa_tipo, reventa_monto, proveedor_id)
+    try:
+        campos = _campos(nombre, categoria, condicion, talla, marca, descripcion, precio, precio_antes,
+                         costo, piezas, origen, vendedor, destacado, visible, subcategoria, vendedor_id,
+                         reventa, reventa_tipo, reventa_monto, proveedor_id, lote_id)
+    except ValueError as e:
+        return RedirectResponse(f"/admin/producto/{pid}?error=" + quote(str(e)), 303)
     if not _vendedor_valido(db, campos):
         raise HTTPException(400, "Ese vendedor no existe.")
     if not _proveedor_valido(db, campos):
@@ -464,10 +515,16 @@ async def admin_guardar(request: Request, pid: int, db=Depends(get_db),
     if campos["piezas"] < comprometidas:
         return RedirectResponse(f"/admin/producto/{pid}?error=" + quote(
             f"No puedes dejar {campos['piezas']} piezas: ya hay {comprometidas} vendidas o apartadas."), 303)
+    if campos["origen"] == "vendedor" and campos["vendedor_id"] == p.vendedor_id:
+        # Producto de un vendedor: su proveedor y su lote son de él; el admin no los cambia aquí.
+        campos.pop("proveedor_id"), campos.pop("lote_id")
+    lote_antes = p.lote_id
     catalogo.actualizar(db, p, **campos)
     from .envia import medidas_desde_form
     medidas_desde_form(p, await request.form())
     catalogo.recalcular(db, p)
+    from .lotes import despues_de_guardar_producto
+    despues_de_guardar_producto(db, p, lote_antes)
     db.commit()
     datos = [await f.read() for f in fotos if f.filename]
     if datos:
@@ -634,6 +691,8 @@ from .vendedores import router_publico as router_tienda_vendedor  # noqa: E402
 from .categorias_admin import router as router_categorias  # noqa: E402
 from .portada_admin import router as router_portada  # noqa: E402
 from .proveedores_admin import router as router_proveedores  # noqa: E402
+from .proveedores_admin import router_panel as router_proveedores_vendedor  # noqa: E402
+from .lotes import router_admin as router_lotes, router_panel as router_lotes_vendedor  # noqa: E402
 from .apartados import router_admin as router_apartados, router_cliente as router_apartados_cliente  # noqa: E402
 from .apartados import router_vendedor as router_apartados_vendedor  # noqa: E402
 from .ordenes import router_admin as router_ordenes, router_vendedor as router_ordenes_vendedor  # noqa: E402
@@ -649,6 +708,9 @@ app.include_router(router_admin_extra)
 app.include_router(router_categorias)
 app.include_router(router_portada)
 app.include_router(router_proveedores)
+app.include_router(router_proveedores_vendedor)
+app.include_router(router_lotes)
+app.include_router(router_lotes_vendedor)
 app.include_router(router_apartados)
 app.include_router(router_apartados_cliente)
 app.include_router(router_apartados_vendedor)
@@ -681,3 +743,5 @@ async def _revisor_programadas():
     app.state.clarity = asyncio.create_task(bucle_diario())  # foto diaria de Microsoft Clarity
     from .geo import bucle_semanal
     app.state.geo = asyncio.create_task(bucle_semanal())  # menciones en IA, cada lunes
+    from .marketing_rend import bucle as bucle_rendimiento
+    app.state.rendimiento = asyncio.create_task(bucle_rendimiento())  # resultados de cada publicación, cada 6 h

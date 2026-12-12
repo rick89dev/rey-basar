@@ -3,7 +3,8 @@
 {% if request.query_params.get('ok') == 'guardado' %}<p class="ok">Producto guardado ✓ {% if request.query_params.get('pid') %}<a href="/admin/producto/{{ request.query_params.get('pid')|int }}">Abrirlo de nuevo</a>{% endif %}</p>{% endif %}
 {% if request.query_params.get('error') %}<p class="error">{{ request.query_params.get('error') }}</p>{% endif %}
 
-<div class="res-cab"><h1>Productos{% if prov %} de {{ prov.nombre }}{% endif %}</h1></div>
+<div class="res-cab"><h1>Productos{% if prov %} de {{ prov.nombre }}{% endif %}{% if lt %} · lote {{ lt.nombre }}{% endif %}</h1></div>
+{% if lt %}<p class="ad-ayuda">Mostrando solo los productos del lote <b>{{ lt.nombre }}</b>. <a href="/admin/lotes/{{ lt.id }}">Ver ficha del lote</a> · <a href="/admin/productos?proveedor={{ lt.proveedor_id }}">Todo el proveedor</a></p>{% endif %}
 {% if prov %}<p class="ad-ayuda">Mostrando solo lo que compraste con el proveedor <b>{{ prov.nombre }}</b>. <a href="/admin/productos">Ver todos</a> · <a href="/admin/proveedores?editar={{ prov.id }}#editar">Ver proveedor</a></p>{% endif %}
 {% if fin.sin_costo %}<p class="aviso-costo">⚠️ {{ fin.sin_costo }} producto(s) propio(s) sin costo capturado: no cuentan en tu inversión. <a href="/admin/productos?estado=sin_costo">Ver cuáles</a></p>{% endif %}
 
@@ -14,10 +15,14 @@
     <option value="rb" {{ 'selected' if vendedor == 'rb' }}>Solo Rey Basar</option>
     {% for v in vendedores %}<option value="{{ v.id }}" {{ 'selected' if vendedor == v.id|string }}>{{ v.nombre }}</option>{% endfor %}
   </select>
-  <select name="proveedor" onchange="this.form.submit()" aria-label="Proveedor">
+  <select name="proveedor" onchange="if(this.form.lote)this.form.lote.value='';this.form.submit()" aria-label="Proveedor">
     <option value="">Todos los proveedores</option>
     {% for pv in proveedores %}<option value="{{ pv.id }}" {{ 'selected' if prov and prov.id == pv.id }}>{{ pv.nombre }}{{ '' if pv.activo else ' (inactivo)' }}</option>{% endfor %}
   </select>
+  {% if lotes %}<select name="lote" onchange="this.form.submit()" aria-label="Lote">
+    <option value="">Todos los lotes</option>
+    {% for x in lotes %}<option value="{{ x.id }}" {{ 'selected' if lt and lt.id == x.id }}>{{ x.titulo }}</option>{% endfor %}
+  </select>{% endif %}
   <select name="estado" onchange="this.form.submit()">
     <option value="">Todos</option>
     <option value="disponibles" {{ 'selected' if estado == 'disponibles' }}>Con piezas disponibles</option>
@@ -44,7 +49,7 @@
       {% if p.proveedor %}<br><small class="tag gris">PROVEEDOR: {{ p.proveedor.nombre }}</small>{% endif %}
       {% if p.cuenta_vendedor %}<br><small class="tag gris">VENDEDOR: {{ p.cuenta_vendedor.nombre }}{% if not p.cuenta_vendedor.activo %} (SUSPENDIDO){% endif %}</small>{% endif %}
       {% if p.creado_por and p.creado_por not in ('admin', 'demo') %}<br><small>📱 {{ p.creado_por }}</small>{% endif %}</td>
-    <td>{% if p.origen in ('consigna', 'vendedor') %}<small>—</small>{% elif p.costo is none %}<a href="/admin/producto/{{ p.id }}" class="falta">capturar</a>{% else %}{{ p.costo|pesos }}{% endif %}</td>
+    <td>{% if p.origen in ('consigna', 'vendedor') %}<small>—</small>{% elif p.costo is none %}<a href="/admin/producto/{{ p.id }}" class="falta">capturar</a>{% else %}{{ p.costo|pesos }}{% if p.costo_extra %}<br><small>+{{ p.costo_extra|pesos }} lote = <b>{{ p.costo_real|pesos }}</b></small>{% endif %}{% endif %}</td>
     <td>{{ p.precio|pesos }}</td>
     <td>{% if p.margen is not none and p.origen not in ('consigna', 'vendedor') %}<span class="{{ 'neg' if p.margen < 0 }}">{{ p.margen|pesos }}</span><br><small>{% if p.margen_pct is not none %}{{ p.margen_pct }}%{% else %}pieza sin costo{% endif %}</small>{% else %}<small>—</small>{% endif %}</td>
     <td><b>{{ p.disponibles }}</b> de {{ p.piezas }}<br><small>{{ p.vendidas }} vendida(s){% if p.apartadas %} · {{ p.apartadas }} apartada(s){% endif %}</small></td>

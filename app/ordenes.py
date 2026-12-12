@@ -78,6 +78,15 @@ def _es_mio(v: Vendedor | None, producto: Producto | None, revendedor_id: int | 
     return (producto is not None and producto.vendedor_id == v.id) or revendedor_id == v.id
 
 
+def _ganancia(vt: Venta, v: Vendedor | None) -> int | None:
+    """Ganancia de una venta para quien la ve: el revendedor ve su comisión; el dueño, su margen menos la comisión."""
+    com = dinero((vt.comision_reventa or 0) * vt.cantidad) if vt.revendedor_id else 0
+    if v and vt.revendedor_id == v.id:
+        return com
+    g = vt.ganancia
+    return None if g is None else dinero(g - com)
+
+
 def juntar(db, v: Vendedor | None, B: str) -> list[Orden]:
     """Todas las ventas como filas, de la más nueva a la más vieja (v = vendedor: solo lo suyo)."""
     filas: list[Orden] = []
@@ -109,7 +118,7 @@ def juntar(db, v: Vendedor | None, B: str) -> list[Orden]:
             vendedores=sorted(set(duenos.values())), vendedor_ids=set(duenos),
             piezas=sum(i.cantidad or 1 for i in items),
             total=p.total if not v else dinero(sum(i.total for i in items)),
-            ganancia=_suma(x.ganancia for x in vts),
+            ganancia=_suma(_ganancia(x, v) for x in vts),
             estado=p.estado, estado_nombre=p.estado_nombre, estado_pedido=p.estado, por_cobrar=p.por_cobrar,
             pago=("Pagado" if p.pagado else ("" if p.estado == "cancelado" else "Sin pago")),
             url=f"{B}/pedidos/{p.id}"))
@@ -132,7 +141,7 @@ def juntar(db, v: Vendedor | None, B: str) -> list[Orden]:
             cliente="", telefono="", nota=" · ".join(x for x in (origen, vt.nota) if x),
             productos=[vt.nombre + (f" ×{abs(vt.cantidad)}" if abs(vt.cantidad) > 1 else "")],
             vendedores=[n] if k >= 0 else [], vendedor_ids={k} if k >= 0 else set(),
-            piezas=vt.cantidad, total=vt.total, ganancia=vt.ganancia,
+            piezas=vt.cantidad, total=vt.total, ganancia=_ganancia(vt, v),
             estado="cancelado" if devol else "entregado",
             estado_nombre="Devolución" if devol else ("Vendida" if not vt.devueltas else f"{vt.devueltas} devuelta(s)"),
             url=url))
@@ -234,3 +243,95 @@ def ordenes_vendedor(request: Request, q: str = "", tipo: str = "", estado: str 
                      v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
     return _pagina(request, db, v, "/vendedor", "vendedor/base.html", q, tipo, estado, "", periodo, desde, hasta,
                    pagina)
+
+
+# ---------------------------------------------------------------- comisiones de reventa
+@dataclass
+class Comision:
+    fecha: datetime
+    folio: str
+    url: str
+    producto: str
+    dueno: str
+    revendedor: str
+    piezas: int
+    precio: int
+    por_pieza: int
+    estado: str          # entregado | pendiente | devuelto
+    estado_nombre: str
+
+    @property
+    def total(self) -> int:
+        return dinero(self.por_pieza * self.piezas)
+
+
+def comisiones(db, v: Vendedor | None, B: str) -> list[Comision]:
+    """Ventas de productos ajenos conseguidas por un vendedor (v) o por todos (admin), con su comisión.
+    Entregadas: ya ganadas (sin las piezas devueltas). Pendientes: pedidos nuevos o confirmados."""
+    nombres = {x.id: x.nombre for x in db.scalars(select(Vendedor))}
+    filas: list[Comision] = []
+    q = select(Venta).options(selectinload(Venta.producto).selectinload(Producto.cuenta_vendedor),
+                              selectinload(Venta.devoluciones)) \
+        .where(Venta.revendedor_id.is_not(None), Venta.cantidad > 0)
+    if v:
+        q = q.where(Venta.revendedor_id == v.id)
+    for vt in db.scalars(q):
+        netas = vt.cantidad - vt.devueltas
+        folio = f"P-{vt.pedido_id:05d}" if vt.pedido_id else f"V-{vt.id:05d}"
+        url = f"{B}/pedidos/{vt.pedido_id}" if vt.pedido_id else (f"{B}/producto/{vt.producto_id}#ventas"
+                                                                  if vt.producto_id and not v else "")
+        filas.append(Comision(
+            fecha=vt.fecha, folio=folio, url=url, producto=vt.nombre, dueno=_dueno(vt.producto)[1],
+            revendedor=nombres.get(vt.revendedor_id, "—"), piezas=netas, precio=vt.precio_unitario,
+            por_pieza=vt.comision_reventa or 0,
+            estado="entregado" if netas > 0 else "cancelado",
+            estado_nombre=("Entregado" if not vt.devueltas else f"{vt.devueltas} devuelta(s)") if netas > 0
+            else "Devuelto"))
+    q = select(PedidoItem, Pedido).join(Pedido, PedidoItem.pedido_id == Pedido.id) \
+        .options(selectinload(PedidoItem.producto).selectinload(Producto.cuenta_vendedor)) \
+        .where(PedidoItem.revendedor_id.is_not(None), Pedido.estado.in_(("nuevo", "confirmado")))
+    if v:
+        q = q.where(PedidoItem.revendedor_id == v.id)
+    for it, ped in db.execute(q):
+        filas.append(Comision(
+            fecha=ped.creado, folio=ped.folio, url=f"{B}/pedidos/{ped.id}", producto=it.nombre,
+            dueno=_dueno(it.producto)[1], revendedor=nombres.get(it.revendedor_id, "—"),
+            piezas=it.cantidad or 1, precio=it.precio, por_pieza=it.comision_reventa or 0,
+            estado="nuevo", estado_nombre=f"Pendiente ({ped.estado_nombre.lower()})"))
+    filas.sort(key=lambda c: c.fecha, reverse=True)
+    return filas
+
+
+def _pagina_comisiones(request: Request, db, v: Vendedor | None, B: str, layout: str | None, vendedor: str,
+                       periodo: str, desde: str, hasta: str):
+    filas = comisiones(db, v, B)
+    ini, fin = _rango(periodo, desde, hasta)
+    if ini:
+        filas = [c for c in filas if c.fecha >= ini]
+    if fin:
+        filas = [c for c in filas if c.fecha < fin]
+    vendedores = [] if v else list(db.scalars(select(Vendedor).order_by(Vendedor.nombre)))
+    if vendedor and not v:
+        nombre = next((x.nombre for x in vendedores if str(x.id) == vendedor), None)
+        filas = [c for c in filas if c.revendedor == nombre]
+    ganadas = [c for c in filas if c.estado == "entregado"]
+    pendientes = [c for c in filas if c.estado == "nuevo"]
+    totales = {"ganado": dinero(sum(c.total for c in ganadas)) or 0, "piezas": sum(c.piezas for c in ganadas),
+               "pendiente": dinero(sum(c.total for c in pendientes)) or 0,
+               "piezas_pendientes": sum(c.piezas for c in pendientes)}
+    params = {k: x for k, x in dict(vendedor=vendedor, periodo=periodo, desde=desde, hasta=hasta).items() if x}
+    return render(request, "admin/comisiones.html", comisiones=filas, totales=totales, params=params,
+                  vendedor=vendedor, periodo=periodo, desde=desde, hasta=hasta, periodos=PERIODOS,
+                  vendedores=vendedores, B=B, layout=layout, v=v)
+
+
+@router_admin.get("/comisiones", response_class=HTMLResponse)
+def comisiones_admin(request: Request, vendedor: str = "", periodo: str = "", desde: str = "", hasta: str = "",
+                     yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    return _pagina_comisiones(request, db, None, "/admin", None, vendedor, periodo, desde, hasta)
+
+
+@router_vendedor.get("/comisiones", response_class=HTMLResponse)
+def comisiones_vendedor(request: Request, periodo: str = "", desde: str = "", hasta: str = "",
+                        v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    return _pagina_comisiones(request, db, v, "/vendedor", "vendedor/base.html", "", periodo, desde, hasta)

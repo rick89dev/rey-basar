@@ -1,0 +1,90 @@
+{% extends c.base %}
+{% block contenido %}
+{% set B = c.B %}
+{% if ok == 'guardado' %}<p class="ok">Lote guardado ✓ Ahora agrega sus productos y sus gastos.</p>{% elif ok == 'agregados' %}<p class="ok">Productos agregados ✓ Los gastos ya se repartieron.</p>{% elif ok == 'quitado' %}<p class="ok">Producto quitado del lote ✓ Se recalculó el reparto.</p>{% elif ok == 'gasto' %}<p class="ok">Gasto registrado ✓ Ya se repartió entre los productos del lote.</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<div class="res-cab"><h1>Lote · {{ lt.nombre }}</h1>
+  <div class="res-acciones"><a href="{{ B }}/lotes?editar={{ lt.id }}#editar" class="btn-negro-borde">EDITAR</a><a href="{{ B }}/lotes" class="btn-negro-borde">TODOS LOS LOTES</a></div></div>
+<p class="ad-ayuda">{% if lt.proveedor %}Proveedor <b>{{ lt.proveedor.nombre }}</b> · {% endif %}comprado el {{ lt.fecha.strftime('%d/%m/%Y') }}{% if lt.notas %} · {{ lt.notas }}{% endif %}{% if c.admin %} · <a href="/admin/productos?lote={{ lt.id }}">Ver sus productos</a>{% endif %} · <a href="{{ B }}?lote={{ lt.id }}{{ '&proveedor=' ~ lt.proveedor_id if lt.proveedor_id }}">Ver en el resumen</a></p>
+
+<section class="balance-grande {{ 'verde' if n.pct_vendido >= 100 else '' }}" style="margin-bottom:12px">
+  <small>Vendido del lote</small>
+  <b>{{ n.pct_vendido }}%</b>
+  <p>{{ n.vendidas }} de {{ n.piezas }} pieza(s) vendidas · {{ n.disponibles }} disponible(s){% if n.apartadas %} · {{ n.apartadas }} apartada(s){% endif %}</p>
+  <div class="fz-barra grande"><i style="width:{{ [n.pct_vendido, 100]|min }}%"></i></div>
+  <span>Tus ventas ya cubren el {{ n.recuperado_pct }}% del costo total del lote</span>
+</section>
+
+<section class="finanzas finanzas-res">
+  <div class="fz-tarjeta"><small>Compra de productos</small><b>{{ n.compra|pesos }}</b><span>lo que pagaste por las piezas</span></div>
+  <div class="fz-tarjeta"><small>Gastos del lote</small><b>{{ n.total_gastos|pesos }}</b><span>viáticos, gasolina… ({{ n.gastos|length }})</span></div>
+  <div class="fz-tarjeta"><small>Costo total</small><b>{{ n.costo_total|pesos }}</b><span>{% if n.factor %}cada $1 de compra te costó ${{ '%.2f'|format(n.factor) }}{% else %}compra + gastos{% endif %}</span></div>
+  <div class="fz-tarjeta"><small>Precio de venta total</small><b>{{ n.venta_total|pesos }}</b><span>si vendes todas las piezas a su precio</span></div>
+  <div class="fz-tarjeta {{ 'verde' if n.ganancia_esperada > 0 else ('rojo' if n.ganancia_esperada < 0) }}"><small>Ganancia esperada</small><b>{{ '−' if n.ganancia_esperada < 0 }}{{ (n.ganancia_esperada|abs)|pesos }}</b><span>venta total − costo total</span></div>
+  <div class="fz-tarjeta"><small>Vendido hasta hoy</small><b>{{ n.vendido|pesos }}</b><span>falta vender {{ n.por_vender|pesos }}</span></div>
+  <div class="fz-tarjeta"><small>Recuperado</small><b>{{ n.recuperado|pesos }}</b><span>falta recuperar {{ n.por_recuperar|pesos }}</span></div>
+  <div class="fz-tarjeta {{ 'verde' if n.ganancia > 0 else ('rojo' if n.ganancia < 0) }}"><small>Ganancia en ventas</small><b>{{ '−' if n.ganancia < 0 }}{{ (n.ganancia|abs)|pesos }}</b><span>con el costo real{% if n.comisiones %}, menos {{ n.comisiones|pesos }} de comisiones{% endif %}</span></div>
+</section>
+{% if n.sin_costo %}<p class="aviso-costo">⚠️ {{ n.sin_costo }} producto(s) del lote sin costo capturado: no reciben parte de los gastos. Captura cuánto pagaste por ellos.</p>{% endif %}
+{% if n.sin_repartir and n.sin_repartir|abs >= 1 %}<p class="aviso-costo">⚠️ {{ n.sin_repartir|pesos }} de gastos todavía no se reparten porque el lote no tiene productos con costo.</p>{% endif %}
+
+<section class="res-bloque">
+  <h2>Productos del lote <span class="contador">{{ n.productos|length }}</span></h2>
+  {% if n.productos %}
+  <div style="overflow-x:auto"><table class="ad-tabla">
+    <thead><tr><th></th><th>Producto</th><th>Pagué</th><th>+ Gastos</th><th>Costo real</th><th>Vendo a</th><th>Margen real</th><th>Piezas</th><th></th></tr></thead>
+    <tbody>
+    {% for p in n.productos %}
+    <tr class="{{ 'vendido' if p.vendido }}">
+      <td><a href="{{ B }}/producto/{{ p.id }}"><img src="{{ p.foto or '/static/img/conejo-300.webp' }}" alt="" style="width:44px;height:44px;object-fit:cover"></a></td>
+      <td><a href="{{ B }}/producto/{{ p.id }}"><b>{{ p.nombre }}</b></a><br><small>{{ p.sku }}</small></td>
+      <td>{{ p.costo|pesos if p.costo is not none else '—' }}</td>
+      <td>{{ ('+' ~ (p.costo_extra|pesos)) if p.costo_extra else '—' }}</td>
+      <td><b>{{ p.costo_real|pesos if p.costo is not none else '—' }}</b></td>
+      <td>{{ p.precio|pesos }}</td>
+      <td>{% if p.margen is not none %}<span class="{{ 'neg' if p.margen < 0 }}">{{ p.margen|pesos }}</span>{% if p.margen_pct is not none %}<br><small>{{ p.margen_pct }}%</small>{% endif %}{% else %}—{% endif %}</td>
+      <td>{{ p.vendidas or 0 }}/{{ p.piezas }} vendidas</td>
+      <td><form method="post" action="{{ B }}/lotes/{{ lt.id }}/quitar/{{ p.id }}" onsubmit="return confirm('¿Quitar este producto del lote? Se recalcula el reparto.')"><button class="mini">Quitar</button></form></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="ad-ayuda">Aún no tiene productos. Agrégalos abajo o desde el formulario de cada producto (campo “Lote”).</p>{% endif %}
+</section>
+
+{% if candidatos %}
+<details class="res-bloque">
+  <summary><b>+ Agregar productos al lote</b> <small>{{ candidatos|length }} sin lote{% if lt.proveedor %} de {{ lt.proveedor.nombre }} o sin proveedor{% endif %}</small></summary>
+  <form method="post" action="{{ B }}/lotes/{{ lt.id }}/agregar">
+    <ul class="vf-lista" style="max-height:420px;overflow:auto">
+    {% for p in candidatos %}
+      <li class="vf"><label style="display:flex;gap:10px;align-items:center;width:100%"><input type="checkbox" name="pid" value="{{ p.id }}">
+        <span><b>{{ p.nombre }}</b> <small>{{ p.sku }} · pagué {{ p.costo|pesos if p.costo is not none else 'sin costo' }} · vendo a {{ p.precio|pesos }} · {{ p.piezas }} pza</small></span></label></li>
+    {% endfor %}
+    </ul>
+    <button class="btn-negro" style="margin-top:10px">AGREGAR SELECCIONADOS</button>
+  </form>
+</details>
+{% endif %}
+
+<section class="res-bloque">
+  <h2>Gastos del lote</h2>
+  {% with g=none, volver='lote:' ~ lt.id, accion=B ~ '/gastos', lote_fijo=lt %}{% include "admin/_form_gasto.html" %}{% endwith %}
+  {% if n.gastos %}
+  <ul class="vf-lista" style="margin-top:12px">
+    {% for g in n.gastos %}
+    <li class="vf">
+      <div class="vf-info"><b>{{ g.concepto }}</b><br><small>{{ g.fecha.strftime('%d/%m/%Y') }} · {{ g.categoria_nombre }}{% if g.nota %} · {{ g.nota }}{% endif %}</small></div>
+      <div class="vf-num"><b>{{ g.monto|pesos }}</b></div>
+      <div class="vf-acc"><a href="{{ B }}/gastos?editar={{ g.id }}" class="mini">Editar</a></div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+
+<form method="post" action="{{ B }}/lotes/{{ lt.id }}/eliminar" onsubmit="return confirm('¿Eliminar este lote? Sus productos y gastos se quedan, solo dejan de estar ligados.')" style="margin-top:14px">
+  <button class="mini rojo">Eliminar lote</button>
+</form>
+{% endblock %}

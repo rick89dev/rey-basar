@@ -29,7 +29,8 @@
   <fieldset class="ancho precios">
     <legend>Precio e inventario</legend>
     {% if not es_vendedor %}<label>Origen<select name="origen" id="origen">{% for k, n in cfg.ORIGENES %}<option value="{{ k }}" {{ 'selected' if p and p.origen == k }}>{{ n }}</option>{% endfor %}</select></label>{% endif %}
-    {% if not es_vendedor %}<label id="campoProveedor">Proveedor <small>(dónde lo compré)</small><select name="proveedor_id" id="fProveedor"><option value="">— sin proveedor —</option>{% for pv in proveedores or [] %}{% if pv.activo or (p and p.proveedor_id == pv.id) %}<option value="{{ pv.id }}" {{ 'selected' if p and p.proveedor_id == pv.id }}>{{ pv.nombre }}{% if not pv.activo %} (inactivo){% endif %}</option>{% endif %}{% endfor %}</select><small><a href="/admin/proveedores?editar=nuevo#editar" target="_blank">+ Nuevo proveedor</a><small> (se abre en otra pestaña; al guardarlo, recarga esta)</small></small></label>{% endif %}
+    {% if not es_vendedor or proveedores %}<label id="campoProveedor">Proveedor <small>(dónde lo compré)</small><select name="proveedor_id" id="fProveedor"><option value="">— sin proveedor —</option>{% for pv in proveedores or [] %}{% if pv.activo or (p and p.proveedor_id == pv.id) %}<option value="{{ pv.id }}" {{ 'selected' if p and p.proveedor_id == pv.id }}>{{ pv.nombre }}{% if not pv.activo %} (inactivo){% endif %}</option>{% endif %}{% endfor %}</select><small><a href="{{ '/vendedor' if es_vendedor else '/admin' }}/proveedores?editar=nuevo#editar" target="_blank">+ Nuevo proveedor</a><small> (se abre en otra pestaña; al guardarlo, recarga esta)</small></small></label>{% endif %}
+    {% if lotes %}<label id="campoLote">Lote <small>(compra a la que pertenece)</small><select name="lote_id" id="fLote"><option value="">— sin lote —</option>{% for lt in lotes %}<option value="{{ lt.id }}" data-prov="{{ lt.proveedor_id or '' }}" {{ 'selected' if (p and p.lote_id == lt.id) or (not p and request.query_params.get('lote') == lt.id|string) }}>{{ lt.titulo }}</option>{% endfor %}</select><small><a href="{{ '/vendedor' if es_vendedor else '/admin' }}/lotes?editar=nuevo#editar" target="_blank">+ Nuevo lote</a> · los gastos del lote (viáticos…) se reparten solos entre sus productos según lo que costó cada uno</small></label>{% endif %}
     <label id="campoCosto">Pagué por pieza<input name="costo" id="fCosto" type="number" min="0" step="0.01" value="{{ V('costo', '') }}" placeholder="Ej. 100"></label>
     <label>Precio de venta<input name="precio" id="fPrecio" type="number" min="0" step="0.01" required value="{{ V('precio', '') }}" placeholder="Ej. 200"></label>
     <label>Piezas compradas<input name="piezas" id="fPiezas" type="number" min="1" required value="{{ V('piezas', 1) }}"></label>
@@ -37,13 +38,14 @@
     {% if not es_vendedor %}<label id="campoVendedor">Vendedor (consignación)<input name="vendedor" value="{{ p.vendedor if p else '' }}" placeholder="Nombre y teléfono"></label>
     <label id="campoCuenta">Cuenta de vendedor<select name="vendedor_id" id="fVendedorId"><option value="">— elige —</option>{% for vd in vendedores or [] %}<option value="{{ vd.id }}" {{ 'selected' if p and p.vendedor_id == vd.id }}>{{ vd.nombre }}{% if not vd.activo %} (suspendido){% endif %}</option>{% endfor %}</select>{% if not vendedores %}<small>No hay vendedores. <a href="/admin/vendedores/nuevo">Da de alta uno</a>.</small>{% endif %}</label>{% endif %}
     <div class="calc-margen" id="calcMargen"></div>
+    {% if p and p.costo_extra %}<p class="ad-ayuda" style="margin:4px 0 0">Gastos del lote <a href="{{ '/vendedor' if es_vendedor else '/admin' }}/lotes/{{ p.lote_id }}">{{ p.lote.nombre if p.lote }}</a>: <b>+{{ p.costo_extra|pesos }}</b> por pieza → <b>costo real {{ p.costo_real|pesos }}</b>. Margen real por pieza: <b class="{{ 'neg' if p.margen < 0 }}">{{ p.margen|pesos }}</b>. Se recalcula al guardar.</p>{% endif %}
   </fieldset>
   {% set rev_on = (f.get('reventa') if f is defined and f else (p.reventa if p else true)) %}
   <fieldset class="ancho reventa-admin">
     <legend>Reventa</legend>
     <label class="radio"><input type="checkbox" name="reventa" value="1" id="fReventa" {{ 'checked' if rev_on }}> Disponible para que otros vendedores lo vendan</label>
     <div id="cajaReventa" class="reventa-campos">
-      <label>Tipo de comisión<select name="reventa_tipo" id="fTipo"><option value="pct">Porcentaje del precio</option><option value="fijo" {{ 'selected' if V('reventa_tipo') == 'fijo' }}>Monto fijo</option></select></label>
+      <label>Tipo de comisión<select name="reventa_tipo" id="fTipo"><option value="pct">Porcentaje de la ganancia</option><option value="fijo" {{ 'selected' if V('reventa_tipo') == 'fijo' }}>Monto fijo</option></select></label>
       <label><span id="lblMonto">Comisión (%)</span><input name="reventa_monto" id="fMonto" type="number" min="0.01" step="0.01" value="{{ V('reventa_monto', 10) }}"></label>
       <div class="calc-margen" id="calcReventa"></div>
     </div>
@@ -64,7 +66,8 @@ function calc(){
   if(o){ $('campoVendedor').style.display=consigna?'':'none';
     $('campoCuenta').style.display=externo?'':'none';
     $('fVendedorId').required=externo;
-    $('campoProveedor').style.display=(o.value==='propio')?'':'none'; }
+    $('campoProveedor').style.display=(o.value==='propio')?'':'none';
+    if($('campoLote')){ $('campoLote').style.display=(o.value==='propio')?'':'none'; if(o.value!=='propio') $('fLote').value=''; } }
   $('campoCosto').style.display=consigna?'none':'';
   const c=parseFloat($('fCosto').value), pr=parseFloat($('fPrecio').value), n=parseInt($('fPiezas').value)||1, out=$('calcMargen');
   if(consigna){out.innerHTML='Consignación: no cuenta como inversión.';return;}
@@ -76,10 +79,29 @@ function calc(){
     `<span>Si vendes todas: cobras <b>${pesos(pr*n)}</b> y ganas <b class="${m<0?'neg':''}">${pesos(m*n)}</b></span>`;
 }
 ['origen','fCosto','fPrecio','fPiezas'].forEach(i=>{ if($(i)) $(i).addEventListener('input',calc); });calc();
-function calcRev(){ const on=$('fReventa').checked, fijo=$('fTipo').value==='fijo', m=parseFloat($('fMonto').value), pr=parseFloat($('fPrecio').value);
-  $('cajaReventa').style.display=on?'grid':'none'; $('fMonto').required=on; $('lblMonto').textContent=fijo?'Comisión ($)':'Comisión (%)';
-  $('calcReventa').innerHTML=(!on||isNaN(m)||isNaN(pr))?'':'<span>Quien lo venda gana <b>'+pesos(fijo?m:pr*m/100)+'</b> por pieza.</span>'; }
-['fReventa','fTipo','fMonto','fPrecio'].forEach(i=>{$(i).addEventListener('input',calcRev);$(i).addEventListener('change',calcRev)});calcRev();
+// Lote: siempre es de un proveedor. Solo se ofrecen los lotes del proveedor elegido; elegir un lote pone su proveedor.
+(function(){ const fl=$('fLote'), fp=$('fProveedor'); if(!fl||!fp) return;
+  function filtrar(){ const pv=fp.value; [...fl.options].forEach(op=>{ if(!op.value) return; op.hidden=!!pv&&op.dataset.prov!==pv; });
+    const sel=fl.selectedOptions[0]; if(sel&&sel.value&&sel.hidden) fl.value=''; }
+  fp.addEventListener('change',filtrar);
+  fl.addEventListener('change',()=>{ const sel=fl.selectedOptions[0]; if(sel&&sel.dataset.prov){ fp.value=sel.dataset.prov; filtrar(); } });
+  filtrar(); })();
+// Reventa: en porcentaje la comisión es sobre la GANANCIA (precio − costo), así que pide el costo.
+function calcRev(){ const on=$('fReventa').checked, fijo=$('fTipo').value==='fijo', m=parseFloat($('fMonto').value),
+    pr=parseFloat($('fPrecio').value), c=parseFloat($('fCosto').value), out=$('calcReventa'),
+    costoVisible=$('campoCosto').style.display!=='none', pideCosto=on&&!fijo;
+  $('cajaReventa').style.display=on?'grid':'none'; $('fMonto').required=on; $('lblMonto').textContent=fijo?'Comisión ($)':'Comisión (% de la ganancia)';
+  $('fCosto').required=pideCosto&&costoVisible;
+  $('fMonto').setCustomValidity(pideCosto&&!costoVisible?'En consignación no hay costo: usa comisión de monto fijo.':'');
+  if(!on||isNaN(m)||isNaN(pr)){out.innerHTML='';return;}
+  if(fijo){out.innerHTML='<span>Quien lo venda gana <b>'+pesos(m)+'</b> por pieza.</span>'+(!isNaN(c)&&m>pr-c?' <span class="neg">⚠️ Es más que tu ganancia ('+pesos(pr-c)+'): pierdes '+pesos(m-(pr-c))+' por pieza.</span>':'');return;}
+  if(!costoVisible){out.innerHTML='<span class="neg">En consignación no hay costo: usa comisión de monto fijo.</span>';return;}
+  if(isNaN(c)){out.innerHTML='<span class="neg">Captura cuánto pagaste por pieza: la comisión se calcula sobre la ganancia.</span>';return;}
+  const g=pr-c;
+  if(g<=0){out.innerHTML='<span class="neg">⚠️ El precio no deja ganancia: la comisión sería $0 y nadie lo querrá revender.</span>';return;}
+  out.innerHTML='<span>Quien lo venda gana <b>'+pesos(g*m/100)+'</b> por pieza ('+m+'% de la ganancia de '+pesos(g)+'). Te quedan <b>'+pesos(g-g*m/100)+'</b>.</span>'; }
+['fReventa','fTipo','fMonto','fPrecio','fCosto'].forEach(i=>{$(i).addEventListener('input',calcRev);$(i).addEventListener('change',calcRev)});
+if(o) o.addEventListener('change',calcRev); calcRev();
 const fCat=document.querySelector('[name=categoria]'), SUBS={{ SUBCATEGORIAS|tojson }};
 function subcat(){
   const lista=SUBS[fCat.value]||[], sel=$('fSub'), antes=sel.value||sel.dataset.actual||'';

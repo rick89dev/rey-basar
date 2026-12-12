@@ -7,6 +7,10 @@
 </div>
 <p class="ad-ayuda">Aquí ves <b>solo tus productos y tus cuentas</b> en Rey Basar. Tu comisión: <b>{{ v.comision_texto }}</b>. Sube tus productos con <b>+ NUEVO PRODUCTO</b>: se publican en la tienda en cuanto los guardas.</p>
 
+{% if proveedores or lotes %}
+<form method="get" class="ad-filtros" style="margin:0 0 12px">{% set sel = '' %}{% include "admin/_filtro_lotes.html" %}<noscript><button class="mini">Ver</button></noscript>{% if prov or lt %}<a href="/vendedor" class="mini-link">ver todo</a>{% endif %}</form>
+{% if lt %}<p class="ad-ayuda">Solo cuentas del lote <b>{{ lt.nombre }}</b>. <a href="/vendedor/lotes/{{ lt.id }}">Ficha del lote</a></p>{% elif prov %}<p class="ad-ayuda">Solo cuentas del proveedor <b>{{ prov.nombre }}</b>.</p>{% endif %}
+{% endif %}
 {% include "vendedor/_balance.html" %}
 
 <details class="res-bloque gasto-rapido" id="nuevo-gasto">
@@ -15,6 +19,7 @@
 </details>
 
 {% include "vendedor/_finanzas.html" %}
+{% with B='/vendedor' %}{% include "admin/_por_lote.html" %}{% endwith %}
 
 <div class="res-cab" style="margin-top:20px"><h2 style="margin:0">Mi catálogo</h2><div class="res-acciones"><a href="/vendedor/catalogo" class="btn-negro-borde">VER CATÁLOGO ({{ r.productos|length }})</a></div></div>
 {% endblock %}

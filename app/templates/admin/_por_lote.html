@@ -1,0 +1,8 @@
+{# Bloque "Por lote" de los resúmenes: % vendido y cantidades de cada lote. Variables: por_lote, B #}
+{% if por_lote %}
+<section class="res-bloque">
+  <h2>{{ 'Lote ' ~ por_lote[0][0].nombre if lt else 'Por lote' }}</h2>
+  {% with filas=por_lote %}{% include "admin/_lotes_tabla.html" %}{% endwith %}
+  <p class="ad-ayuda" style="margin-top:8px">Vendido = piezas vendidas ÷ piezas del lote. Costo total = compra + gastos del lote (viáticos…), ya repartidos en el costo real de cada producto. <a href="{{ B }}/lotes">Ver lotes ›</a></p>
+</section>
+{% endif %}

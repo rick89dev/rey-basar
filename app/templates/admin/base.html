@@ -18,7 +18,7 @@
   <a href="/admin" class="mg-logo"><img src="/static/img/logo-blanco-420.webp" alt="ReyBasar" width="130" height="34"></a>
   <nav>
     {{ item('/admin', 'Panel', 'panel', true) }}
-    {% set en_catalogo = ruta.startswith('/admin/producto') or ruta.startswith('/admin/nuevo') or ruta.startswith('/admin/categorias') or ruta.startswith('/admin/proveedores') or ruta.startswith('/admin/portada') or ruta.startswith('/admin/sincronizar') %}
+    {% set en_catalogo = ruta.startswith('/admin/producto') or ruta.startswith('/admin/nuevo') or ruta.startswith('/admin/categorias') or ruta.startswith('/admin/proveedores') or ruta.startswith('/admin/lotes') or ruta.startswith('/admin/portada') or ruta.startswith('/admin/sincronizar') %}
     <div class="mg-grupo {{ 'activo' if en_catalogo }}">
       <button type="button" class="mg-btn" onclick="mgGrupo(this)">{{ icono('productos') }}<span>Catálogo</span></button>
       <div class="mg-sub">
@@ -27,6 +27,7 @@
         <a href="/admin/nuevo" class="{{ 'activo' if ruta == '/admin/nuevo' }}">Nuevo producto</a>
         <a href="/admin/categorias" class="{{ 'activo' if ruta.startswith('/admin/categorias') }}">Categorías</a>
         <a href="/admin/proveedores" class="{{ 'activo' if ruta.startswith('/admin/proveedores') }}">Proveedores</a>
+        <a href="/admin/lotes" class="{{ 'activo' if ruta.startswith('/admin/lotes') }}">Lotes</a>
         <a href="/admin/portada" class="{{ 'activo' if ruta.startswith('/admin/portada') }}">Carruseles de portada</a>
         <a href="/admin/sincronizar" class="{{ 'activo' if ruta.startswith('/admin/sincronizar') }}">Sincronizar catálogos</a>
         <a href="/admin/productos?estado=revision" class="{{ 'activo' if request.query_params.get('estado') == 'revision' }}">En revisión</a>
@@ -41,9 +42,10 @@
       <button type="button" class="mg-btn" onclick="mgGrupo(this)">{{ icono('ordenes') }}<span>Órdenes</span></button>
       <div class="mg-sub">
         <div class="mg-sub-cab"><strong>Órdenes</strong><button type="button" aria-label="Cerrar" onclick="mgGrupo(null)">×</button></div>
-        <a href="/admin/ordenes" class="{{ 'activo' if ruta.startswith('/admin/ordenes') }}">Órdenes</a>
+        <a href="/admin/ordenes" class="{{ 'activo' if ruta.startswith('/admin/ordenes') and not ruta.startswith('/admin/ordenes/comisiones') }}">Órdenes</a>
         <a href="/admin/pedidos" class="{{ 'activo' if ruta.startswith('/admin/pedidos') }}">Pedidos</a>
         <a href="/admin/apartados" class="{{ 'activo' if ruta.startswith('/admin/apartados') }}">Apartados</a>
+        <a href="/admin/ordenes/comisiones" class="{{ 'activo' if ruta.startswith('/admin/ordenes/comisiones') }}">Comisiones de reventa</a>
       </div>
     </div>
     {{ item('/admin/vendedores', 'Vendedores', 'vendedores') }}

@@ -71,6 +71,11 @@ class Producto(Base):
     # Proveedor: dónde compró Rey Basar la pieza (solo productos propios; lo ve únicamente el admin).
     proveedor_id: Mapped[int | None] = mapped_column(ForeignKey("proveedores.id", ondelete="SET NULL"),
                                                      nullable=True, index=True)
+    # Lote: compra con un proveedor (o del vendedor). Los gastos del lote (viáticos…) se reparten
+    # entre sus productos en proporción a lo que costó cada uno: costo_extra es esa parte, por pieza.
+    lote_id: Mapped[int | None] = mapped_column(ForeignKey("lotes.id", ondelete="SET NULL"),
+                                                nullable=True, index=True)
+    costo_extra: Mapped[int] = mapped_column(Dinero, default=0)
     # Lo que sube un vendedor queda oculto "en revisión" hasta que el admin lo aprueba.
     en_revision: Mapped[bool] = mapped_column(Boolean, default=False)
     # Reventa: el dueño permite que otros vendedores lo vendan y les ofrece una comisión.
@@ -91,6 +96,12 @@ class Producto(Base):
         back_populates="producto", cascade="all, delete-orphan", order_by="Foto.orden")
     cuenta_vendedor: Mapped["Vendedor | None"] = relationship(back_populates="productos")
     proveedor: Mapped["Proveedor | None"] = relationship(back_populates="productos")
+    lote: Mapped["Lote | None"] = relationship(back_populates="productos")
+
+    @property
+    def costo_real(self) -> int | None:
+        """Lo que de verdad costó cada pieza: lo pagado + su parte de los gastos del lote (viáticos…)."""
+        return None if self.costo is None else dinero(self.costo + (self.costo_extra or 0))
 
     @property
     def comision_reventa(self) -> int:
@@ -99,7 +110,15 @@ class Producto(Base):
             return 0
         if self.reventa_tipo == "fijo":
             return self.reventa_monto
-        return dinero((self.precio or 0) * self.reventa_monto / 100)
+        # Porcentaje de la GANANCIA (precio − costo), no del precio: el dueño nunca pierde.
+        if self.costo is None:
+            return 0
+        return dinero(max(0, (self.precio or 0) - self.costo_real) * self.reventa_monto / 100)
+
+    @property
+    def ganancia_reventa(self) -> int | None:
+        """Ganancia por pieza sobre la que se calcula la comisión en porcentaje (None sin costo)."""
+        return None if self.costo is None else dinero(max(0, (self.precio or 0) - self.costo_real))
 
     @property
     def dueno_id(self) -> int:
@@ -114,7 +133,7 @@ class Producto(Base):
     def comision_reventa_texto(self) -> str:
         if not self.reventa or not self.reventa_monto:
             return ""
-        return f"${self.reventa_monto:,} fijo" if self.reventa_tipo == "fijo" else f"{self.reventa_monto}% del precio"
+        return f"${self.reventa_monto:,} fijo" if self.reventa_tipo == "fijo" else f"{self.reventa_monto}% de la ganancia"
 
     @property
     def es_de_vendedor(self) -> bool:
@@ -152,25 +171,31 @@ class Producto(Base):
 
     @property
     def margen(self) -> int | None:
-        return None if self.costo is None else dinero(self.precio - self.costo)
+        return None if self.costo is None else dinero(self.precio - self.costo_real)
 
     @property
     def margen_pct(self) -> int | None:
-        if self.costo is None or not self.costo:
+        if self.costo is None or not self.costo_real:
             return None
-        return round(100 * (self.precio - self.costo) / self.costo)
+        return round(100 * (self.precio - self.costo_real) / self.costo_real)
 
     @property
     def invertido(self) -> int:
-        """Lo que pagaste por todas las piezas (consignación y vendedores externos = 0)."""
+        """Lo que pagaste por todas las piezas, con su parte de gastos del lote (consignación y
+        vendedores externos = 0)."""
         if self.origen in ("consigna", "vendedor") or self.costo is None:
             return 0
-        return dinero(self.costo * (self.piezas or 0))
+        return dinero(self.costo_real * (self.piezas or 0))
+
+    @property
+    def gastos_lote_repartidos(self) -> int:
+        """Parte de los gastos del lote que ya va dentro del costo de este producto (todas sus piezas)."""
+        return 0 if self.costo is None else dinero((self.costo_extra or 0) * (self.piezas or 0))
 
     @property
     def inversion_vendedor(self) -> int:
         """Lo que el vendedor externo dice que pagó por todas sus piezas (su inversión, no la tuya)."""
-        return dinero((self.costo or 0) * (self.piezas or 0))
+        return dinero((self.costo_real or 0) * (self.piezas or 0))
 
     @property
     def descuento_pct(self) -> int:
@@ -192,8 +217,55 @@ class Proveedor(Base):
     notas: Mapped[str] = mapped_column(Text, default="")
     activo: Mapped[bool] = mapped_column(Boolean, default=True)      # inactivo = ya no sale en el select
     creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    # Vacío = proveedor de Rey Basar (solo el admin). Con vendedor: proveedor propio de ese vendedor
+    # (solo él lo ve, y el admin al revisar sus cuentas).
+    vendedor_id: Mapped[int | None] = mapped_column(ForeignKey("vendedores.id", ondelete="CASCADE"),
+                                                    nullable=True, index=True)
 
     productos: Mapped[list["Producto"]] = relationship(back_populates="proveedor")
+
+
+class Lote(Base):
+    """Catálogo → Lotes: una compra con un proveedor (p. ej. "CDMX 12-dic"). Sus productos y sus gastos
+    (viáticos, gasolina…) se ligan aquí; los gastos se reparten entre los productos en proporción a lo
+    que costó cada uno. vendedor_id vacío = lote de Rey Basar; con vendedor, es de ese vendedor."""
+    __tablename__ = "lotes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(120))
+    fecha: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    proveedor_id: Mapped[int | None] = mapped_column(ForeignKey("proveedores.id", ondelete="SET NULL"),
+                                                     nullable=True, index=True)
+    vendedor_id: Mapped[int | None] = mapped_column(ForeignKey("vendedores.id", ondelete="CASCADE"),
+                                                    nullable=True, index=True)
+    notas: Mapped[str] = mapped_column(Text, default="")
+    creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    proveedor: Mapped["Proveedor | None"] = relationship()
+    productos: Mapped[list["Producto"]] = relationship(back_populates="lote")
+
+    @property
+    def titulo(self) -> str:
+        prov = f" · {self.proveedor.nombre}" if self.proveedor else ""
+        return f"{self.nombre}{prov} ({self.fecha.strftime('%d/%m/%Y')})"
+
+
+def proveedores_de_dueno(db, vendedor_id: int | None = None) -> list:
+    """Proveedores de Rey Basar (vendedor_id vacío) o de un vendedor: activos primero."""
+    from sqlalchemy import select
+    q = select(Proveedor).where(Proveedor.vendedor_id.is_(None) if vendedor_id is None
+                                else Proveedor.vendedor_id == vendedor_id)
+    return list(db.scalars(q.order_by(Proveedor.activo.desc(), Proveedor.nombre)))
+
+
+def proveedor_valido(db, proveedor_id, vendedor_id: int | None = None):
+    """El proveedor si existe y es del mismo dueño; si no, None."""
+    try:
+        pid = int(str(proveedor_id or "").strip())
+    except ValueError:
+        return None
+    pv = db.get(Proveedor, pid)
+    return pv if pv and pv.vendedor_id == vendedor_id else None
 
 
 class Foto(Base):
@@ -375,7 +447,12 @@ class Gasto(Base):
     proveedor_id: Mapped[int | None] = mapped_column(ForeignKey("proveedores.id", ondelete="SET NULL"),
                                                      nullable=True, index=True)
 
+    # Gasto de un lote (viáticos para ir a surtir…): se reparte entre los productos del lote.
+    lote_id: Mapped[int | None] = mapped_column(ForeignKey("lotes.id", ondelete="SET NULL"),
+                                                nullable=True, index=True)
+
     proveedor: Mapped["Proveedor | None"] = relationship()
+    lote: Mapped["Lote | None"] = relationship()
 
     @property
     def categoria_nombre(self) -> str:
@@ -682,6 +759,12 @@ class Publicacion(Base):
     redes: Mapped[str] = mapped_column(String(10), default="fb,ig")      # dónde se publica
     ig_post_id: Mapped[str] = mapped_column(String(80), default="")
     ig_permalink: Mapped[str] = mapped_column(String(300), default="")
+    # Marketing que decide con números (dic 2026)
+    publico: Mapped[str] = mapped_column(String(14), default="compradores")  # compradores | venden | emprendedores
+    objetivo: Mapped[str] = mapped_column(String(12), default="vender")      # vender | contacto | audiencia
+    fundamento: Mapped[str] = mapped_column(Text, default="")              # por qué esta publicación, con números
+    datos_usados: Mapped[str] = mapped_column(String(40), default="")      # foto de métricas que vio la IA
+    rendimiento: Mapped[str] = mapped_column(Text, default="")             # resultados en FB/IG (JSON, cada 6 h)
     error: Mapped[str] = mapped_column(String(400), default="")
     aprobada_por: Mapped[str] = mapped_column(String(60), default="")
     creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
@@ -689,6 +772,14 @@ class Publicacion(Base):
     @property
     def imagen_url(self) -> str:
         return f"/media/marketing/{self.imagen}" if self.imagen else ""
+
+    @property
+    def resultados(self) -> dict:
+        import json
+        try:
+            return json.loads(self.rendimiento or "{}")
+        except ValueError:
+            return {}
 
     @property
     def en_fb(self) -> bool:

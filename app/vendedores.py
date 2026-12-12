@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import selectinload
 
 from urllib.parse import quote
@@ -19,7 +19,7 @@ from .auth import hashear, usuario_staff
 from datetime import datetime
 
 from .db import (CATEGORIAS_GASTO_VENDEDOR, COMISIONES, CatalogoVendedor, Gasto, Producto, Usuario, Vendedor,
-                 Venta)
+                 Venta, dinero)
 from .web import get_db, o404, render
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -89,11 +89,14 @@ def _comision(tipo: str, pct: str, cuota: str) -> tuple[str, int | None, int | N
     return tipo, pct_n, cuota_n, ""
 
 
-def _resumen(db, v: Vendedor, proveedor: int | None = None) -> dict:
-    """Números de UN vendedor, calculados solo con sus productos (y, si se pide, solo de un proveedor)."""
+def _resumen(db, v: Vendedor, proveedor: int | None = None, lote: int | None = None) -> dict:
+    """Números de UN vendedor, calculados solo con sus productos (y, si se pide, solo de un proveedor
+    o de un lote)."""
     qp = select(Producto).options(selectinload(Producto.fotos)).where(Producto.vendedor_id == v.id)
     if proveedor:
         qp = qp.where(Producto.proveedor_id == proveedor)
+    if lote:
+        qp = qp.where(Producto.lote_id == lote)
     productos = list(db.scalars(qp.order_by(Producto.id.desc())))
     ids = [p.id for p in productos]
     ventas = list(db.scalars(select(Venta).where(Venta.producto_id.in_(ids)))) if ids else []
@@ -103,15 +106,19 @@ def _resumen(db, v: Vendedor, proveedor: int | None = None) -> dict:
     qg = select(func.coalesce(func.sum(Gasto.monto), 0)).where(Gasto.vendedor_id == v.id)
     if proveedor:
         qg = qg.where(Gasto.proveedor_id == proveedor)
+    if lote:
+        qg = qg.where(Gasto.lote_id == lote)
     gastos = db.scalar(qg) or 0
-    inversion = mercancia + gastos
+    # Los gastos de sus lotes ya van dentro del costo real de sus productos: no se cuentan dos veces.
+    gastos_sueltos = dinero(gastos - sum(p.gastos_lote_repartidos for p in productos if p.lote_id))
+    inversion = dinero(mercancia + gastos_sueltos)
     cobrado = sum(x.total for x in ventas)
     recuperado = sum((x.costo_unitario or 0) * x.cantidad for x in ventas)
     ganancia = sum((x.precio_unitario - x.costo_unitario) * x.cantidad for x in ventas if x.costo_unitario is not None)
     devoluciones = [x for x in ventas if x.cantidad < 0]
     # Reventa: lo que este vendedor debe a otros por vender sus productos, y lo que ganó vendiendo los de otros.
     com_pagar = sum(x.comision_reventa * x.cantidad for x in ventas if x.revendedor_id)
-    ganadas = [] if proveedor else list(db.scalars(select(Venta).where(Venta.revendedor_id == v.id)))
+    ganadas = [] if (proveedor or lote) else list(db.scalars(select(Venta).where(Venta.revendedor_id == v.id)))
     com_ganadas = sum(x.comision_reventa * x.cantidad for x in ganadas)
     ganancia = ganancia - com_pagar + com_ganadas
     cobrado = cobrado - com_pagar + com_ganadas
@@ -121,20 +128,23 @@ def _resumen(db, v: Vendedor, proveedor: int | None = None) -> dict:
         "piezas_revendidas": sum(x.cantidad for x in ganadas),
         "mercancia": mercancia,
         "gastos": gastos,
+        "gastos_sueltos": gastos_sueltos,
         "inversion_total": inversion,
         "recuperado": recuperado,
         "por_recuperar": mercancia - recuperado,
         "ganancia": ganancia,
-        "ganancia_neta": ganancia - gastos,
+        "ganancia_neta": dinero(ganancia - gastos_sueltos),
         "balance": cobrado - inversion,
         "recuperado_pct": round(100 * cobrado / inversion) if inversion else 0,
         "devoluciones": -sum(x.total for x in devoluciones),
         "piezas_existencia": sum(p.en_existencia for p in productos if p.visible),
+        "piezas_total": (pt := sum(p.piezas or 0 for p in productos)),
+        "pct_vendido": round(100 * sum(x.cantidad for x in ventas) / pt) if pt else 0,
         "productos": productos,
         "piezas_venta": sum(p.disponibles for p in en_venta),
         "apartadas": sum(p.apartadas or 0 for p in productos),
         "inversion": sum(p.inversion_vendedor for p in productos),
-        "inversion_en_venta": sum((p.costo or 0) * p.en_existencia for p in productos),
+        "inversion_en_venta": sum((p.costo_real or 0) * p.en_existencia for p in productos),
         "valor_en_venta": sum(p.precio * p.en_existencia for p in productos),
         "vendido": sum(x.total for x in ventas),
         "piezas_vendidas": sum(x.cantidad for x in ventas),
@@ -149,6 +159,7 @@ def proveedores_de(db, v: Vendedor) -> list:
     ids = set(db.scalars(select(Producto.proveedor_id).where(Producto.vendedor_id == v.id,
                                                              Producto.proveedor_id.is_not(None)))) | \
         set(db.scalars(select(Gasto.proveedor_id).where(Gasto.vendedor_id == v.id, Gasto.proveedor_id.is_not(None))))
+    ids |= set(db.scalars(select(Proveedor.id).where(Proveedor.vendedor_id == v.id)))  # sus propios proveedores
     return list(db.scalars(select(Proveedor).where(Proveedor.id.in_(ids)).order_by(Proveedor.nombre))) if ids else []
 
 
@@ -329,11 +340,22 @@ def vendedor_requerido(request: Request, db=Depends(get_db)) -> Vendedor:
 
 
 @router_panel.get("", response_class=HTMLResponse)
-def panel(request: Request, estado: str = "", v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+def panel(request: Request, estado: str = "", proveedor: str = "", lote: str = "",
+          v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
     if estado:  # enlaces viejos: el listado de productos ahora vive en Catálogo
         return RedirectResponse(f"/vendedor/catalogo?estado={estado}", 303)
-    r = _resumen(db, v)
-    return render(request, "vendedor/panel.html", v=v, r=r,
+    from .db import proveedor_valido, proveedores_de_dueno
+    from .lotes import lote_valido, lotes_de, tabla
+    prov = proveedor_valido(db, proveedor, v.id)
+    lt = lote_valido(db, lote, v.id)
+    if lt and prov and lt.proveedor_id != prov.id:
+        lt = None
+    if lt and not prov:
+        prov = lt.proveedor
+    lotes = lotes_de(db, v.id, prov.id if prov else None)
+    r = _resumen(db, v, prov.id if prov else None, lt.id if lt else None)
+    return render(request, "vendedor/panel.html", v=v, r=r, prov=prov, lt=lt, lotes=lotes,
+                  proveedores=proveedores_de_dueno(db, v.id), por_lote=tabla(db, [lt] if lt else lotes),
                   cats=CATEGORIAS_GASTO_VENDEDOR, hoy=datetime.now().strftime("%Y-%m-%d"))
 
 
@@ -359,13 +381,19 @@ def mis_gastos(request: Request, editar: int = 0, ok: str = "", error: str = "",
         por_cat[g.categoria] = por_cat.get(g.categoria, 0) + g.monto
     return render(request, "vendedor/gastos.html", v=v, gastos=lista, por_cat=por_cat, total=sum(por_cat.values()),
                   cats=CATEGORIAS_GASTO_VENDEDOR, editar=_gasto_mio(db, v, editar) if editar else None,
-                  ok=ok, error=error, hoy=datetime.now().strftime("%Y-%m-%d"))
+                  ok=ok, error=error, hoy=datetime.now().strftime("%Y-%m-%d"), lotes=_mis_lotes(db, v))
+
+
+def _mis_lotes(db, v: Vendedor) -> list:
+    from .lotes import lotes_de
+    return lotes_de(db, v.id)
 
 
 @router_panel.post("/gastos")
 def guardar_gasto(concepto: str = Form(...), monto: str = Form(...), categoria: str = Form("otros"),
                   fecha: str = Form(""), nota: str = Form(""), gid: int = Form(0), volver: str = Form(""),
-                  v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+                  lote_id: str = Form(""), v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    from .lotes import lote_valido, repartir
     cantidad = _monto(monto)
     if not concepto.strip() or cantidad <= 0:
         return RedirectResponse("/vendedor/gastos?error=Escribe+el+concepto+y+un+monto+mayor+a+0", 303)
@@ -376,15 +404,29 @@ def guardar_gasto(concepto: str = Form(...), monto: str = Form(...), categoria: 
         g.fecha = datetime.strptime(fecha, "%Y-%m-%d")
     except (TypeError, ValueError):
         g.fecha = datetime.now()
+    lote_antes = g.lote_id
+    lt = lote_valido(db, lote_id, v.id)  # solo SUS lotes
+    g.lote_id = lt.id if lt else None
+    g.proveedor_id = lt.proveedor_id if lt else g.proveedor_id
     if not gid:
         db.add(g)
+    db.flush()
+    if lote_antes and lote_antes != g.lote_id:
+        repartir(db, lote_antes)
+    repartir(db, g.lote_id)
     db.commit()
+    if volver.startswith("lote:") and volver[5:].isdigit():
+        return RedirectResponse(f"/vendedor/lotes/{volver[5:]}?ok=gasto", 303)
     return RedirectResponse("/vendedor?ok=gasto" if volver == "resumen" else "/vendedor/gastos?ok=1", 303)
 
 
 @router_panel.post("/gastos/{gid}/borrar")
 def borrar_gasto(gid: int, v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
-    db.delete(_gasto_mio(db, v, gid))
+    g = _gasto_mio(db, v, gid)
+    lote = g.lote_id
+    db.delete(g)
+    from .lotes import repartir
+    repartir(db, lote)
     db.commit()
     return RedirectResponse("/vendedor/gastos?ok=borrado", 303)
 
@@ -395,6 +437,22 @@ def _producto_mio(db, v: Vendedor, pid: int) -> Producto:
     if not p or p.vendedor_id != v.id:  # el de otro vendedor o de Rey Basar: como si no existiera
         raise HTTPException(404)
     return p
+
+
+def _prov_lote(db, v: Vendedor, f: dict, campos: dict) -> None:
+    """Proveedor y lote del vendedor (solo los SUYOS). El lote siempre es de un proveedor: manda el suyo."""
+    from .db import proveedor_valido
+    from .lotes import lote_valido
+    pv = proveedor_valido(db, f.get("proveedor_id"), v.id)
+    lt = lote_valido(db, f.get("lote_id"), v.id)
+    campos["proveedor_id"] = lt.proveedor_id if lt and lt.proveedor_id else (pv.id if pv else None)
+    campos["lote_id"] = lt.id if lt else None
+
+
+def _listas(db, v: Vendedor) -> dict:
+    from .db import proveedores_de_dueno
+    from .lotes import lotes_de
+    return {"proveedores": proveedores_de_dueno(db, v.id), "lotes": lotes_de(db, v.id)}
 
 
 def _campos_vendedor(f: dict) -> tuple[dict, str]:
@@ -414,6 +472,8 @@ def _campos_vendedor(f: dict) -> tuple[dict, str]:
         error = "El precio original no puede ser mayor que el precio al público."
     elif reventa and not monto:
         error = "Escribe la comisión que ofreces a otros vendedores."
+    elif reventa and tipo == "pct" and costo is None:
+        error = "Para dar la comisión en porcentaje captura cuánto pagaste por pieza: se calcula sobre tu ganancia."
     elif reventa and tipo == "pct" and monto > 90:
         error = "La comisión en porcentaje debe ser de 1 a 90."
     elif reventa and tipo == "fijo" and monto >= precio:
@@ -429,8 +489,9 @@ def _campos_vendedor(f: dict) -> tuple[dict, str]:
 
 
 @router_panel.get("/nuevo", response_class=HTMLResponse)
-def producto_nuevo_form(request: Request, v: Vendedor = Depends(vendedor_requerido)):
-    return render(request, "vendedor/editar.html", v=v, p=None, f={"piezas": 1, "reventa": True, "reventa_tipo": "pct", "reventa_monto": 10}, error="")
+def producto_nuevo_form(request: Request, v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    return render(request, "vendedor/editar.html", v=v, p=None, f={"piezas": 1, "reventa": True, "reventa_tipo": "pct", "reventa_monto": 10}, error="",
+                  **_listas(db, v))
 
 
 @router_panel.post("/nuevo", response_class=HTMLResponse)
@@ -440,12 +501,16 @@ async def producto_nuevo(request: Request, v: Vendedor = Depends(vendedor_requer
     f = {k: form.get(k) for k in form.keys() if k != "fotos"}
     campos, error = _campos_vendedor(f)
     if error:
-        return render(request, "vendedor/editar.html", v=v, p=None, f=f, error=error, status_code=400)
+        return render(request, "vendedor/editar.html", v=v, p=None, f=f, error=error, status_code=400,
+                      **_listas(db, v))
+    _prov_lote(db, v, f, campos)
     datos = [await x.read() for x in form.getlist("fotos") if getattr(x, "filename", "")]
     p = catalogo.crear(db, fotos=datos, creado_por=f"vendedor:{v.id}", origen="vendedor", vendedor_id=v.id,
                        visible=True, en_revision=False, **campos)
     from .envia import medidas_desde_form
     medidas_desde_form(p, form)
+    from .lotes import despues_de_guardar_producto
+    despues_de_guardar_producto(db, p, None)  # reparte los gastos del lote con este producto
     db.commit()
     return RedirectResponse(f"/vendedor/catalogo?ok=guardado&pid={p.id}", 303)
 
@@ -461,7 +526,7 @@ def producto_editar_form(request: Request, pid: int, ok: str = "", error: str = 
              reventa_tipo=p.reventa_tipo, reventa_monto=p.reventa_monto or "", precio_antes=p.precio_antes or "")
     from . import catalogo
     return render(request, "vendedor/editar.html", v=v, p=p, f=f, ok=ok, error=error,
-                  ventas=catalogo.ventas_de(db, pid))
+                  ventas=catalogo.ventas_de(db, pid), **_listas(db, v))
 
 
 @router_panel.post("/producto/{pid}", response_class=HTMLResponse)
@@ -476,11 +541,15 @@ async def producto_editar(request: Request, pid: int, v: Vendedor = Depends(vend
         error = f"No puedes dejar {campos['piezas']} piezas: ya hay {comprometidas} vendidas o apartadas."
     if error:
         return render(request, "vendedor/editar.html", v=v, p=p, f=f, error=error,
-                      ventas=catalogo.ventas_de(db, pid), status_code=400)
+                      ventas=catalogo.ventas_de(db, pid), status_code=400, **_listas(db, v))
+    _prov_lote(db, v, f, campos)
+    lote_antes = p.lote_id
     catalogo.actualizar(db, p, **campos)
     from .envia import medidas_desde_form
     medidas_desde_form(p, form)
     catalogo.recalcular(db, p)
+    from .lotes import despues_de_guardar_producto
+    despues_de_guardar_producto(db, p, lote_antes)
     db.commit()
     datos = [await x.read() for x in form.getlist("fotos") if getattr(x, "filename", "")]
     if datos:
@@ -694,6 +763,10 @@ def _revendibles(db, v: Vendedor):
     activos = select(Vendedor.id).where(Vendedor.activo.is_(True), Vendedor.id != v.id)
     return (select(Producto).options(selectinload(Producto.fotos), selectinload(Producto.cuenta_vendedor))
             .where(Producto.reventa.is_(True), or_(Producto.vendedor_id.in_(activos), Producto.vendedor_id.is_(None)),
+                   # En porcentaje la comisión sale de la ganancia: sin costo o sin ganancia no se ofrece.
+                   or_(Producto.reventa_tipo == "fijo",
+                       and_(Producto.costo.is_not(None),
+                            Producto.precio > Producto.costo + func.coalesce(Producto.costo_extra, 0))),
                    Producto.visible.is_(True),
                    Producto.vendido.is_(False), Producto.en_revision.is_(False)))
 
@@ -810,6 +883,7 @@ def catalogo_de(db, v: Vendedor) -> tuple[list, list]:
 
 @router_panel.get("/catalogo", response_class=HTMLResponse)
 def mi_catalogo(request: Request, tab: str = "", estado: str = "", q: str = "", ok: str = "",
+                proveedor: str = "", lote: str = "",
                 v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
     """Catálogo del vendedor estilo Magento: listado de sus productos (con botón Nuevo producto)
     y, en otra pestaña, los productos de otros vendedores que revende."""
@@ -832,9 +906,24 @@ def mi_catalogo(request: Request, tab: str = "", estado: str = "", q: str = "", 
     if q:
         ql = q.lower()
         productos = [p for p in productos if ql in p.nombre.lower() or ql in (p.sku or "").lower()]
+    # Filtros por proveedor y lote (el lote siempre es de un proveedor: elegirlo fija el proveedor).
+    from .db import proveedor_valido, proveedores_de_dueno
+    from .lotes import lote_valido, lotes_de
+    prov = proveedor_valido(db, proveedor, v.id)
+    lt = lote_valido(db, lote, v.id)
+    if lt and prov and lt.proveedor_id != prov.id:
+        lt = None
+    if lt and not prov:
+        prov = lt.proveedor
+    if prov:
+        productos = [p for p in productos if p.proveedor_id == prov.id]
+    if lt:
+        productos = [p for p in productos if p.lote_id == lt.id]
     _, ajenos = catalogo_de(db, v)
     return render(request, "vendedor/catalogo.html", v=v, r=r, productos=productos, ajenos=ajenos, ok=ok,
                   tab="otros" if tab == "otros" else "mios", estado=estado, q=q, conteo=conteo,
+                  prov=prov, lt=lt, proveedores=proveedores_de_dueno(db, v.id),
+                  lotes=lotes_de(db, v.id, prov.id if prov else None),
                   url_tienda=f"{str(request.base_url).rstrip('/')}/tienda/{asegurar_slug(db, v)}")
 
 

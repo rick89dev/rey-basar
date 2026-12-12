@@ -1,0 +1,54 @@
+{% extends layout or "admin/base.html" %}
+{% block contenido %}
+{% set B = B or "/admin" %}
+<style>
+.or-filtros select,.or-filtros input[type=date]{flex:0 0 auto}
+.or-prod{max-width:280px}.cm-com{color:#5b7f1a;font-weight:700}
+.ad-tabla tr.cm-pend td{color:#666}.ad-tabla tr.cm-dev td{background:#fdecec}
+</style>
+<h1>{{ 'Mis comisiones' if v else 'Comisiones de reventa' }}</h1>
+<p class="ad-ayuda">{% if v %}Los productos de otros vendedores que vendiste desde tu tienda y la comisión que ganas por cada uno. La comisión se cuenta como ganada cuando el pedido se entrega; si devuelven piezas, se descuentan.{% else %}Productos ajenos que un vendedor consiguió vender desde su tienda, y la comisión que se le debe. Se cuenta como ganada cuando el pedido se entrega.{% endif %}</p>
+
+<section class="finanzas finanzas-res">
+  <div class="fz-tarjeta verde"><small>{{ 'Comisiones ganadas' if v else 'Comisiones a pagar' }}</small><b>{{ totales.ganado|pesos }}</b><span>por {{ totales.piezas }} pieza(s) entregada(s)</span></div>
+  <div class="fz-tarjeta"><small>Pendientes</small><b>{{ totales.pendiente|pesos }}</b><span>{{ totales.piezas_pendientes }} pieza(s) en pedidos sin entregar</span></div>
+</section>
+
+<form class="ad-filtros or-filtros" method="get">
+  <select name="periodo" aria-label="Fechas" onchange="document.getElementById('orRango').style.display=this.value==='rango'?'contents':'none';if(this.value!=='rango')this.form.submit()">
+    {% for k, n in periodos %}<option value="{{ k }}" {{ 'selected' if periodo == k }}>{{ n }}</option>{% endfor %}
+  </select>
+  <span id="orRango" style="display:{{ 'contents' if periodo == 'rango' else 'none' }}">
+    <input type="date" name="desde" value="{{ desde }}" aria-label="Desde">
+    <input type="date" name="hasta" value="{{ hasta }}" aria-label="Hasta">
+  </span>
+  {% if not v %}<select name="vendedor" aria-label="Vendedor que lo vendió" onchange="this.form.submit()">
+    <option value="">Todos los vendedores</option>
+    {% for x in vendedores %}<option value="{{ x.id }}" {{ 'selected' if vendedor == x.id|string }}>{{ x.nombre }}</option>{% endfor %}
+  </select>{% endif %}
+  <button class="btn-negro">BUSCAR</button>
+  {% if params %}<a href="{{ B }}/ordenes/comisiones" class="btn-negro-borde">LIMPIAR</a>{% endif %}
+</form>
+
+{% if comisiones %}
+<table class="ad-tabla">
+  <thead><tr><th>Folio</th><th>Fecha</th><th>Producto</th><th>Dueño</th>{% if not v %}<th>Lo vendió</th>{% endif %}<th>Piezas</th><th>Precio</th><th>Comisión por pieza</th><th>Comisión</th><th>Estado</th></tr></thead>
+  <tbody>
+  {% for c in comisiones %}
+  <tr class="{{ 'cm-pend' if c.estado == 'nuevo' else ('cm-dev' if c.estado == 'cancelado') }}">
+    <td>{% if c.url %}<a href="{{ c.url }}"><b>{{ c.folio }}</b></a>{% else %}<b>{{ c.folio }}</b>{% endif %}</td>
+    <td>{{ c.fecha.strftime('%d/%m/%Y') }}<br><small>{{ c.fecha.strftime('%H:%M') }}</small></td>
+    <td class="or-prod">{{ c.producto }}</td>
+    <td>{{ c.dueno }}</td>
+    {% if not v %}<td>{{ c.revendedor }}</td>{% endif %}
+    <td>{{ c.piezas }}</td>
+    <td>{{ c.precio|pesos }}</td>
+    <td>{{ c.por_pieza|pesos }}</td>
+    <td class="cm-com">{{ c.total|pesos }}</td>
+    <td><span class="estado {{ c.estado }}">{{ c.estado_nombre }}</span></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<div class="vacio"><img src="/static/img/conejo-300.webp" alt=""><p>{% if params %}No hay comisiones con este filtro.{% elif v %}Todavía no vendes productos de otros vendedores. Agrégalos desde <a href="/vendedor/otros">Vendedores</a> y gana comisión.{% else %}Todavía no hay ventas de reventa.{% endif %}</p></div>{% endif %}
+{% endblock %}
