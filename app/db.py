@@ -463,6 +463,7 @@ class Gasto(Base):
 
     proveedor: Mapped["Proveedor | None"] = relationship()
     lote: Mapped["Lote | None"] = relationship()
+    cuenta_vendedor: Mapped["Vendedor | None"] = relationship()
 
     @property
     def categoria_nombre(self) -> str:

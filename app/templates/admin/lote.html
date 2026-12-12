@@ -1,7 +1,7 @@
 {% extends c.base %}
 {% block contenido %}
 {% set B = c.B %}
-{% if ok == 'guardado' %}<p class="ok">Lote guardado ✓ Ahora agrega sus productos y sus gastos.</p>{% elif ok == 'agregados' %}<p class="ok">Productos agregados ✓ Los gastos ya se repartieron.</p>{% elif ok == 'quitado' %}<p class="ok">Producto quitado del lote ✓ Se recalculó el reparto.</p>{% elif ok == 'gasto' %}<p class="ok">Gasto registrado ✓ Ya se repartió entre los productos del lote.</p>{% endif %}
+{% if ok == 'guardado' %}<p class="ok">Lote guardado ✓ Ahora agrega sus productos y sus gastos.</p>{% elif ok == 'agregados' %}<p class="ok">Productos agregados ✓ Los gastos ya se repartieron.</p>{% elif ok == 'quitado' %}<p class="ok">Producto quitado del lote ✓ Se recalculó el reparto.</p>{% elif ok == 'gasto' %}<p class="ok">Gasto guardado ✓ Ya se repartió entre los productos del lote.</p>{% elif ok == 'gasto_asignar' %}<p class="ok">Gasto asignado al lote ✓ Ya se repartió entre sus productos.</p>{% elif ok == 'gasto_quitar' %}<p class="ok">Gasto quitado del lote ✓ El gasto sigue existiendo, solo ya no se reparte aquí.</p>{% elif ok == 'gasto_borrar' %}<p class="ok">Gasto borrado ✓ Se recalculó el reparto.</p>{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
 <div class="res-cab"><h1>Lote · {{ lt.nombre }}{% if c.admin and c.dueno %} <small>de {{ c.dueno.nombre }}</small>{% endif %}</h1>
@@ -68,21 +68,52 @@
 </details>
 {% endif %}
 
-<section class="res-bloque">
-  <h2>Gastos del lote</h2>
-  {% if not c.admin %}{% with g=none, volver='lote:' ~ lt.id, accion=B ~ '/gastos', lote_fijo=lt %}{% include "admin/_form_gasto.html" %}{% endwith %}{% endif %}
+<section class="res-bloque" id="gastos">
+  <h2>Gastos del lote <span class="contador">{{ n.gastos|length }}</span> <small style="font-weight:400">{{ n.total_gastos|pesos }}</small></h2>
+  <p class="ad-ayuda">Viáticos, gasolina, casetas, bolsas… Todo lo que captures aquí se reparte entre los productos del lote según lo que costó cada uno.</p>
+  {% set g = editar_gasto %}
+  <form method="post" action="{{ B }}/lotes/{{ lt.id }}/gasto" class="form-gasto">
+    {% if g %}<input type="hidden" name="gid" value="{{ g.id }}">{% endif %}
+    <label class="crece">Concepto<input name="concepto" required value="{{ g.concepto if g else '' }}" placeholder="Ej. Viáticos a CDMX"></label>
+    <label>Monto<input name="monto" type="number" min="0.01" step="0.01" required value="{{ g.monto if g else '' }}" placeholder="1000"></label>
+    <label>Categoría<select name="categoria">{% for k, nm in cats %}<option value="{{ k }}" {{ 'selected' if (g and g.categoria == k) or (not g and k == 'viaticos') }}>{{ nm }}</option>{% endfor %}</select></label>
+    <label>Fecha<input name="fecha" type="date" value="{{ g.fecha.strftime('%Y-%m-%d') if g else hoy }}"></label>
+    <label class="crece">Nota <small>(opcional)</small><input name="nota" value="{{ g.nota if g else '' }}"></label>
+    <button class="btn-negro">{{ 'GUARDAR CAMBIOS' if g else 'AGREGAR GASTO' }}</button>
+    {% if g %}<a href="{{ B }}/lotes/{{ lt.id }}#gastos" class="mini-link">cancelar</a>{% endif %}
+  </form>
   {% if n.gastos %}
   <ul class="vf-lista" style="margin-top:12px">
-    {% for g in n.gastos %}
+    {% for x in n.gastos %}
     <li class="vf">
-      <div class="vf-info"><b>{{ g.concepto }}</b><br><small>{{ g.fecha.strftime('%d/%m/%Y') }} · {{ g.categoria_nombre }}{% if g.nota %} · {{ g.nota }}{% endif %}</small></div>
-      <div class="vf-num"><b>{{ g.monto|pesos }}</b></div>
-      <div class="vf-acc"><a href="{{ B }}/gastos?editar={{ g.id }}" class="mini">Editar</a></div>
+      <div class="vf-info"><b>{{ x.concepto }}</b><br><small>{{ x.fecha.strftime('%d/%m/%Y') }} · {{ x.categoria_nombre }}{% if c.admin %} · {{ 'Vendedor: ' ~ x.cuenta_vendedor.nombre if x.cuenta_vendedor else 'Rey Basar' }}{% endif %}{% if x.nota %} · {{ x.nota }}{% endif %}</small></div>
+      <div class="vf-num"><b>{{ x.monto|pesos }}</b></div>
+      <div class="vf-acc">
+        <a href="{{ B }}/lotes/{{ lt.id }}?gasto={{ x.id }}#gastos" class="mini">Editar</a>
+        <form method="post" action="{{ B }}/lotes/{{ lt.id }}/gasto/{{ x.id }}/quitar"><button class="mini" title="El gasto sigue existiendo, solo deja de repartirse en este lote">Quitar del lote</button></form>
+        <form method="post" action="{{ B }}/lotes/{{ lt.id }}/gasto/{{ x.id }}/borrar" onsubmit="return confirm('¿Borrar este gasto?')"><button class="mini rojo">Borrar</button></form>
+      </div>
     </li>
     {% endfor %}
   </ul>
   {% endif %}
 </section>
+
+{% if sin_lote %}
+<section class="res-bloque" id="sin-lote">
+  <h2>Gastos sin lote <span class="contador">{{ sin_lote|length }}</span> <small style="font-weight:400">{{ sin_lote|sum(attribute='monto')|pesos }}</small></h2>
+  <p class="ad-ayuda">Gastos ya registrados que todavía no están en ningún lote{% if c.admin %} (de Rey Basar y de los vendedores de los productos de este lote){% endif %}. Asígnalos a este lote para que se repartan en el costo de sus productos.</p>
+  <ul class="vf-lista">
+    {% for x in sin_lote %}
+    <li class="vf">
+      <div class="vf-info"><b>{{ x.concepto }}</b><br><small>{{ x.fecha.strftime('%d/%m/%Y') }} · {{ x.categoria_nombre }}{% if c.admin %} · {{ 'Vendedor: ' ~ x.cuenta_vendedor.nombre if x.cuenta_vendedor else 'Rey Basar' }}{% endif %}{% if x.nota %} · {{ x.nota }}{% endif %}</small></div>
+      <div class="vf-num"><b>{{ x.monto|pesos }}</b></div>
+      <div class="vf-acc"><form method="post" action="{{ B }}/lotes/{{ lt.id }}/gasto/{{ x.id }}/asignar"><button class="mini">Asignar a este lote</button></form></div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 
 <form method="post" action="{{ B }}/lotes/{{ lt.id }}/eliminar" onsubmit="return confirm('¿Eliminar este lote? Sus productos y gastos se quedan, solo dejan de estar ligados.')" style="margin-top:14px">
   <button class="mini rojo">Eliminar lote</button>

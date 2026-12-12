@@ -65,6 +65,24 @@ def despues_de_guardar_producto(db, p: Producto, lote_antes: int | None) -> None
         repartir(db, p.lote_id)
 
 
+def repartido_de(db, productos, vendedor_id: int | None) -> float:
+    """Cuánto de los gastos de ESTE dueño (Rey Basar = None, o un vendedor) ya va dentro del costo real
+    de estos productos. En un lote puede haber gastos de varios dueños: se toma solo su parte, para que
+    los resúmenes no cuenten el mismo gasto dos veces (como gasto y dentro de la mercancía)."""
+    cache: dict[int, float] = {}
+    total = 0.0
+    for p in productos:
+        if not p.lote_id or not p.costo_extra:
+            continue
+        if p.lote_id not in cache:
+            filas = db.execute(select(Gasto.vendedor_id, Gasto.monto).where(Gasto.lote_id == p.lote_id)).all()
+            todo = sum(m or 0 for _, m in filas)
+            mio = sum(m or 0 for d, m in filas if d == vendedor_id)
+            cache[p.lote_id] = mio / todo if todo else 0
+        total += p.gastos_lote_repartidos * cache[p.lote_id]
+    return total
+
+
 def lote_valido(db, lote_id, vendedor_id: int | None) -> Lote | None:
     """El lote si existe y es del mismo dueño (Rey Basar = None, o ese vendedor)."""
     try:
@@ -207,12 +225,84 @@ def _candidatos(db, c, lt: Lote) -> list[Producto]:
     return list(db.scalars(q.order_by(Producto.id.desc()).limit(300)))
 
 
-def _ficha(request, db, c, lid: int, ok: str, error: str):
+def _cats(c) -> list:
+    if c.admin:  # el admin captura gastos de cualquiera: todas las categorías
+        return CATEGORIAS_GASTO + [x for x in CATEGORIAS_GASTO_VENDEDOR if x[0] not in dict(CATEGORIAS_GASTO)]
+    return CATEGORIAS_GASTO_VENDEDOR
+
+
+def _gastos_sin_lote(db, c, lt: Lote) -> list[Gasto]:
+    """Gastos que todavía no tienen lote y se pueden asignar a éste. Vendedor: solo los suyos.
+    Admin: los del dueño del lote y los de los dueños de sus productos (p. ej. Rey Basar y Sylene)."""
+    q = select(Gasto).options(selectinload(Gasto.cuenta_vendedor)).where(Gasto.lote_id.is_(None))
+    if not c.admin:
+        q = q.where(Gasto.vendedor_id == c.vid)
+    else:
+        duenos = {lt.vendedor_id} | set(db.scalars(select(Producto.vendedor_id).where(Producto.lote_id == lt.id)))
+        conds = [Gasto.vendedor_id.in_([d for d in duenos if d])] if any(duenos) else []
+        if None in duenos:
+            conds.append(Gasto.vendedor_id.is_(None))
+        from sqlalchemy import or_
+        q = q.where(or_(*conds))
+    return list(db.scalars(q.order_by(Gasto.fecha.desc(), Gasto.id.desc())))
+
+
+def _ficha(request, db, c, lid: int, ok: str, error: str, gasto: int = 0):
     lt = _mio(db, c, lid)
     n = numeros(db, lt)
-    cats = CATEGORIAS_GASTO if lt.vendedor_id is None else CATEGORIAS_GASTO_VENDEDOR
+    editar = db.get(Gasto, gasto) if gasto else None
+    if editar and editar.lote_id != lt.id:
+        editar = None
     return render(request, "admin/lote.html", c=c, v=c.v, lt=lt, n=n, candidatos=_candidatos(db, c, lt),
-                  ok=ok, error=error, cats=cats, hoy=datetime.now().strftime("%Y-%m-%d"))
+                  ok=ok, error=error, cats=_cats(c), hoy=datetime.now().strftime("%Y-%m-%d"),
+                  editar_gasto=editar, sin_lote=_gastos_sin_lote(db, c, lt))
+
+
+# ---------------------------------------------------------------- gastos del lote (se capturan aquí)
+def _gasto_guardar(db, c, lid: int, gid: str, concepto: str, monto: str, categoria: str, fecha: str, nota: str):
+    lt = _mio(db, c, lid)
+    try:
+        cantidad = dinero(monto) or 0
+    except ValueError:
+        cantidad = 0
+    if not concepto.strip() or cantidad <= 0:
+        return RedirectResponse(f"{c.B}/lotes/{lt.id}?error=Escribe+el+concepto+y+un+monto+mayor+a+0#gastos", 303)
+    if gid.isdigit():
+        g = db.get(Gasto, int(gid))
+        if not g or g.lote_id != lt.id:
+            raise HTTPException(404)
+    else:
+        # El gasto es de quien es dueño del lote (Rey Basar o el vendedor).
+        g = Gasto(vendedor_id=lt.vendedor_id, lote_id=lt.id)
+        db.add(g)
+    g.concepto, g.monto, g.nota = concepto.strip()[:160], cantidad, nota.strip()[:250]
+    g.categoria = categoria if categoria in dict(_cats(c)) else "otros"
+    g.fecha = _fecha(fecha)
+    g.proveedor_id = lt.proveedor_id
+    repartir(db, lt.id)
+    db.commit()
+    return RedirectResponse(f"{c.B}/lotes/{lt.id}?ok=gasto#gastos", 303)
+
+
+def _gasto_accion(db, c, lid: int, gid: int, accion: str):
+    """borrar: elimina el gasto. quitar: lo deja sin lote. asignar: liga al lote un gasto sin lote."""
+    lt = _mio(db, c, lid)
+    g = db.get(Gasto, gid)
+    if not g:
+        raise HTTPException(404)
+    if accion == "asignar":
+        if g.id not in {x.id for x in _gastos_sin_lote(db, c, lt)}:
+            raise HTTPException(404)
+        g.lote_id, g.proveedor_id = lt.id, lt.proveedor_id
+    elif g.lote_id != lt.id:
+        raise HTTPException(404)
+    elif accion == "borrar":
+        db.delete(g)
+    else:
+        g.lote_id = None
+    repartir(db, lt.id)
+    db.commit()
+    return RedirectResponse(f"{c.B}/lotes/{lt.id}?ok=gasto_{accion}#gastos", 303)
 
 
 async def _agregar(request, db, c, lid: int):
@@ -266,9 +356,23 @@ def admin_guardar(lid: str = Form(""), nombre: str = Form(""), fecha: str = Form
 
 
 @router_admin.get("/{lid}", response_class=HTMLResponse)
-def admin_ficha(request: Request, lid: int, ok: str = "", error: str = "",
+def admin_ficha(request: Request, lid: int, ok: str = "", error: str = "", gasto: int = 0,
                 yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    return _ficha(request, db, _ctx(True, db=db), lid, ok, error)
+    return _ficha(request, db, _ctx(True, db=db), lid, ok, error, gasto)
+
+
+@router_admin.post("/{lid}/gasto")
+def admin_gasto(lid: int, gid: str = Form(""), concepto: str = Form(""), monto: str = Form(""),
+                categoria: str = Form("otros"), fecha: str = Form(""), nota: str = Form(""),
+                yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    return _gasto_guardar(db, _ctx(True, db=db), lid, gid, concepto, monto, categoria, fecha, nota)
+
+
+@router_admin.post("/{lid}/gasto/{gid}/{accion}")
+def admin_gasto_accion(lid: int, gid: int, accion: str, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    if accion not in ("borrar", "quitar", "asignar"):
+        raise HTTPException(404)
+    return _gasto_accion(db, _ctx(True, db=db), lid, gid, accion)
 
 
 @router_admin.post("/{lid}/agregar")
@@ -305,9 +409,23 @@ def panel_guardar(lid: str = Form(""), nombre: str = Form(""), fecha: str = Form
 
 
 @router_panel.get("/{lid}", response_class=HTMLResponse)
-def panel_ficha(request: Request, lid: int, ok: str = "", error: str = "",
+def panel_ficha(request: Request, lid: int, ok: str = "", error: str = "", gasto: int = 0,
                 v: Vendedor = Depends(_vendedor), db=Depends(get_db)):
-    return _ficha(request, db, _ctx(False, v), lid, ok, error)
+    return _ficha(request, db, _ctx(False, v), lid, ok, error, gasto)
+
+
+@router_panel.post("/{lid}/gasto")
+def panel_gasto(lid: int, gid: str = Form(""), concepto: str = Form(""), monto: str = Form(""),
+                categoria: str = Form("otros"), fecha: str = Form(""), nota: str = Form(""),
+                v: Vendedor = Depends(_vendedor), db=Depends(get_db)):
+    return _gasto_guardar(db, _ctx(False, v), lid, gid, concepto, monto, categoria, fecha, nota)
+
+
+@router_panel.post("/{lid}/gasto/{gid}/{accion}")
+def panel_gasto_accion(lid: int, gid: int, accion: str, v: Vendedor = Depends(_vendedor), db=Depends(get_db)):
+    if accion not in ("borrar", "quitar", "asignar"):
+        raise HTTPException(404)
+    return _gasto_accion(db, _ctx(False, v), lid, gid, accion)
 
 
 @router_panel.post("/{lid}/agregar")
