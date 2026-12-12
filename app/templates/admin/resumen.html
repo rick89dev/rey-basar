@@ -133,4 +133,32 @@
     {% else %}<p class="res-vacio">Aún no registras ventas. Desde <a href="/admin/productos">Productos</a> usa “Vender 1” o entra a un producto.</p>{% endif %}
   </section>
 </div>
+{% if vend %}
+<section class="res-bloque">
+  <h2>Productos que ya vendió <span class="contador">{{ k.filas|length }}</span></h2>
+  {% if k.filas %}
+  <div style="overflow-x:auto"><table class="ad-tabla">
+    <thead><tr><th>Fecha</th><th>Producto</th><th>Piezas</th><th>Precio de venta</th><th>Costo</th><th>Gastos sumados</th><th>Costo real</th><th>Ganancia</th><th>Tu % de la ganancia</th><th>Te toca a ti</th><th>Ganancia libre de {{ vend.nombre }}</th></tr></thead>
+    <tbody>
+    {% set ns = namespace(base=0, gastos=0) %}
+    {% for f in k.filas %}{% set x = f.venta %}
+    {% if f.costo_base is not none %}{% set ns.base = ns.base + f.costo_base %}{% set ns.gastos = ns.gastos + f.gastos %}{% endif %}
+    <tr><td>{{ x.fecha.strftime('%d/%m/%Y') }}</td>
+      <td>{% if x.producto_id %}<a href="/admin/producto/{{ x.producto_id }}">{{ x.nombre }}</a>{% else %}{{ x.nombre }}{% endif %}<br><small>{{ x.sku }}{% if x.cantidad < 0 %} · DEVOLUCIÓN{% endif %}{% if not f.cobro_ella %} · cobraste tú{% endif %}</small></td>
+      <td>{{ x.cantidad }}</td><td>{{ x.total|pesos }}</td>
+      <td>{{ f.costo_base|pesos if f.costo_base is not none else '—' }}</td>
+      <td>{{ f.gastos|pesos if f.gastos is not none else '—' }}</td>
+      <td>{{ f.costo|pesos }}</td>
+      <td><span class="{{ 'neg' if f.ganancia < 0 }}">{{ f.ganancia|pesos }}</span></td>
+      <td>{{ f.rb_ganancia|pesos }}</td>
+      <td>{{ f.rb_total|pesos }}</td>
+      <td><b style="color:#5b7f1a">{{ f.parte|pesos }}</b></td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><th>Total</th><th></th><th>{{ k.piezas }}</th><th>{{ (k.cobrado + k.rb_cobro)|pesos }}</th><th>{{ ns.base|pesos }}</th><th>{{ ns.gastos|pesos }}</th><th>{{ k.costo|pesos }}</th><th>{{ k.ganancia|pesos }}</th><th>{{ k.rb_ganancia|pesos }}</th><th>{{ (k.cobrado + k.rb_cobro - k.su_parte)|pesos }}</th><th>{{ k.su_parte|pesos }}</th></tr></tfoot>
+  </table></div>
+  <p class="ad-ayuda" style="margin-top:8px">Costo real = costo + gastos del lote (viáticos…) repartidos. Ganancia = precio − costo real. De la ganancia, ella se queda su comisión (hoy 90%) y a ti te toca el resto; "Te toca a ti" = costo real + tu parte de la ganancia.</p>
+  {% else %}<p class="res-vacio">Todavía no hay ventas de {{ vend.nombre }}.</p>{% endif %}
+</section>
+{% endif %}
 {% endblock %}

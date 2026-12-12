@@ -32,8 +32,14 @@ def cuenta(db, v: Vendedor) -> dict:
         cobro_ella = x.cobro_vendedor_id == v.id
         parte = (x.comision_reventa or 0) * x.cantidad if x.revendedor_id == v.id else 0
         total = x.total if cobro_ella else 0
+        pr = x.producto
+        base = dinero(pr.costo * x.cantidad) if pr is not None and pr.costo is not None and x.costo_unitario is not None else None
         filas.append({"venta": x, "costo": dinero(c), "ganancia": dinero(x.total - c), "parte": dinero(parte),
-                      "cobro_ella": cobro_ella, "debe": dinero(total - parte)})
+                      "cobro_ella": cobro_ella, "debe": dinero(total - parte),
+                      # desglose: lo que se pagó por el producto, los gastos del lote que se le sumaron
+                      # y la parte de la ganancia que le queda a Rey Basar (hoy el 10%)
+                      "costo_base": base, "gastos": None if base is None else dinero(c - base),
+                      "rb_ganancia": dinero(x.total - c - parte), "rb_total": dinero(x.total - parte)})
         cobrado += total
         rb_cobro += 0 if cobro_ella else x.total
         costo += c
