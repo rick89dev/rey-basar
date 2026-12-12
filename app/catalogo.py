@@ -238,7 +238,7 @@ def por_slug(db: Session, slug: str) -> Producto | None:
 def todos_admin(db: Session, texto: str = "", estado: str = "", proveedor: int | None = None,
                 vendedor: str = "", lote: int | None = None) -> list[Producto]:
     """vendedor: "" todos, "rb" solo los de Rey Basar (sin vendedor), o el id de un vendedor."""
-    q = select(Producto).options(selectinload(Producto.fotos)).order_by(Producto.id.desc())
+    q = select(Producto).options(selectinload(Producto.fotos), selectinload(Producto.lote)).order_by(Producto.id.desc())
     if proveedor:
         q = q.where(Producto.proveedor_id == proveedor)
     if lote:

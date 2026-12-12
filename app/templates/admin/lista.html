@@ -38,7 +38,7 @@
 </form>
 {% if productos %}
 <table class="ad-tabla">
-  <thead><tr><th></th><th>Producto</th><th>Pagué</th><th>Vendo a</th><th>Margen</th><th>Piezas</th><th>Invertido</th><th></th></tr></thead>
+  <thead><tr><th></th><th>Producto</th><th>Lote</th><th>Pagué</th><th>Vendo a</th><th>Margen</th><th>Piezas</th><th>Invertido</th><th></th></tr></thead>
   <tbody>
   {% for p in productos %}
   <tr class="{{ 'vendido' if p.vendido }} {{ 'oculto' if not p.visible }}">
@@ -49,6 +49,7 @@
       {% if p.proveedor %}<br><small class="tag gris">PROVEEDOR: {{ p.proveedor.nombre }}</small>{% endif %}
       {% if p.cuenta_vendedor %}<br><small class="tag gris">VENDEDOR: {{ p.cuenta_vendedor.nombre }}{% if not p.cuenta_vendedor.activo %} (SUSPENDIDO){% endif %}</small>{% endif %}
       {% if p.creado_por and p.creado_por not in ('admin', 'demo') %}<br><small>📱 {{ p.creado_por }}</small>{% endif %}</td>
+    <td>{% if p.lote %}<a href="/admin/lotes/{{ p.lote_id }}"><b>{{ p.lote.nombre }}</b></a><br><small>{{ p.lote.fecha.strftime('%d/%m/%Y') }}{% if p.lote.vendedor_id %} · {{ p.lote.dueno_nombre }}{% endif %}</small>{% else %}<small>—</small>{% endif %}</td>
     <td>{% if p.origen in ('consigna', 'vendedor') %}<small>—</small>{% elif p.costo is none %}<a href="/admin/producto/{{ p.id }}" class="falta">capturar</a>{% else %}{{ p.costo|pesos }}{% if p.costo_extra %}<br><small>+{{ p.costo_extra|pesos }} lote = <b>{{ p.costo_real|pesos }}</b></small>{% endif %}{% endif %}</td>
     <td>{{ p.precio|pesos }}</td>
     <td>{% if p.margen is not none and p.origen not in ('consigna', 'vendedor') %}<span class="{{ 'neg' if p.margen < 0 }}">{{ p.margen|pesos }}</span><br><small>{% if p.margen_pct is not none %}{{ p.margen_pct }}%{% else %}pieza sin costo{% endif %}</small>{% else %}<small>—</small>{% endif %}</td>
