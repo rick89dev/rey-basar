@@ -306,7 +306,8 @@ def admin_resumen(request: Request, proveedor: str = "", vendedor: str = "", lot
         por_atender = list(db.scalars(select(Pedido).options(selectinload(Pedido.items))
                                       .where(Pedido.estado.in_(("nuevo", "confirmado")), _pedidos_mios(db, vend))
                                       .order_by(Pedido.id)))
-        return render(request, "admin/resumen.html", fin=None,
+        from .cuentas_vendedoras import cuenta
+        return render(request, "admin/resumen.html", fin=None, k=cuenta(db, vend),
                       r=_resumen(db, vend, prov.id if prov else None, lt.id if lt else None),
                       lt=lt, lotes=lotes_v, por_lote=lotes_mod.tabla(db, [lt] if lt else lotes_v),
                       vend=vend, vendedores=vendedores, ventas=list(db.scalars(q.order_by(Venta.id.desc()).limit(15))),

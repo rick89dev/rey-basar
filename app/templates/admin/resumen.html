@@ -19,9 +19,23 @@
 </div>
 
 {% if vend %}
-<p class="ad-ayuda">Estás viendo las cuentas de <b>{{ vend.nombre }}</b>{% if prov %}, solo con el proveedor <b>{{ prov.nombre }}</b>{% endif %}: sus productos, sus ventas y los gastos que registró en su panel. Comisión: <b>{{ vend.comision_texto }}</b>. <a href="/admin">Volver a mis cuentas</a> · <a href="/admin/productos?vendedor={{ vend.id }}">Sus productos</a> · <a href="/admin/vendedores/{{ vend.id }}">Su ficha</a></p>
-{% with admin_ve=true %}{% include "vendedor/_balance.html" %}{% include "vendedor/_finanzas.html" %}{% endwith %}
-{% with B='/admin' %}{% include "admin/_por_lote.html" %}{% endwith %}
+<p class="ad-ayuda">Estás viendo la cuenta de <b>{{ vend.nombre }}</b>: lo que cobró por vender tu mercancía, cuánto le toca a cada quien y cuánto te debe. Ella se queda con su comisión (hoy 90% de la ganancia); a ti te toca el costo real más el resto de la ganancia. <a href="/admin">Volver a mis cuentas</a> · <a href="/admin/cuentas-vendedoras/{{ vend.id }}">Detalle de sus ventas y entregas</a> · <a href="/admin/vendedores/{{ vend.id }}">Su ficha</a></p>
+<section class="finanzas finanzas-res">
+  <div class="fz-tarjeta"><small>Cobró</small><b>{{ k.cobrado|pesos }}</b><span>{{ k.piezas }} pieza(s)</span></div>
+  <div class="fz-tarjeta"><small>Te toca a ti</small><b>{{ k.debe|pesos }}</b><span>costo real + tu parte de la ganancia</span></div>
+  <div class="fz-tarjeta"><small>Le toca a ella</small><b>{{ k.su_parte|pesos }}</b><span>su comisión de la ganancia</span></div>
+  <div class="fz-tarjeta"><small>Ya te entregó</small><b>{{ k.entregado|pesos }}</b><span>{{ k.entregas|length }} entrega(s)</span></div>
+  <div class="fz-tarjeta {{ 'rojo' if k.saldo > 0 else 'verde' }}"><small>Te debe</small><b>{{ k.saldo|pesos }}</b><span>{{ 'lo que aún te debe' if k.saldo > 0 else 'al corriente' }}</span></div>
+</section>
+<section class="res-bloque">
+  <h2>Registrar entrega de dinero</h2>
+  <form method="post" action="/admin/cuentas-vendedoras/{{ vend.id }}/entrega" class="form-gasto">
+    <label>Monto<input name="monto" type="number" min="0.01" step="0.01" required placeholder="1000"></label>
+    <label>Fecha<input name="fecha" type="date" value="{{ hoy }}"></label>
+    <label class="crece">Nota <small>(opcional)</small><input name="nota" placeholder="Ej. transferencia, efectivo…"></label>
+    <button class="btn-negro">REGISTRAR ENTREGA</button>
+  </form>
+</section>
 {% else %}
 {% if lt %}<p class="ad-ayuda">Solo cuentas del lote <b>{{ lt.nombre }}</b> ({{ prov.nombre if prov }}): sus productos, lo vendido de ellos y sus gastos. <a href="/admin/lotes/{{ lt.id }}">Ficha del lote</a> · <a href="/admin?proveedor={{ lt.proveedor_id }}">Todo el proveedor</a> · <a href="/admin">Ver todo</a></p>
 {% elif prov %}<p class="ad-ayuda">Solo cuentas de <b>{{ prov.nombre }}</b>: la mercancía que le compraste, lo que has vendido de ella y los gastos que ligaste a este proveedor. <a href="/admin">Ver todo</a> · <a href="/admin/productos?proveedor={{ prov.id }}">Sus productos</a> · <a href="/admin/lotes?proveedor={{ prov.id }}">Sus lotes</a></p>{% endif %}
