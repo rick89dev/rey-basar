@@ -201,8 +201,9 @@ def _proveedores(db) -> list:
 
 
 def _gasto_admin(db, gid: int):
-    """El admin puede editar cualquier gasto (los de Rey Basar y los de los vendedores)."""
-    return db.get(Gasto, gid)
+    """Solo gastos de Rey Basar; los de los vendedores son suyos."""
+    g = db.get(Gasto, gid)
+    return g if g and g.vendedor_id is None else None
 
 
 @router.get("/gastos", response_class=HTMLResponse)
@@ -224,13 +225,7 @@ def gastos(request: Request, categoria: str = "", proveedor: str = "", editar: i
     return render(request, "admin/gastos.html", gastos=lista, categoria=categoria, cats=CATEGORIAS_GASTO,
                   por_cat=por_cat, total=total, por_mes=sorted(por_mes.items(), reverse=True)[:6],
                   editar=_gasto_admin(db, editar) if editar else None, ok=ok, error=error,
-                  hoy=datetime.now().strftime("%Y-%m-%d"), prov=prov, proveedores=_proveedores(db),
-                  lotes=_lotes_rb(db))
-
-
-def _lotes_rb(db) -> list:
-    from .lotes import lotes_de
-    return lotes_de(db, None)
+                  hoy=datetime.now().strftime("%Y-%m-%d"), prov=prov, proveedores=_proveedores(db))
 
 
 @router.post("/gastos")

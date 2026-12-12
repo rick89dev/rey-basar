@@ -28,7 +28,7 @@
   <ul class="vf-lista">
     {% for g in gastos %}
     <li class="vf">
-      <div class="vf-info"><b>{{ g.concepto }}</b><br><small>{{ g.fecha.strftime('%d/%m/%Y') }} · {{ g.categoria_nombre }}{% if g.proveedor %} · <a href="/admin/gastos?proveedor={{ g.proveedor_id }}">{{ g.proveedor.nombre }}</a>{% endif %}{% if g.lote %} · lote <a href="/admin/lotes/{{ g.lote_id }}">{{ g.lote.nombre }}</a>{% endif %}{% if g.nota %} · {{ g.nota }}{% endif %}</small></div>
+      <div class="vf-info"><b>{{ g.concepto }}</b><br><small>{{ g.fecha.strftime('%d/%m/%Y') }} · {{ g.categoria_nombre }}{% if g.proveedor %} · <a href="/admin/gastos?proveedor={{ g.proveedor_id }}">{{ g.proveedor.nombre }}</a>{% endif %}{% if g.nota %} · {{ g.nota }}{% endif %}</small></div>
       <div class="vf-num"><b>{{ g.monto|pesos }}</b></div>
       <div class="vf-acc">
         <a href="/admin/gastos?editar={{ g.id }}" class="mini">Editar</a>
