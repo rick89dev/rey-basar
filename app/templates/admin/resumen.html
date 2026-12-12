@@ -15,7 +15,7 @@
       {% for x in vendedores %}<option value="{{ x.id }}" {{ 'selected' if vend and vend.id == x.id }}>{{ x.nombre }}{% if not x.activo %} (suspendido){% endif %}</option>{% endfor %}
     </select>{% endif %}
     {% include "admin/_filtro_lotes.html" %}<noscript><button class="mini">Ver</button></noscript></form>
-    {% if not vend %}<a href="/admin/nuevo" class="btn-negro">+ PRODUCTO</a><a href="#nuevo-gasto" class="btn-negro-borde" onclick="document.getElementById('nuevo-gasto').open=true">+ GASTO</a>{% endif %}</div>
+    {% if not vend %}<a href="/admin/nuevo" class="btn-negro">+ PRODUCTO</a><a href="/admin/lotes" class="btn-negro-borde">LOTES Y GASTOS</a>{% endif %}</div>
 </div>
 
 {% if vend %}
@@ -24,7 +24,7 @@
 {% with B='/admin' %}{% include "admin/_por_lote.html" %}{% endwith %}
 {% else %}
 {% if lt %}<p class="ad-ayuda">Solo cuentas del lote <b>{{ lt.nombre }}</b> ({{ prov.nombre if prov }}): sus productos, lo vendido de ellos y sus gastos. <a href="/admin/lotes/{{ lt.id }}">Ficha del lote</a> · <a href="/admin?proveedor={{ lt.proveedor_id }}">Todo el proveedor</a> · <a href="/admin">Ver todo</a></p>
-{% elif prov %}<p class="ad-ayuda">Solo cuentas de <b>{{ prov.nombre }}</b>: la mercancía que le compraste, lo que has vendido de ella y los gastos que ligaste a este proveedor. <a href="/admin">Ver todo</a> · <a href="/admin/productos?proveedor={{ prov.id }}">Sus productos</a> · <a href="/admin/gastos?proveedor={{ prov.id }}">Sus gastos</a></p>{% endif %}
+{% elif prov %}<p class="ad-ayuda">Solo cuentas de <b>{{ prov.nombre }}</b>: la mercancía que le compraste, lo que has vendido de ella y los gastos que ligaste a este proveedor. <a href="/admin">Ver todo</a> · <a href="/admin/productos?proveedor={{ prov.id }}">Sus productos</a> · <a href="/admin/lotes?proveedor={{ prov.id }}">Sus lotes</a></p>{% endif %}
 <section class="balance-grande {{ 'rojo' if fin.balance < 0 else 'verde' }}">
   <small>Balance</small>
   <b>{{ '−' if fin.balance < 0 }}{{ (fin.balance|abs)|pesos }}</b>
@@ -37,10 +37,6 @@
   {% endif %}
 </section>
 
-<details class="res-bloque gasto-rapido" id="nuevo-gasto">
-  <summary><b>+ Registrar un gasto</b> <small>servidor, licencias, pasajes…</small></summary>
-  {% with g=none, volver='resumen' %}{% include "admin/_form_gasto.html" %}{% endwith %}
-</details>
 
 <section class="finanzas finanzas-res">
   <div class="fz-tarjeta"><small>Inversión total</small><b>{{ fin.inversion|pesos }}</b><span>mercancía {{ fin.mercancia|pesos }} + gastos {{ fin.gastos_sueltos|pesos }}{% if fin.gastos_lotes %} (los {{ fin.gastos_lotes|pesos }} de gastos de lotes ya van en el costo de la mercancía){% endif %}</span></div>
@@ -50,7 +46,7 @@
   <div class="fz-tarjeta {{ 'verde' if fin.ganancia > 0 }}"><small>Ganancia en ventas</small><b>{{ fin.ganancia|pesos }}</b><span>lo cobrado por encima del costo de las piezas</span></div>
   <div class="fz-tarjeta {{ 'verde' if fin.ganancia_neta > 0 else ('rojo' if fin.ganancia_neta < 0) }}"><small>Ganancia neta</small><b>{{ '−' if fin.ganancia_neta < 0 }}{{ (fin.ganancia_neta|abs)|pesos }}</b><span>ganancia en ventas (con costo real) − gastos sin lote{% if fin.comisiones_reventa %} − comisiones a vendedores {{ fin.comisiones_reventa|pesos }}{% endif %}</span></div>
   <div class="fz-tarjeta"><small>En mercancía</small><b>{{ fin.por_recuperar|pesos }}</b><span>por recuperar en {{ fin.piezas_existencia }} pieza(s) sin vender</span></div>
-  <a class="fz-tarjeta" href="/admin/gastos{{ '?proveedor=' ~ prov.id if prov }}"><small>{{ 'Gastos con este proveedor' if prov else 'Gastos de operación' }}</small><b>{{ fin.gastos|pesos }}</b><span>ver detalle ›</span></a>
+  <a class="fz-tarjeta" href="/admin/lotes{{ '?proveedor=' ~ prov.id if prov }}"><small>{{ 'Gastos con este proveedor' if prov else 'Gastos de operación' }}</small><b>{{ fin.gastos|pesos }}</b><span>ver detalle ›</span></a>
 </section>
 {% if fin.pedidos_por_cobrar %}<p class="aviso-cobro">💰 Tienes <b>{{ fin.por_cobrar|pesos }}</b> por cobrar en {{ fin.pedidos_por_cobrar }} pedido(s). <a href="/admin/pedidos?estado=por_cobrar">Registrar pagos ›</a></p>{% endif %}
 {% if fin.sin_costo %}<p class="aviso-costo">⚠️ {{ fin.sin_costo }} producto(s) sin costo capturado: no cuentan en tu inversión. <a href="/admin/productos?estado=sin_costo">Capturar</a></p>{% endif %}

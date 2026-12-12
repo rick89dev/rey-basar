@@ -205,8 +205,13 @@ def _gasto_admin(db, gid: int):
     return g if g and g.vendedor_id is None else None
 
 
-@router.get("/gastos", response_class=HTMLResponse)
-def gastos(request: Request, categoria: str = "", proveedor: str = "", editar: int = 0, ok: str = "",
+@router.get("/gastos")
+def gastos_ir_a_lotes(yo: Usuario = Depends(solo_admin)):
+    """Dic 2026: la sección Gastos se quitó; los gastos se capturan en la ficha de cada lote."""
+    return RedirectResponse("/admin/lotes", 303)
+
+
+def gastos_viejo(request: Request, categoria: str = "", proveedor: str = "", editar: int = 0, ok: str = "",
            error: str = "", yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     prov = db.get(Proveedor, int(proveedor)) if proveedor.strip().isdigit() else None  # "" = todos
     base = [Gasto.vendedor_id.is_(None)] + ([Gasto.proveedor_id == prov.id] if prov else [])
