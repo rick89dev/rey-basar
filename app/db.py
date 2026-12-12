@@ -76,6 +76,9 @@ class Producto(Base):
     lote_id: Mapped[int | None] = mapped_column(ForeignKey("lotes.id", ondelete="SET NULL"),
                                                 nullable=True, index=True)
     costo_extra: Mapped[int] = mapped_column(Dinero, default=0)
+    # Quién puso el dinero de la mercancía: "rb" = Rey Basar (hoy, todo). Pensado para que después
+    # pueda haber otros inversionistas; por ahora no hay pantalla para cambiarlo.
+    invierte: Mapped[str] = mapped_column(String(20), default="rb")
     # Lo que sube un vendedor queda oculto "en revisión" hasta que el admin lo aprueba.
     en_revision: Mapped[bool] = mapped_column(Boolean, default=False)
     # Reventa: el dueño permite que otros vendedores lo vendan y les ofrece una comisión.
@@ -276,6 +279,18 @@ def proveedor_valido(db, proveedor_id, vendedor_id: int | None = None):
         return None
     pv = db.get(Proveedor, pid)
     return pv if pv and pv.vendedor_id == vendedor_id else None
+
+
+class EntregaVendedor(Base):
+    """Dinero que una vendedora le entregó a Rey Basar por las ventas de mercancía de Rey Basar."""
+    __tablename__ = "entregas_vendedor"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    vendedor_id: Mapped[int] = mapped_column(ForeignKey("vendedores.id", ondelete="CASCADE"), index=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    monto: Mapped[int] = mapped_column(Dinero)
+    nota: Mapped[str] = mapped_column(String(250), default="")
+    creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 
 class Foto(Base):
@@ -541,6 +556,9 @@ class Vendedor(Base):
     marca_tema: Mapped[str] = mapped_column(String(20), default="")  # "" = diseño Rey Basar; "femenino"
     marca_ga: Mapped[str] = mapped_column(String(20), default="")    # Google Analytics 4 de su tienda (G-...)
     marca_gtm: Mapped[str] = mapped_column(String(20), default="")   # Google Tag Manager de su tienda (GTM-...)
+    # Cuando la mercancía la puso Rey Basar: % de la GANANCIA (precio − costo real) que se queda la
+    # vendedora en cada venta; el resto de la ganancia y el costo se los entrega a Rey Basar.
+    pct_ganancia: Mapped[int] = mapped_column(Integer, default=90)
 
     usuario: Mapped["Usuario"] = relationship()
     productos: Mapped[list["Producto"]] = relationship(back_populates="cuenta_vendedor")

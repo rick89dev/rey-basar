@@ -284,6 +284,29 @@ def admin_resumen(request: Request, proveedor: str = "", vendedor: str = "", lot
     from datetime import datetime
     from .db import CATEGORIAS_GASTO
     vendedores = list(db.scalars(select(Vendedor).order_by(Vendedor.nombre)))
+    if vendedor == "todos":  # resumen general: Rey Basar + todas las vendedoras, y cuánto debe cada una
+        from .cuentas_vendedoras import todas
+        from .vendedores import _resumen
+        fin = catalogo.resumen_finanzas(db)
+        filas = [("Rey Basar", None, {"inversion": fin["inversion"], "ventas": fin["ventas"],
+                                      "recuperado": fin["recuperado"], "ganancia": fin["ganancia"],
+                                      "gastos": fin["gastos"], "vendidas": fin["piezas_vendidas"],
+                                      "piezas": fin["piezas_total"]})]
+        for x in vendedores:
+            r = _resumen(db, x)
+            filas.append((x.nombre, x, {"inversion": r["inversion_total"], "ventas": r["vendido"],
+                                        "recuperado": r["recuperado"], "ganancia": r["ganancia"],
+                                        "gastos": r["gastos"], "vendidas": r["piezas_vendidas"],
+                                        "piezas": r["piezas_total"]}))
+        tot = {k: sum(f[2][k] for f in filas) for k in filas[0][2]}
+        tot["pct_vendido"] = round(100 * tot["vendidas"] / tot["piezas"]) if tot["piezas"] else 0
+        tot["recuperado_pct"] = round(100 * tot["ventas"] / tot["inversion"]) if tot["inversion"] else 0
+        return render(request, "admin/resumen.html", fin=None, vend=None, todos=True, tot=tot, filas_todos=filas,
+                      cuentas=todas(db), vendedores=vendedores, ventas=catalogo.ultimas_ventas(db, 15),
+                      por_atender=list(db.scalars(select(Pedido).options(selectinload(Pedido.items)).where(
+                          Pedido.estado.in_(("nuevo", "confirmado"))).order_by(Pedido.id))), prov=None, lt=None,
+                      proveedores=[], lotes=[], por_lote=[], por_proveedor=[], cats=CATEGORIAS_GASTO,
+                      hoy=datetime.now().strftime("%Y-%m-%d"))
     vend = db.get(Vendedor, int(vendedor)) if vendedor.strip().isdigit() else None  # "" = Rey Basar
     prov = db.get(Proveedor, int(proveedor)) if proveedor.strip().isdigit() else None  # "" = todos
     from . import lotes as lotes_mod
@@ -705,6 +728,7 @@ from .vendedores import router_publico as router_tienda_vendedor  # noqa: E402
 from .categorias_admin import router as router_categorias  # noqa: E402
 from .portada_admin import router as router_portada  # noqa: E402
 from .proveedores_admin import router as router_proveedores  # noqa: E402
+from .cuentas_vendedoras import router as router_cuentas_vendedoras  # noqa: E402
 from .proveedores_admin import router_panel as router_proveedores_vendedor  # noqa: E402
 from .lotes import router_admin as router_lotes, router_panel as router_lotes_vendedor  # noqa: E402
 from .apartados import router_admin as router_apartados, router_cliente as router_apartados_cliente  # noqa: E402
@@ -722,6 +746,7 @@ app.include_router(router_admin_extra)
 app.include_router(router_categorias)
 app.include_router(router_portada)
 app.include_router(router_proveedores)
+app.include_router(router_cuentas_vendedoras)
 app.include_router(router_proveedores_vendedor)
 app.include_router(router_lotes)
 app.include_router(router_lotes_vendedor)

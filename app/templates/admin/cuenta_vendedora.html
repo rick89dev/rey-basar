@@ -1,0 +1,62 @@
+{% extends "admin/base.html" %}
+{% block contenido %}
+{% if ok == 'entrega' %}<p class="ok">Entrega guardada ✓ El saldo ya se actualizó.</p>{% elif ok == 'borrada' %}<p class="ok">Entrega borrada.</p>{% elif ok == 'pct' %}<p class="ok">Porcentaje guardado ✓</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<div class="res-cab"><h1>Cuenta con {{ k.v.nombre }}</h1><div class="res-acciones"><a href="/admin?vendedor=todos" class="btn-negro-borde">RESUMEN GENERAL</a></div></div>
+
+<section class="finanzas finanzas-res">
+  <div class="fz-tarjeta"><small>Cobró</small><b>{{ k.cobrado|pesos }}</b><span>{{ k.piezas }} pieza(s) de tu mercancía</span></div>
+  <div class="fz-tarjeta"><small>Su parte</small><b>{{ k.su_parte|pesos }}</b><span>{{ k.pct }}% de la ganancia</span></div>
+  <div class="fz-tarjeta"><small>Me debe</small><b>{{ k.debe|pesos }}</b><span>costo {{ k.costo|pesos }} + tu ganancia {{ k.rb_ganancia|pesos }}</span></div>
+  <div class="fz-tarjeta"><small>Me ha entregado</small><b>{{ k.entregado|pesos }}</b><span>{{ k.entregas|length }} entrega(s)</span></div>
+  <div class="fz-tarjeta {{ 'rojo' if k.saldo > 0 else 'verde' }}"><small>Saldo pendiente</small><b>{{ k.saldo|pesos }}</b><span>{{ 'lo que aún te debe' if k.saldo > 0 else 'al corriente' }}</span></div>
+</section>
+{% if k.sin_costo %}<p class="aviso-costo">⚠️ {{ k.sin_costo }} venta(s) sin costo capturado: se tomó costo $0, así que toda esa venta cuenta como ganancia.</p>{% endif %}
+
+<section class="res-bloque">
+  <h2>{{ 'Editar entrega' if editar else 'Registrar entrega de dinero' }}</h2>
+  <form method="post" action="/admin/cuentas-vendedoras/{{ k.v.id }}/entrega" class="form-gasto">
+    {% if editar %}<input type="hidden" name="eid" value="{{ editar.id }}">{% endif %}
+    <label>Monto<input name="monto" type="number" min="0.01" step="0.01" required value="{{ editar.monto if editar else '' }}" placeholder="1000"></label>
+    <label>Fecha<input name="fecha" type="date" value="{{ editar.fecha.strftime('%Y-%m-%d') if editar else hoy }}"></label>
+    <label class="crece">Nota <small>(opcional)</small><input name="nota" value="{{ editar.nota if editar else '' }}" placeholder="Ej. transferencia, efectivo…"></label>
+    <button class="btn-negro">{{ 'GUARDAR CAMBIOS' if editar else 'REGISTRAR ENTREGA' }}</button>
+    {% if editar %}<a href="/admin/cuentas-vendedoras/{{ k.v.id }}" class="mini-link">cancelar</a>{% endif %}
+  </form>
+  {% if k.entregas %}
+  <ul class="vf-lista" style="margin-top:12px">
+    {% for e in k.entregas %}
+    <li class="vf"><div class="vf-info"><b>{{ e.fecha.strftime('%d/%m/%Y') }}</b>{% if e.nota %}<br><small>{{ e.nota }}</small>{% endif %}</div>
+      <div class="vf-num"><b>{{ e.monto|pesos }}</b></div>
+      <div class="vf-acc"><a href="/admin/cuentas-vendedoras/{{ k.v.id }}?editar={{ e.id }}" class="mini">Editar</a>
+        <form method="post" action="/admin/cuentas-vendedoras/{{ k.v.id }}/entrega/{{ e.id }}/borrar" onsubmit="return confirm('¿Borrar esta entrega?')"><button class="mini rojo">Borrar</button></form></div></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+
+<section class="res-bloque">
+  <h2>Cuánto se queda de la ganancia</h2>
+  <form method="post" action="/admin/cuentas-vendedoras/{{ k.v.id }}/pct" class="form-gasto">
+    <label>% de la ganancia para {{ k.v.nombre }}<input name="pct" type="number" min="0" max="100" step="1" value="{{ k.pct }}"></label>
+    <button class="btn-negro">GUARDAR</button>
+  </form>
+  <p class="ad-ayuda">Ganancia = precio de venta − costo real (con los gastos del lote). Rey Basar se queda con el resto. Al cambiarlo se recalculan todas sus ventas.</p>
+</section>
+
+<section class="res-bloque">
+  <h2>Ventas <span class="contador">{{ k.filas|length }}</span></h2>
+  {% if k.filas %}
+  <div style="overflow-x:auto"><table class="ad-tabla">
+    <thead><tr><th>Fecha</th><th>Producto</th><th>Piezas</th><th>Cobró</th><th>Costo real</th><th>Ganancia</th><th>Su parte</th><th>Te debe</th></tr></thead>
+    <tbody>
+    {% for f in k.filas %}{% set x = f.venta %}
+    <tr><td>{{ x.fecha.strftime('%d/%m/%Y') }}</td><td>{% if x.producto_id %}<a href="/admin/producto/{{ x.producto_id }}">{{ x.nombre }}</a>{% else %}{{ x.nombre }}{% endif %}<br><small>{{ x.sku }}{% if x.cantidad < 0 %} · DEVOLUCIÓN{% endif %}</small></td>
+      <td>{{ x.cantidad }}</td><td>{{ x.total|pesos }}</td><td>{{ f.costo|pesos }}</td>
+      <td><span class="{{ 'neg' if f.ganancia < 0 }}">{{ f.ganancia|pesos }}</span></td><td>{{ f.parte|pesos }}</td><td><b>{{ f.debe|pesos }}</b></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="res-vacio">Todavía no hay ventas de tu mercancía con {{ k.v.nombre }}.</p>{% endif %}
+</section>
+{% endblock %}
