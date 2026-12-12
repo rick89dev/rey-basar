@@ -70,7 +70,7 @@
 
 <section class="res-bloque">
   <h2>Gastos del lote</h2>
-  {% with g=none, volver='lote:' ~ lt.id, accion=B ~ '/gastos', lote_fijo=lt %}{% include "admin/_form_gasto.html" %}{% endwith %}
+  {% if not c.admin %}{% with g=none, volver='lote:' ~ lt.id, accion=B ~ '/gastos', lote_fijo=lt %}{% include "admin/_form_gasto.html" %}{% endwith %}{% endif %}
   {% if n.gastos %}
   <ul class="vf-lista" style="margin-top:12px">
     {% for g in n.gastos %}

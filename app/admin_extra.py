@@ -196,8 +196,7 @@ def _fecha(v: str) -> datetime:
 
 
 def _proveedores(db) -> list:
-    from .db import proveedores_de_dueno
-    return proveedores_de_dueno(db, None)
+    return list(db.scalars(select(Proveedor).order_by(Proveedor.activo.desc(), Proveedor.nombre)))
 
 
 def _gasto_admin(db, gid: int):
@@ -231,9 +230,7 @@ def gastos(request: Request, categoria: str = "", proveedor: str = "", editar: i
 @router.post("/gastos")
 def guardar_gasto(concepto: str = Form(...), monto: str = Form(...), categoria: str = Form("otros"),
                   fecha: str = Form(""), nota: str = Form(""), gid: int = Form(0), volver: str = Form(""),
-                  proveedor_id: str = Form(""), lote_id: str = Form(""),
-                  yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    from .lotes import repartir
+                  proveedor_id: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     try:
         cantidad = _monto(monto)
     except ValueError:
@@ -243,42 +240,20 @@ def guardar_gasto(concepto: str = Form(...), monto: str = Form(...), categoria: 
     g = o404(_gasto_admin(db, gid)) if gid else Gasto()
     g.concepto = concepto.strip()[:160]
     g.monto = cantidad
-    from .db import CATEGORIAS_GASTO_VENDEDOR
-    validas = {**dict(CATEGORIAS_GASTO), **dict(CATEGORIAS_GASTO_VENDEDOR)}
-    g.categoria = categoria if categoria in validas else "otros"
+    g.categoria = categoria if categoria in dict(CATEGORIAS_GASTO) else "otros"
     g.fecha = _fecha(fecha)
     g.nota = nota.strip()[:250]
-    from .db import proveedor_valido
-    from .db import Lote
-    lote_antes = g.lote_id
-    # El admin puede ligar el gasto a cualquier lote; si el lote es de un vendedor, el gasto es de ese vendedor.
-    lt = db.get(Lote, int(lote_id)) if lote_id.strip().isdigit() else None
-    if lt and not gid:
-        g.vendedor_id = lt.vendedor_id
-    pv = proveedor_valido(db, proveedor_id, g.vendedor_id)
-    g.proveedor_id = pv.id if pv else (g.proveedor_id if g.vendedor_id else None)
-    g.lote_id = lt.id if lt else None
-    if lt and lt.proveedor_id:
-        g.proveedor_id = lt.proveedor_id  # el lote siempre es de un proveedor
+    pv = db.get(Proveedor, int(proveedor_id)) if proveedor_id.strip().isdigit() else None
+    g.proveedor_id = pv.id if pv else None
     if not gid:
         db.add(g)
-    db.flush()
-    # Gasto de un lote: se reparte entre sus productos (y se deshace del lote anterior si cambió).
-    if lote_antes and lote_antes != g.lote_id:
-        repartir(db, lote_antes)
-    repartir(db, g.lote_id)
     db.commit()
-    if volver.startswith("lote:") and volver[5:].isdigit():
-        return RedirectResponse(f"/admin/lotes/{volver[5:]}?ok=gasto", 303)
     return RedirectResponse("/admin?ok=gasto" if volver == "resumen" else "/admin/gastos?ok=1", 303)
 
 
 @router.post("/gastos/{gid}/borrar")
 def borrar_gasto(gid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     g = o404(_gasto_admin(db, gid))
-    lote = g.lote_id
     db.delete(g)
-    from .lotes import repartir
-    repartir(db, lote)
     db.commit()
     return RedirectResponse("/admin/gastos?ok=borrado", 303)
