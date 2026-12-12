@@ -483,8 +483,14 @@ async def admin_crear(request: Request, db=Depends(get_db), fotos: list[UploadFi
 @app.get("/admin/producto/{pid}", response_class=HTMLResponse, dependencies=[Depends(admin_requerido)])
 def admin_editar(request: Request, pid: int, ok: str = "", error: str = "", db=Depends(get_db)):
     p = _o404(db.get(Producto, pid))
+    if p.vendedor_id:  # producto de un vendedor: sus propios proveedores y lotes
+        from .db import proveedores_de_dueno
+        from .lotes import lotes_de
+        provs, lotes, de_vendedor = proveedores_de_dueno(db, p.vendedor_id), lotes_de(db, p.vendedor_id), True
+    else:
+        provs, lotes, de_vendedor = _proveedores(db), _lotes(db), False
     return render(request, "admin/editar.html", p=p, ok=ok, error=error, ventas=catalogo.ventas_de(db, pid),
-                  vendedores=_vendedores(db), proveedores=_proveedores(db), lotes=_lotes(db))
+                  vendedores=_vendedores(db), proveedores=provs, lotes=lotes, listas_vendedor=de_vendedor)
 
 
 @app.post("/admin/producto/{pid}", dependencies=[Depends(admin_requerido)])
@@ -516,8 +522,13 @@ async def admin_guardar(request: Request, pid: int, db=Depends(get_db),
         return RedirectResponse(f"/admin/producto/{pid}?error=" + quote(
             f"No puedes dejar {campos['piezas']} piezas: ya hay {comprometidas} vendidas o apartadas."), 303)
     if campos["origen"] == "vendedor" and campos["vendedor_id"] == p.vendedor_id:
-        # Producto de un vendedor: su proveedor y su lote son de él; el admin no los cambia aquí.
-        campos.pop("proveedor_id"), campos.pop("lote_id")
+        # Producto de un vendedor: el admin puede elegir uno de los proveedores y lotes DE ESE vendedor.
+        from .db import proveedor_valido
+        from .lotes import lote_valido
+        pv = proveedor_valido(db, proveedor_id, p.vendedor_id)
+        lt = lote_valido(db, lote_id, p.vendedor_id)
+        campos["proveedor_id"] = lt.proveedor_id if lt and lt.proveedor_id else (pv.id if pv else None)
+        campos["lote_id"] = lt.id if lt else None
     lote_antes = p.lote_id
     catalogo.actualizar(db, p, **campos)
     from .envia import medidas_desde_form

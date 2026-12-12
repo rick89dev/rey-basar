@@ -125,9 +125,18 @@ def tabla(db, lotes: list[Lote]) -> list[tuple]:
 
 
 # ---------------------------------------------------------------- pantallas (admin y vendedor comparten)
-def _ctx(admin: bool, v: Vendedor | None = None) -> SimpleNamespace:
-    return SimpleNamespace(admin=admin, vid=None if admin else v.id, B="/admin" if admin else "/vendedor",
-                           base="admin/base.html" if admin else "vendedor/base.html", v=v)
+def _ctx(admin: bool, v: Vendedor | None = None, db=None, dueno: str = "") -> SimpleNamespace:
+    """admin: el administrador puede hacerlo todo, también con los lotes de cualquier vendedor
+    (dueno = id del vendedor, vacío = Rey Basar). Vendedor: solo lo suyo."""
+    vid = v.id if not admin else (int(dueno) if str(dueno).isdigit() else None)
+    c = SimpleNamespace(admin=admin, vid=vid, B="/admin" if admin else "/vendedor", v=v,
+                        base="admin/base.html" if admin else "vendedor/base.html", dueno=None, vendedores=[])
+    if admin and db is not None:
+        c.vendedores = list(db.scalars(select(Vendedor).order_by(Vendedor.nombre)))
+        c.dueno = db.get(Vendedor, vid) if vid else None
+        c.vid = c.dueno.id if c.dueno else None
+    c.qs = f"vendedor={c.vid}" if admin and c.vid else ""
+    return c
 
 
 def _fecha(v: str) -> datetime:
@@ -139,8 +148,12 @@ def _fecha(v: str) -> datetime:
 
 def _mio(db, c, lid: int) -> Lote:
     lt = db.get(Lote, lid)
-    if not lt or lt.vendedor_id != c.vid:
+    if not lt or (not c.admin and lt.vendedor_id != c.vid):
         raise HTTPException(404)
+    if c.admin:  # el admin entra a cualquier lote: trabaja con el dueño de ese lote
+        c.vid = lt.vendedor_id
+        c.dueno = db.get(Vendedor, lt.vendedor_id) if lt.vendedor_id else None
+        c.qs = f"vendedor={c.vid}" if c.vid else ""
     return lt
 
 
@@ -155,10 +168,12 @@ def _lista(request, db, c, proveedor: str, editar: str, ok: str, error: str):
 
 def _guardar(db, c, lid: str, nombre: str, fecha: str, proveedor_id: str, notas: str):
     nombre = " ".join(nombre.split())[:120]
+    if lid.isdigit():
+        _mio(db, c, int(lid))  # fija el dueño del lote (el admin puede editar el de cualquiera)
     pv = proveedor_valido(db, proveedor_id, c.vid)
     if not nombre or not pv:  # el lote siempre va ligado a un proveedor
         falta = "nombre" if not nombre else "proveedor"
-        return RedirectResponse(f"{c.B}/lotes?error={falta}&editar={lid or 'nuevo'}#editar", 303)
+        return RedirectResponse(f"{c.B}/lotes?error={falta}&editar={lid or 'nuevo'}&{c.qs}#editar", 303)
     if lid.isdigit():
         lt = _mio(db, c, int(lid))
     else:
@@ -180,10 +195,10 @@ def _guardar(db, c, lid: str, nombre: str, fecha: str, proveedor_id: str, notas:
 def _candidatos(db, c, lt: Lote) -> list[Producto]:
     """Productos que se pueden agregar al lote: sin lote, del mismo dueño (y proveedor, o sin proveedor)."""
     q = select(Producto).where(Producto.lote_id.is_(None))
-    if c.admin:
+    if lt.vendedor_id is None:
         q = q.where(Producto.vendedor_id.is_(None), Producto.origen == "propio")
     else:
-        q = q.where(Producto.vendedor_id == c.vid)
+        q = q.where(Producto.vendedor_id == lt.vendedor_id)
     if lt.proveedor_id:
         q = q.where((Producto.proveedor_id == lt.proveedor_id) | Producto.proveedor_id.is_(None))
     return list(db.scalars(q.order_by(Producto.id.desc()).limit(300)))
@@ -192,7 +207,7 @@ def _candidatos(db, c, lt: Lote) -> list[Producto]:
 def _ficha(request, db, c, lid: int, ok: str, error: str):
     lt = _mio(db, c, lid)
     n = numeros(db, lt)
-    cats = CATEGORIAS_GASTO if c.admin else CATEGORIAS_GASTO_VENDEDOR
+    cats = CATEGORIAS_GASTO if lt.vendedor_id is None else CATEGORIAS_GASTO_VENDEDOR
     return render(request, "admin/lote.html", c=c, v=c.v, lt=lt, n=n, candidatos=_candidatos(db, c, lt),
                   ok=ok, error=error, cats=cats, hoy=datetime.now().strftime("%Y-%m-%d"))
 
@@ -230,41 +245,42 @@ def _eliminar(db, c, lid: int):
         g.lote_id = None
     db.delete(lt)
     db.commit()
-    return RedirectResponse(f"{c.B}/lotes?ok=borrado", 303)
+    return RedirectResponse(f"{c.B}/lotes?ok=borrado&{c.qs}", 303)
 
 
 # ---------------------------------------------------------------- admin
 @router_admin.get("", response_class=HTMLResponse)
 def admin_lista(request: Request, proveedor: str = "", editar: str = "", ok: str = "", error: str = "",
-                yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    return _lista(request, db, _ctx(True), proveedor, editar, ok, error)
+                vendedor: str = "", yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    return _lista(request, db, _ctx(True, db=db, dueno=vendedor), proveedor, editar, ok, error)
 
 
 @router_admin.post("/guardar")
 def admin_guardar(lid: str = Form(""), nombre: str = Form(""), fecha: str = Form(""), proveedor_id: str = Form(""),
-                  notas: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    return _guardar(db, _ctx(True), lid, nombre, fecha, proveedor_id, notas)
+                  notas: str = Form(""), vendedor: str = Form(""), yo: Usuario = Depends(solo_admin),
+                  db=Depends(get_db)):
+    return _guardar(db, _ctx(True, db=db, dueno=vendedor), lid, nombre, fecha, proveedor_id, notas)
 
 
 @router_admin.get("/{lid}", response_class=HTMLResponse)
 def admin_ficha(request: Request, lid: int, ok: str = "", error: str = "",
                 yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    return _ficha(request, db, _ctx(True), lid, ok, error)
+    return _ficha(request, db, _ctx(True, db=db), lid, ok, error)
 
 
 @router_admin.post("/{lid}/agregar")
 async def admin_agregar(request: Request, lid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    return await _agregar(request, db, _ctx(True), lid)
+    return await _agregar(request, db, _ctx(True, db=db), lid)
 
 
 @router_admin.post("/{lid}/quitar/{pid}")
 def admin_quitar(lid: int, pid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    return _quitar(db, _ctx(True), lid, pid)
+    return _quitar(db, _ctx(True, db=db), lid, pid)
 
 
 @router_admin.post("/{lid}/eliminar")
 def admin_eliminar(lid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    return _eliminar(db, _ctx(True), lid)
+    return _eliminar(db, _ctx(True, db=db), lid)
 
 
 # ---------------------------------------------------------------- vendedor (solo SUS lotes)

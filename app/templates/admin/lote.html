@@ -4,9 +4,9 @@
 {% if ok == 'guardado' %}<p class="ok">Lote guardado ✓ Ahora agrega sus productos y sus gastos.</p>{% elif ok == 'agregados' %}<p class="ok">Productos agregados ✓ Los gastos ya se repartieron.</p>{% elif ok == 'quitado' %}<p class="ok">Producto quitado del lote ✓ Se recalculó el reparto.</p>{% elif ok == 'gasto' %}<p class="ok">Gasto registrado ✓ Ya se repartió entre los productos del lote.</p>{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
-<div class="res-cab"><h1>Lote · {{ lt.nombre }}</h1>
-  <div class="res-acciones"><a href="{{ B }}/lotes?editar={{ lt.id }}#editar" class="btn-negro-borde">EDITAR</a><a href="{{ B }}/lotes" class="btn-negro-borde">TODOS LOS LOTES</a></div></div>
-<p class="ad-ayuda">{% if lt.proveedor %}Proveedor <b>{{ lt.proveedor.nombre }}</b> · {% endif %}comprado el {{ lt.fecha.strftime('%d/%m/%Y') }}{% if lt.notas %} · {{ lt.notas }}{% endif %}{% if c.admin %} · <a href="/admin/productos?lote={{ lt.id }}">Ver sus productos</a>{% endif %} · <a href="{{ B }}?lote={{ lt.id }}{{ '&proveedor=' ~ lt.proveedor_id if lt.proveedor_id }}">Ver en el resumen</a></p>
+<div class="res-cab"><h1>Lote · {{ lt.nombre }}{% if c.admin and c.dueno %} <small>de {{ c.dueno.nombre }}</small>{% endif %}</h1>
+  <div class="res-acciones"><a href="{{ B }}/lotes?editar={{ lt.id }}{{ '&' ~ c.qs if c.qs }}#editar" class="btn-negro-borde">EDITAR</a><a href="{{ B }}/lotes{{ '?' ~ c.qs if c.qs }}" class="btn-negro-borde">TODOS LOS LOTES</a></div></div>
+<p class="ad-ayuda">{% if lt.proveedor %}Proveedor <b>{{ lt.proveedor.nombre }}</b> · {% endif %}comprado el {{ lt.fecha.strftime('%d/%m/%Y') }}{% if lt.notas %} · {{ lt.notas }}{% endif %}{% if c.admin %} · <a href="/admin/productos?lote={{ lt.id }}">Ver sus productos</a>{% endif %} · <a href="{{ B }}?lote={{ lt.id }}{{ '&proveedor=' ~ lt.proveedor_id if lt.proveedor_id }}{{ '&' ~ c.qs if c.qs }}">Ver en el resumen</a></p>
 
 <section class="balance-grande {{ 'verde' if n.pct_vendido >= 100 else '' }}" style="margin-bottom:12px">
   <small>Vendido del lote</small>

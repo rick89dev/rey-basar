@@ -1,7 +1,7 @@
 {% extends c.base %}
 {% block contenido %}
 {% set B = c.B %}
-<div class="res-cab"><h1>Lotes{% if prov %} de {{ prov.nombre }}{% endif %}</h1>{% if actual != 'nuevo' %}<a href="{{ B }}/lotes?editar=nuevo{{ '&proveedor=' ~ prov.id if prov }}#editar" class="btn-negro">+ NUEVO LOTE</a>{% endif %}</div>
+<div class="res-cab"><h1>Lotes{% if c.dueno %} · {{ c.dueno.nombre }}{% endif %}{% if prov %} de {{ prov.nombre }}{% endif %}</h1>{% if actual != 'nuevo' %}<a href="{{ B }}/lotes?editar=nuevo{{ '&proveedor=' ~ prov.id if prov }}{{ '&' ~ c.qs if c.qs }}#editar" class="btn-negro">+ NUEVO LOTE</a>{% endif %}</div>
 {% if ok == 'borrado' %}<p class="ok">Lote eliminado ✓ Sus productos y gastos siguen, solo ya no están ligados.</p>{% endif %}
 {% if error == 'nombre' %}<p class="error">Escribe el nombre del lote.</p>{% elif error == 'proveedor' %}<p class="error">Elige el proveedor del lote.</p>{% endif %}
 <p class="ad-ayuda">Un lote es una compra con un proveedor (p. ej. “CDMX 12 de diciembre”). Liga a él sus productos y sus gastos (viáticos, gasolina, casetas…): los gastos se reparten entre los productos <b>según lo que costó cada uno</b>, y así cada producto muestra su <b>costo real</b>. Ej.: $1,000 de mercancía + $1,000 de viáticos → lo que costó $100 en realidad te costó $200.</p>
@@ -9,11 +9,12 @@
 {% if actual %}
 {% set lt = actual if actual != 'nuevo' else none %}
 <section class="res-bloque" id="editar">
-  <h2>{{ lt.nombre if lt else 'Nuevo lote' }} <a href="{{ B }}/lotes" class="mini-link">cancelar</a></h2>
+  <h2>{{ lt.nombre if lt else 'Nuevo lote' }}{% if c.dueno %} <small>de {{ c.dueno.nombre }}</small>{% endif %} <a href="{{ B }}/lotes{{ '?' ~ c.qs if c.qs }}" class="mini-link">cancelar</a></h2>
   <form method="post" action="{{ B }}/lotes/guardar" class="ad-form">
+    {% if c.admin and c.vid %}<input type="hidden" name="vendedor" value="{{ c.vid }}">{% endif %}
     {% if lt %}<input type="hidden" name="lid" value="{{ lt.id }}">{% endif %}
     <label>Nombre<input name="nombre" required maxlength="120" value="{{ lt.nombre if lt else '' }}" placeholder="Ej. CDMX 12 de diciembre" autofocus></label>
-    <label>Proveedor<select name="proveedor_id" required><option value="">— elige —</option>{% for pv in proveedores %}{% if pv.activo or (lt and lt.proveedor_id == pv.id) %}<option value="{{ pv.id }}" {{ 'selected' if (lt and lt.proveedor_id == pv.id) or (not lt and prov and prov.id == pv.id) }}>{{ pv.nombre }}</option>{% endif %}{% endfor %}</select><small><a href="{{ B }}/proveedores?editar=nuevo#editar" target="_blank">+ Nuevo proveedor</a></small>{% if not proveedores %}<small class="falta">Primero da de alta un proveedor.</small>{% endif %}</label>
+    <label>Proveedor<select name="proveedor_id" required><option value="">— elige —</option>{% for pv in proveedores %}{% if pv.activo or (lt and lt.proveedor_id == pv.id) %}<option value="{{ pv.id }}" {{ 'selected' if (lt and lt.proveedor_id == pv.id) or (not lt and prov and prov.id == pv.id) }}>{{ pv.nombre }}</option>{% endif %}{% endfor %}</select><small><a href="{{ B }}/proveedores?editar=nuevo{{ '&' ~ c.qs if c.qs }}#editar" target="_blank">+ Nuevo proveedor</a></small>{% if not proveedores %}<small class="falta">Primero da de alta un proveedor.</small>{% endif %}</label>
     <label>Fecha de compra<input name="fecha" type="date" value="{{ lt.fecha.strftime('%Y-%m-%d') if lt else hoy }}"></label>
     <label class="ancho">Notas <small>(opcional)</small><textarea name="notas" rows="2" placeholder="Qué compraste, condiciones…">{{ lt.notas if lt else '' }}</textarea></label>
     <button class="btn-negro">GUARDAR</button>
@@ -21,18 +22,23 @@
 </section>
 {% endif %}
 
-{% if proveedores %}
-<form method="get" class="ad-filtros"><select name="proveedor" onchange="this.form.submit()" aria-label="Proveedor">
+{% if proveedores or c.vendedores %}
+<form method="get" class="ad-filtros">
+{% if c.vendedores %}<select name="vendedor" onchange="if(this.form.proveedor)this.form.proveedor.value='';this.form.submit()" aria-label="Dueño">
+  <option value="">Rey Basar (mis lotes)</option>
+  {% for x in c.vendedores %}<option value="{{ x.id }}" {{ 'selected' if c.vid == x.id }}>{{ x.nombre }}</option>{% endfor %}
+</select>{% endif %}
+{% if proveedores %}<select name="proveedor" onchange="this.form.submit()" aria-label="Proveedor">
   <option value="">Todos los proveedores</option>
   {% for pv in proveedores %}<option value="{{ pv.id }}" {{ 'selected' if prov and prov.id == pv.id }}>{{ pv.nombre }}</option>{% endfor %}
-</select><noscript><button class="mini">Ver</button></noscript></form>
+</select>{% endif %}<noscript><button class="mini">Ver</button></noscript></form>
 {% endif %}
 
 <section class="res-bloque">
   {% if filas %}
   {% include "admin/_lotes_tabla.html" %}
   {% else %}
-  <div class="vacio"><img src="/static/img/conejo-300.webp" alt=""><p>Todavía no tienes lotes{% if prov %} con este proveedor{% endif %}.</p><a href="{{ B }}/lotes?editar=nuevo#editar" class="btn-negro">+ NUEVO LOTE</a></div>
+  <div class="vacio"><img src="/static/img/conejo-300.webp" alt=""><p>Todavía no tienes lotes{% if prov %} con este proveedor{% endif %}.</p><a href="{{ B }}/lotes?editar=nuevo{{ '&' ~ c.qs if c.qs }}#editar" class="btn-negro">+ NUEVO LOTE</a></div>
   {% endif %}
 </section>
 {% endblock %}

@@ -17,9 +17,10 @@ router = APIRouter(prefix="/admin/proveedores")
 router_panel = APIRouter(prefix="/vendedor/proveedores")
 
 
-def _ctx(admin: bool, v: Vendedor | None = None) -> SimpleNamespace:
-    return SimpleNamespace(admin=admin, vid=None if admin else v.id, B="/admin" if admin else "/vendedor",
-                           base="admin/base.html" if admin else "vendedor/base.html", v=v)
+def _ctx(admin: bool, v: Vendedor | None = None, db=None, dueno: str = "") -> SimpleNamespace:
+    """El admin maneja los proveedores de Rey Basar y, eligiendo dueño, los de cualquier vendedor."""
+    from .lotes import _ctx as ctx_lotes
+    return ctx_lotes(admin, v, db, dueno)
 
 
 def _mio(db, c, pid: int) -> Proveedor | None:
@@ -46,11 +47,11 @@ def _guardar(db, c, pid, nombre, contacto, telefono, direccion, notas, activo):
     B = c.B
     nombre = " ".join(nombre.split())[:120]
     if not nombre:
-        return RedirectResponse(f"{B}/proveedores?error=nombre", 303)
+        return RedirectResponse(f"{B}/proveedores?error=nombre&{c.qs}", 303)
     if pid.isdigit():
         pv = _mio(db, c, int(pid))
         if pv is None:
-            return RedirectResponse(f"{B}/proveedores?error=noexiste", 303)
+            return RedirectResponse(f"{B}/proveedores?error=noexiste&{c.qs}", 303)
     else:
         pv = Proveedor(nombre=nombre, vendedor_id=c.vid)
         db.add(pv)
@@ -61,7 +62,7 @@ def _guardar(db, c, pid, nombre, contacto, telefono, direccion, notas, activo):
     pv.notas = notas.strip()
     pv.activo = bool(activo) if pid.isdigit() else True
     db.commit()
-    return RedirectResponse(f"{B}/proveedores?ok=1#prov-{pv.id}", 303)
+    return RedirectResponse(f"{B}/proveedores?ok=1&{c.qs}#prov-{pv.id}", 303)
 
 
 def _eliminar(db, c, pid: int):
@@ -69,32 +70,32 @@ def _eliminar(db, c, pid: int):
     B = c.B
     pv = _mio(db, c, pid)
     if pv is None:
-        return RedirectResponse(f"{B}/proveedores", 303)
+        return RedirectResponse(f"{B}/proveedores?{c.qs}", 303)
     if db.scalar(select(func.count()).where(Producto.proveedor_id == pid)) or \
             db.scalar(select(func.count()).where(Lote.proveedor_id == pid)):
-        return RedirectResponse(f"{B}/proveedores?error=con_productos&editar={pid}#editar", 303)
+        return RedirectResponse(f"{B}/proveedores?error=con_productos&editar={pid}&{c.qs}#editar", 303)
     db.delete(pv)
     db.commit()
-    return RedirectResponse(f"{B}/proveedores?ok=borrado", 303)
+    return RedirectResponse(f"{B}/proveedores?ok=borrado&{c.qs}", 303)
 
 
 # ---------------------------------------------------------------- admin (proveedores de Rey Basar)
 @router.get("", response_class=HTMLResponse)
-def lista(request: Request, editar: str = "", ok: str = "", error: str = "",
+def lista(request: Request, editar: str = "", ok: str = "", error: str = "", vendedor: str = "",
           yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    return _lista(request, db, _ctx(True), editar, ok, error)
+    return _lista(request, db, _ctx(True, db=db, dueno=vendedor), editar, ok, error)
 
 
 @router.post("/guardar")
 def guardar(pid: str = Form(""), nombre: str = Form(...), contacto: str = Form(""), telefono: str = Form(""),
-            direccion: str = Form(""), notas: str = Form(""), activo: str = Form(""),
+            direccion: str = Form(""), notas: str = Form(""), activo: str = Form(""), vendedor: str = Form(""),
             yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    return _guardar(db, _ctx(True), pid, nombre, contacto, telefono, direccion, notas, activo)
+    return _guardar(db, _ctx(True, db=db, dueno=vendedor), pid, nombre, contacto, telefono, direccion, notas, activo)
 
 
 @router.post("/{pid}/eliminar")
-def eliminar(pid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    return _eliminar(db, _ctx(True), pid)
+def eliminar(pid: int, vendedor: str = "", yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    return _eliminar(db, _ctx(True, db=db, dueno=vendedor), pid)
 
 
 # ---------------------------------------------------------------- vendedor (solo SUS proveedores)

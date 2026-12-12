@@ -201,9 +201,8 @@ def _proveedores(db) -> list:
 
 
 def _gasto_admin(db, gid: int):
-    """Solo gastos de Rey Basar; los de los vendedores son suyos."""
-    g = db.get(Gasto, gid)
-    return g if g and g.vendedor_id is None else None
+    """El admin puede editar cualquier gasto (los de Rey Basar y los de los vendedores)."""
+    return db.get(Gasto, gid)
 
 
 @router.get("/gastos", response_class=HTMLResponse)
@@ -239,7 +238,7 @@ def guardar_gasto(concepto: str = Form(...), monto: str = Form(...), categoria: 
                   fecha: str = Form(""), nota: str = Form(""), gid: int = Form(0), volver: str = Form(""),
                   proveedor_id: str = Form(""), lote_id: str = Form(""),
                   yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    from .lotes import lote_valido, repartir
+    from .lotes import repartir
     try:
         cantidad = _monto(monto)
     except ValueError:
@@ -249,14 +248,22 @@ def guardar_gasto(concepto: str = Form(...), monto: str = Form(...), categoria: 
     g = o404(_gasto_admin(db, gid)) if gid else Gasto()
     g.concepto = concepto.strip()[:160]
     g.monto = cantidad
-    g.categoria = categoria if categoria in dict(CATEGORIAS_GASTO) else "otros"
+    from .db import CATEGORIAS_GASTO_VENDEDOR
+    validas = {**dict(CATEGORIAS_GASTO), **dict(CATEGORIAS_GASTO_VENDEDOR)}
+    g.categoria = categoria if categoria in validas else "otros"
     g.fecha = _fecha(fecha)
     g.nota = nota.strip()[:250]
     from .db import proveedor_valido
-    pv = proveedor_valido(db, proveedor_id, None)
-    g.proveedor_id = pv.id if pv else None
+    from .db import Lote
     lote_antes = g.lote_id
-    lt = lote_valido(db, lote_id, None)
+    # El admin puede ligar el gasto a cualquier lote; si el lote es de un vendedor, el gasto es de ese vendedor.
+    lt = db.get(Lote, int(lote_id)) if lote_id.strip().isdigit() else None
+    if lt and not gid:
+        g.vendedor_id = lt.vendedor_id
+    if lt and lt.vendedor_id != g.vendedor_id:
+        lt = None  # un gasto de Rey Basar no va a un lote de vendedor (ni al revés)
+    pv = proveedor_valido(db, proveedor_id, g.vendedor_id)
+    g.proveedor_id = pv.id if pv else (g.proveedor_id if g.vendedor_id else None)
     g.lote_id = lt.id if lt else None
     if lt and lt.proveedor_id:
         g.proveedor_id = lt.proveedor_id  # el lote siempre es de un proveedor
