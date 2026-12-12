@@ -2,7 +2,7 @@
 {% block contenido %}
 {% if ok == 'entrega' %}<p class="ok">Entrega guardada ✓ El saldo ya se actualizó.</p>{% elif ok == 'borrada' %}<p class="ok">Entrega borrada.</p>{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
-<div class="res-cab"><h1>Cuenta con {{ k.v.nombre }}</h1><div class="res-acciones"><a href="/admin?vendedor=todos" class="btn-negro-borde">RESUMEN GENERAL</a></div></div>
+<div class="res-cab"><h1>Cuenta con {{ k.v.nombre }}</h1><div class="res-acciones"><a href="/admin" class="btn-negro-borde">VOLVER AL PANEL</a></div></div>
 
 <section class="finanzas finanzas-res">
   <div class="fz-tarjeta"><small>Cobró ella</small><b>{{ k.cobrado|pesos }}</b><span>{{ k.piezas }} pieza(s){% if k.rb_cobro %} · cobraste tú {{ k.rb_cobro|pesos }}{% endif %}</span></div>

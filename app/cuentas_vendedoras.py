@@ -105,3 +105,27 @@ def borrar_entrega(vid: int, eid: int, yo: Usuario = Depends(solo_admin), db=Dep
     db.delete(e)
     db.commit()
     return RedirectResponse(f"/admin/cuentas-vendedoras/{vid}?ok=borrada", 303)
+
+
+def dinero_real(db, fin: dict) -> dict:
+    """Panel de Rey Basar: cuánto dinero de verdad te ha llegado (no solo lo vendido).
+    Recibido = ventas que cobraste tú (de pedidos ya pagados o por fuera) + entregas de las vendedoras.
+    Por cobrar a vendedoras = lo que cobraron − su comisión − lo que ya te entregaron.
+    Balance = recibido − inversión total."""
+    from .db import Pedido
+    tuyas = list(db.scalars(select(Venta).where(Venta.cobro_vendedor_id.is_(None))))
+    pagados = set(db.scalars(select(Pedido.id).where(Pedido.pagado.is_(True))))
+    cobrado_rb = sum(x.total for x in tuyas if not x.pedido_id or x.pedido_id in pagados)
+    pend_rb = sum(x.total for x in tuyas if x.pedido_id and x.pedido_id not in pagados)
+    cuentas = todas(db)
+    entregado = sum(k["entregado"] for k in cuentas)
+    recibido = dinero(cobrado_rb + entregado)
+    inversion = fin["inversion"]
+    return {"cuentas": cuentas, "cobrado_rb": dinero(cobrado_rb), "pend_rb": dinero(pend_rb),
+            "entregado": dinero(entregado), "recibido": recibido,
+            "cobrado_vendedoras": dinero(sum(k["cobrado"] for k in cuentas)),
+            "por_cobrar_vendedoras": dinero(sum(k["saldo"] for k in cuentas)),
+            "comisiones": dinero(sum(k["su_parte"] for k in cuentas)),
+            "balance": dinero(recibido - inversion),
+            "recibido_pct": round(100 * recibido / inversion) if inversion else 0,
+            "mercancia_sola": dinero(fin["mercancia"] - fin["gastos_lotes"])}
