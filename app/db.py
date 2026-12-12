@@ -329,6 +329,10 @@ class Venta(Base):
     revendedor_id: Mapped[int | None] = mapped_column(ForeignKey("vendedores.id", ondelete="SET NULL"),
                                                       nullable=True, index=True)
     comision_reventa: Mapped[int] = mapped_column(Dinero, default=0)
+    # Quién cobró el dinero: vacío = Rey Basar; con vendedora, ella lo tiene y se lo debe a Rey Basar
+    # (menos su comisión). Ver cuentas_vendedoras.py.
+    cobro_vendedor_id: Mapped[int | None] = mapped_column(ForeignKey("vendedores.id", ondelete="SET NULL"),
+                                                          nullable=True, index=True)
     canal: Mapped[str] = mapped_column(String(10), default="tienda")  # web | tienda
     nota: Mapped[str] = mapped_column(String(250), default="")
     fecha: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)

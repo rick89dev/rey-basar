@@ -50,8 +50,19 @@ def sacar_de_lote(db, p: Producto) -> None:
 
 
 def _costo_en_ventas(db, p: Producto) -> None:
-    for v in db.scalars(select(Venta).where(Venta.producto_id == p.id)):
+    """Pasa el costo real nuevo a las ventas ya hechas y, si es reventa en %, rehace la comisión
+    (sale de la ganancia = precio − costo real). Las devoluciones copian la comisión de su venta."""
+    pct = p.reventa and p.reventa_tipo == "pct" and p.reventa_monto and p.costo is not None
+    ventas = list(db.scalars(select(Venta).where(Venta.producto_id == p.id)))
+    for v in ventas:
         v.costo_unitario = p.costo_real
+        if pct and v.revendedor_id and not v.devolucion_de:
+            v.comision_reventa = dinero(max(0, v.precio_unitario - p.costo_real) * p.reventa_monto / 100)
+    for v in ventas:
+        if v.devolucion_de and v.revendedor_id:
+            orig = db.get(Venta, v.devolucion_de)
+            if orig:
+                v.comision_reventa = orig.comision_reventa or 0
 
 
 def despues_de_guardar_producto(db, p: Producto, lote_antes: int | None) -> None:

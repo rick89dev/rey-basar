@@ -46,7 +46,7 @@
     <label class="radio"><input type="checkbox" name="reventa" value="1" id="fReventa" {{ 'checked' if rev_on }}> Disponible para que otros vendedores lo vendan</label>
     <div id="cajaReventa" class="reventa-campos">
       <label>Tipo de comisión<select name="reventa_tipo" id="fTipo"><option value="pct">Porcentaje de la ganancia</option><option value="fijo" {{ 'selected' if V('reventa_tipo') == 'fijo' }}>Monto fijo</option></select></label>
-      <label><span id="lblMonto">Comisión (%)</span><input name="reventa_monto" id="fMonto" type="number" min="0.01" step="0.01" value="{{ V('reventa_monto', 10) }}"></label>
+      <label><span id="lblMonto">Comisión (%)</span><input name="reventa_monto" id="fMonto" type="number" min="0.01" step="0.01" value="{{ V('reventa_monto', 90) }}"></label>
       <div class="calc-margen" id="calcReventa"></div>
     </div>
     <small>El vendedor que lo venda desde su tienda gana esta comisión. {{ 'Tú entregas, cobras y le pagas' if es_vendedor else 'Rey Basar entrega, cobra y le paga' }} su comisión.</small>

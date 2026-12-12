@@ -302,11 +302,11 @@ def recalcular(db: Session, p: Producto) -> None:
 
 def registrar_venta(db: Session, p: Producto, cantidad: int, precio_unitario: int, *, canal: str = "tienda",
                     pedido_id: int | None = None, nota: str = "", revendedor_id: int | None = None,
-                    comision_reventa: int = 0) -> Venta:
+                    comision_reventa: int = 0, cobro_vendedor_id: int | None = None) -> Venta:
     v = Venta(producto_id=p.id, pedido_id=pedido_id, nombre=p.nombre, sku=p.sku, cantidad=cantidad,
               precio_unitario=precio_unitario, costo_unitario=p.costo_real, origen_producto=p.origen,
               canal=canal, nota=nota[:250], revendedor_id=revendedor_id,
-              comision_reventa=comision_reventa if revendedor_id else 0)
+              comision_reventa=comision_reventa if revendedor_id else 0, cobro_vendedor_id=cobro_vendedor_id)
     db.add(v)
     db.flush()
     recalcular(db, p)
@@ -319,7 +319,10 @@ def registrar_devolucion(db: Session, v: Venta, cantidad: int, monto_por_pieza: 
         raise ValueError(f"Solo puedes devolver hasta {v.devolvibles} pieza(s) de esta venta.")
     d = Venta(producto_id=v.producto_id, pedido_id=v.pedido_id, nombre=v.nombre, sku=v.sku,
               cantidad=-cantidad, precio_unitario=monto_por_pieza, costo_unitario=v.costo_unitario,
-              origen_producto=v.origen_producto, canal="devolucion", nota=nota[:250], devolucion_de=v.id)
+              origen_producto=v.origen_producto, canal="devolucion", nota=nota[:250], devolucion_de=v.id,
+              # La comisión y quién cobró van igual que en la venta: con cantidad negativa se revierten.
+              revendedor_id=v.revendedor_id, comision_reventa=v.comision_reventa or 0,
+              cobro_vendedor_id=v.cobro_vendedor_id)
     db.add(d)
     db.flush()
     if v.producto:

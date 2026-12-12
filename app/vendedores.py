@@ -871,6 +871,23 @@ def quitar(pid: int, volver: str = Form("otros"), v: Vendedor = Depends(vendedor
     return RedirectResponse("/vendedor/catalogo?tab=otros&ok=quitado" if volver == "catalogo" else "/vendedor/otros?ok=quitado", 303)
 
 
+@router_panel.post("/otros/{pid}/venta")
+def otros_venta(pid: int, cantidad: str = Form("1"), v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    """Venta por fuera de un producto que revende (p. ej. de Rey Basar): ella cobra, gana su comisión
+    y le debe a Rey Basar el resto (Admin › Resumen › Todos › Cuánto me debe cada vendedora)."""
+    from . import catalogo
+    p = db.scalar(_revendibles(db, v).where(Producto.id == pid))
+    if not p or pid not in _incluidos(db, v):
+        raise HTTPException(404)
+    cant = _entero(cantidad) or 1
+    if cant < 1 or cant > p.disponibles:
+        return RedirectResponse("/vendedor/catalogo?tab=otros&ok=sin-piezas", 303)
+    catalogo.registrar_venta(db, p, cant, p.precio, canal="tienda", nota=f"Venta por fuera de {v.nombre}",
+                             revendedor_id=v.id, comision_reventa=p.comision_reventa, cobro_vendedor_id=v.id)
+    db.commit()
+    return RedirectResponse("/vendedor/catalogo?tab=otros&ok=venta", 303)
+
+
 def catalogo_de(db, v: Vendedor) -> tuple[list, list]:
     """(sus productos publicados, productos ajenos que incluyó y siguen disponibles para reventa)."""
     propios = list(db.scalars(select(Producto).options(selectinload(Producto.fotos))

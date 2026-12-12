@@ -3,19 +3,19 @@
 <section class="res-bloque">
   <h2>Cuánto me debe cada vendedora</h2>
   <div style="overflow-x:auto"><table class="ad-tabla">
-    <thead><tr><th>Vendedora</th><th>Cobró</th><th>Su parte</th><th>Me debe</th><th>Entregado</th><th>Saldo pendiente</th><th></th></tr></thead>
+    <thead><tr><th>Vendedora</th><th>Cobró</th><th>Su comisión</th><th>Me debe</th><th>Entregado</th><th>Saldo pendiente</th><th></th></tr></thead>
     <tbody>
     {% for k in cuentas %}
-    <tr><td><b>{{ k.v.nombre }}</b><br><small>{{ k.piezas }} pieza(s) vendidas · se queda el {{ k.pct }}% de la ganancia</small></td>
+    <tr><td><b>{{ k.v.nombre }}</b><br><small>{{ k.piezas }} pieza(s) vendidas</small></td>
       <td>{{ k.cobrado|pesos }}</td>
       <td>{{ k.su_parte|pesos }}</td>
-      <td>{{ k.debe|pesos }}<br><small>costo {{ k.costo|pesos }} + ganancia tuya {{ k.rb_ganancia|pesos }}</small></td>
+      <td>{{ k.debe|pesos }}<br><small>tu ganancia {{ k.rb_ganancia|pesos }}</small></td>
       <td>{{ k.entregado|pesos }}</td>
       <td><b class="{{ 'neg' if k.saldo > 0 }}">{{ k.saldo|pesos }}</b></td>
       <td><a href="/admin/cuentas-vendedoras/{{ k.v.id }}" class="mini">Ver y registrar entrega</a></td></tr>
     {% endfor %}
     </tbody>
   </table></div>
-  <p class="ad-ayuda" style="margin-top:8px">Solo ventas de mercancía que pusiste tú. En cada venta ella se queda con su % de la ganancia (precio − costo real); te debe el costo real y el resto de la ganancia, menos lo que ya te entregó.</p>
+  <p class="ad-ayuda" style="margin-top:8px">En cada venta ella gana su comisión de reventa (hoy 90% de la ganancia = precio − costo real). Si ella cobró, te debe lo cobrado menos su comisión; si cobraste tú, su comisión se resta. Menos lo que ya te entregó.</p>
 </section>
 {% endif %}
