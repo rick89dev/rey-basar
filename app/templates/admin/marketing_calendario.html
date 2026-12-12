@@ -1,19 +1,51 @@
 {% extends "admin/base.html" %}
 {% block contenido %}
-<div class="res-cab"><h1>Marketing</h1><div class="res-acciones"><a href="/admin/marketing/nueva" class="btn-negro-borde">+ PRODUCTOS</a><button type="button" class="btn-negro-borde" onclick="document.getElementById('mkIdea').hidden=false;document.getElementById('mkIdeaTxt').focus()">✨ IDEA CON IA</button><button type="button" class="btn-negro" onclick="document.getElementById('mkParrilla').hidden=false">GENERAR {{ dias_parrilla }} DÍAS</button></div></div>
+<div class="res-cab"><h1>Marketing</h1><div class="res-acciones"><a href="/admin/marketing/nueva" class="btn-negro-borde">+ PRODUCTOS</a><button type="button" class="btn-negro-borde" onclick="document.getElementById('mkIdea').hidden=false;document.getElementById('mkIdeaTxt').focus()">✨ IDEA CON IA</button><a href="/admin/marketing/datos.md" class="btn-negro-borde" title="Las métricas que usa la IA para decidir">📊 DATOS</a><button type="button" class="btn-negro" onclick="document.getElementById('mkParrilla').hidden=false">PLANEAR PUBLICACIONES</button></div></div>
 <form method="post" action="/admin/marketing/parrilla" class="mk-idea" id="mkParrilla" hidden onsubmit="this.querySelector('.btn-negro').disabled=true">
-  <p><b>{{ dias_parrilla * 2 }} propuestas para {{ dias_parrilla }} días:</b> cada día, a las 2:00 p.m. una pieza en stock (primero las que nunca has publicado) y a las 8:00 p.m. un tema libre que planea la IA. Todo queda por aprobar. Las escenas tardan unos {{ dias_parrilla + 1 }} minutos en total.</p>
-  {% if en_stock < dias_parrilla %}<p class="neg">Solo hay {{ en_stock }} pieza(s) en stock con foto: se crearán {{ en_stock }} publicaciones de producto y {{ dias_parrilla }} de tema libre.</p>{% endif %}
-  <label class="mk-inicio">Empezar el<input type="date" name="inicio" value="{{ primer_libre.isoformat() }}"></label>
-  <div><button class="btn-negro">GENERAR {{ dias_parrilla * 2 }} PROPUESTAS</button> <button type="button" class="mini" onclick="this.closest('form').hidden=true">Cancelar</button></div>
+  <p><b>Planear publicaciones:</b> la IA revisa tus métricas (tienda, Google, Facebook, Instagram), cómo les fue a tus publicaciones, el documento de Rey Basar y los skills de marketing, y decide <b>con los números</b> qué publicar: piezas en stock o temas. Cada propuesta explica por qué. Todo queda por aprobar.</p>
+  <div class="mk-segmento">
+    <label>Empezar el<input type="date" name="inicio" value="{{ primer_libre.isoformat() }}"></label>
+    <label>Días<select name="dias_n">{% for d in range(1, 8) %}<option value="{{ d }}" {{ 'selected' if d == dias_parrilla }}>{{ d }} día{{ 's' if d > 1 }}</option>{% endfor %}</select></label>
+    <label>Publicaciones por día<select name="por_dia" id="mkPorDia">
+      {% for v, n in (('1', '1 al día'), ('2', '2 al día'), ('3', '3 al día'), ('ia', 'Que la IA recomiende')) %}<option value="{{ v }}" {{ 'selected' if v == mk_por_dia }}>{{ n }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="mk-segmento">
+    <label class="radio"><span><input type="checkbox" name="horas_ia" value="1" id="mkHorasIa" {{ 'checked' if mk_horas_ia }}> Que la IA elija los horarios</span></label>
+  </div>
+  <div class="mk-segmento" id="mkHoras">
+    {% for i in range(3) %}<label class="mk-hora" data-n="{{ i + 1 }}">{{ i + 1 }}.ª publicación<input type="time" name="hora{{ i + 1 }}" value="{{ mk_horas[i] if mk_horas|length > i else ['14:00', '20:00', '11:00'][i] }}"></label>{% endfor %}
+  </div>
+  <div class="mk-segmento">
+    <label>Público<select name="publico">{% for k, n in publicos.items() %}<option value="{{ k }}" {{ 'selected' if k == mk_publico }}>{{ n }}</option>{% endfor %}</select></label>
+    <label>Objetivo<select name="objetivo">{% for k, n in objetivos.items() %}<option value="{{ k }}" {{ 'selected' if k == mk_objetivo }}>{{ n }}</option>{% endfor %}</select></label>
+  </div>
+  <p class="mk-ayuda-seg">Hay <b>{{ en_stock }}</b> pieza(s) en stock con foto para publicar. <b>Vender piezas</b>: muestra piezas reales. <b>Que nos escriban</b>: WhatsApp, Quiero vender o ser vendedor. <b>Crecer seguidores</b>: contenido para compartir, sin venta directa.</p>
+  <div><button class="btn-negro">PLANEAR</button> <button type="button" class="mini" onclick="this.closest('form').hidden=true">Cancelar</button></div>
 </form>
+<script>
+(function(){
+  const pd=document.getElementById('mkPorDia'), hia=document.getElementById('mkHorasIa'), cont=document.getElementById('mkHoras');
+  function ver(){ const n=pd.value==='ia'?3:+pd.value;
+    if(pd.value==='ia'){hia.checked=true;} cont.hidden=hia.checked;
+    cont.querySelectorAll('.mk-hora').forEach(l=>l.hidden=+l.dataset.n>n); }
+  pd.addEventListener('change',ver); hia.addEventListener('change',ver); ver();
+})();
+</script>
 <form method="post" action="/admin/marketing/idea" class="mk-idea" id="mkIdea" hidden onsubmit="this.querySelector('button').disabled=true">
   <label>¿Qué quieres publicar? La IA arma la imagen, el texto y los hashtags; tú la revisas antes de publicar.
     <textarea name="idea" id="mkIdeaTxt" rows="3" required placeholder="Ej.: regreso a clases con uniformes y mochilas · día de las madres · ola de calor, cosas para la alberca"></textarea></label>
+  <div class="mk-segmento">
+    <label>Público<select name="publico">{% for k, n in publicos.items() if k != 'mezcla' %}<option value="{{ k }}" {{ 'selected' if k == mk_publico }}>{{ n }}</option>{% endfor %}</select></label>
+    <label>Objetivo<select name="objetivo">{% for k, n in objetivos.items() %}<option value="{{ k }}" {{ 'selected' if k == mk_objetivo }}>{{ n }}</option>{% endfor %}</select></label>
+  </div>
   <div><button class="btn-negro">CREAR CON IA</button> <button type="button" class="mini" onclick="this.closest('form').hidden=true">Cancelar</button></div>
 </form>
-{% if not fb_listo %}<p class="error">La página de Facebook todavía no está conectada en el servidor: puedes preparar y revisar publicaciones, pero no publicarlas.</p>{% endif %}
-{% if ok.startswith('parrilla:') %}<p class="ok">Listo: {{ ok.split(':')[1] }} de productos y {{ dias_parrilla }} de tema libre. La IA está terminando las escenas en segundo plano (unos {{ dias_parrilla + 1 }} minutos); puedes seguir trabajando.</p>{% endif %}
+{% if not fb_listo %}<p class="error">Facebook e Instagram todavía no están conectados (falta el token de Meta en Configuración › Catálogo de Facebook): puedes preparar y revisar publicaciones, pero no publicarlas.</p>{% endif %}
+{% if mk_planeando %}<meta http-equiv="refresh" content="8"><p class="mk-trabajando"><span class="mk-spin" aria-hidden="true"></span> La IA está revisando tus métricas y planeando las publicaciones. Aparecerán aquí en 1 o 2 minutos (la página se actualiza sola); después termina textos e imágenes una por una.</p>
+{% elif ok == 'parrilla' %}<p class="ok">Listo: las propuestas ya están en el calendario. La IA está terminando textos e imágenes en segundo plano; puedes seguir trabajando.</p>{% endif %}
+{% if mk_plan_error %}<p class="error">⚠ No se pudo planear: {{ mk_plan_error }}</p>{% endif %}
+{% if request.query_params.get('error') %}<p class="error">{{ request.query_params.get('error') }}</p>{% endif %}
+{% if mk_recomendacion and not mk_planeando %}<details class="mk-reco"><summary>💡 Recomendación de la IA para publicar (cuántas y a qué hora)</summary><p>{{ mk_recomendacion }}</p></details>{% endif %}
 {% if ok.startswith('campana:') %}<p class="ok">Campaña cargada: {{ ok.split(':')[1] }} publicaciones nuevas, cada una con su fecha propuesta.</p>{% endif %}
 {% if campana_cargada < total_campana %}
 <form method="post" action="/admin/marketing/campana" class="mk-campana">

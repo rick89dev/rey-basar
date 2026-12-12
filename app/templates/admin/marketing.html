@@ -2,7 +2,7 @@
 {% block contenido %}
 <div class="res-cab"><h1>Marketing</h1><div class="res-acciones"><a href="/admin/marketing/nueva" class="btn-negro">+ PUBLICACIÓN DE PRODUCTOS</a></div></div>
 <p class="ad-ayuda">Publicaciones para la página de Facebook. Nada se publica hasta que tú lo apruebas: abre cada una, revisa imagen, texto y hashtags, y publícala o prográmala.</p>
-{% if not fb_listo %}<p class="error">La página de Facebook todavía no está conectada en el servidor: puedes preparar y revisar publicaciones, pero no publicarlas.</p>{% endif %}
+{% if not fb_listo %}<p class="error">Facebook e Instagram todavía no están conectados (falta el token de Meta en Configuración › Catálogo de Facebook): puedes preparar y revisar publicaciones, pero no publicarlas.</p>{% endif %}
 {% if ok.startswith('campana:') %}<p class="ok">Campaña cargada: {{ ok.split(':')[1] }} publicaciones nuevas por aprobar.</p>{% endif %}
 {% if campana_cargada < total_campana %}
 <form method="post" action="/admin/marketing/campana" class="mk-campana">

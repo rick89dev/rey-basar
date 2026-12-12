@@ -866,4 +866,17 @@ a.fz-tarjeta:hover,.fz-tarjeta.activa{outline:2px solid var(--oro)}
 .mk-ig-texto{padding:4px 12px 14px;font-size:14px;line-height:1.4;white-space:pre-line}
 .mk-ig-tags{color:#00376b;margin-top:6px}
 .mk-redes{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:0 0 6px;font-weight:600}
+/* Marketing con números: por qué, público y objetivo (dic 2026) */
+.mk-fundamento{background:#fff8ec;border:1px solid #f0dcae;border-left:4px solid #c9a227;padding:12px 14px;margin:0 0 14px}
+.mk-fundamento h2{font-size:15px;margin:0 0 6px}
+.mk-fundamento p{margin:0 0 6px;font-size:14px}
+.mk-datos{font-size:13px;color:#6b625b}
+.mk-segmento{display:flex;gap:12px;flex-wrap:wrap;margin:6px 0}
+.mk-segmento label{display:grid;gap:4px;font-size:13px;font-weight:600;min-width:200px}
+.mk-ayuda-seg{font-size:12px;color:#6b625b;margin:0 0 8px}
+.mk-chips{display:flex;gap:8px;margin:0 0 10px;flex-wrap:wrap}
+.mk-chip{background:#f1ece6;border-radius:20px;padding:4px 10px;font-size:13px}
+.mk-hora{min-width:150px!important}
+.mk-reco{background:#f6f9ff;border:1px solid #d7e3fb;padding:8px 12px;margin:0 0 12px;font-size:14px}
+.mk-reco p{margin:6px 0 0}
 

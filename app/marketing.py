@@ -18,8 +18,8 @@ import json
 from datetime import datetime, timedelta
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
@@ -190,6 +190,11 @@ ESQUEMA = {"type": "object", "additionalProperties": False, "required": ["texto"
                           "texto_ig": {"type": "string"}, "hashtags_ig": {"type": "string"}}}
 
 
+# Con métricas (parrilla y retrabajar): además el porqué de la publicación
+ESQUEMA_DATOS = {**ESQUEMA, "required": ESQUEMA["required"] + ["fundamento"],
+                 "properties": {**ESQUEMA["properties"], "fundamento": {"type": "string"}}}
+
+
 def con_base(tags: str, limite: int) -> str:
     """Hashtags en un renglón, siempre con #ReyBasar y #Cuernavaca."""
     for base in ("#Cuernavaca", "#ReyBasar"):
@@ -317,6 +322,16 @@ def lista(request: Request, estado: str = "", ok: str = "", semana: int = 0, yo:
                   fb_listo=meta_publicar.listo(db))
 
 
+def _planeando(db) -> bool:
+    """La IA está planeando (se considera atorada después de 10 minutos)."""
+    from .envia import _ajuste
+    marca = _ajuste(db, "mk_planeando")
+    try:
+        return bool(marca) and datetime.now() - datetime.fromisoformat(marca) < timedelta(minutes=10)
+    except ValueError:
+        return False
+
+
 def calendario(request: Request, ok: str, semana: int, db):
     hoy = datetime.now().date()
     inicio = hoy - timedelta(days=hoy.weekday()) + timedelta(weeks=max(min(semana, 52), -52))
@@ -336,12 +351,47 @@ def calendario(request: Request, ok: str, semana: int, db):
     semanas = [[inicio + timedelta(days=7 * s + d) for d in range(7)] for s in range(SEMANAS)]
     conteo = dict(db.execute(select(Publicacion.estado, func.count()).group_by(Publicacion.estado)).all())
     campana_cargada = db.scalar(select(func.count()).where(Publicacion.tipo == "campana")) or 0
+    from .envia import _ajuste
     return render(request, "admin/marketing_calendario.html", semanas=semanas, por_dia=por_dia, sin_fecha=sin_fecha,
                   primer_libre=_primer_dia_libre(db), en_stock=len(_piezas_para_semana(db, 99)),
                   dias_parrilla=DIAS_PARRILLA,
+                  publicos=marketing_ia.PUBLICOS, objetivos=marketing_ia.OBJETIVOS,
+                  mk_publico=_ajuste(db, "mk_publico") or "compradores", mk_objetivo=_ajuste(db, "mk_objetivo") or "vender",
+                  mk_por_dia=_ajuste(db, "mk_por_dia") or "2",
+                  mk_horas=(_ajuste(db, "mk_horas") or ",".join(marketing_ia.HORAS_DEFECTO)).split(","),
+                  mk_horas_ia=_ajuste(db, "mk_horas") == "" and _ajuste(db, "mk_por_dia") != "",
+                  mk_planeando=_planeando(db), mk_plan_error=_ajuste(db, "mk_plan_error"),
+                  mk_recomendacion=_ajuste(db, "mk_recomendacion"),
                   hoy=hoy, semana=semana, dias=DIAS, estados=ESTADOS_PUBLICACION, conteo=conteo, ok=ok,
                   campana_cargada=campana_cargada, total_campana=len(CAMPANA),
                   fb_listo=meta_publicar.listo(db))
+
+
+# ── datos que usa la IA (descargables) ───────────────────────────────────────
+@router.get("/datos.md")
+def datos_md(yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    from . import marketing_datos
+    f = marketing_datos.foto(db, forzar=True)
+    return FileResponse(marketing_datos.CARPETA / f"{f['nombre']}.md", media_type="text/markdown; charset=utf-8",
+                        filename=f"{f['nombre']}.md")
+
+
+@router.get("/datos.json")
+def datos_json(yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    from . import marketing_datos
+    f = marketing_datos.foto(db, forzar=True)
+    return FileResponse(marketing_datos.CARPETA / f"{f['nombre']}.json", media_type="application/json",
+                        filename=f"{f['nombre']}.json")
+
+
+@router.get("/datos/{archivo}")
+def datos_guardados(archivo: str, yo: Usuario = Depends(solo_admin)):
+    from . import marketing_datos
+    f = marketing_datos.archivo(archivo)
+    if not f:
+        raise HTTPException(404)
+    return FileResponse(f, media_type="text/markdown; charset=utf-8" if archivo.endswith(".md") else "application/json",
+                        filename=archivo)
 
 
 @router.post("/proponer")
@@ -439,56 +489,59 @@ def _piezas_para_semana(db, cuantas: int) -> list[Producto]:
     return piezas[:cuantas]
 
 
+def _segmento(db, publico: str, objetivo: str, permitir_mezcla: bool = True) -> tuple[str, str]:
+    """Valida y recuerda la última elección (para que el formulario la proponga la próxima vez)."""
+    from .envia import guardar_ajuste
+    validos = marketing_ia.PUBLICOS if permitir_mezcla else marketing_ia.PUBLICO_REGLA
+    publico = publico if publico in validos else "compradores"
+    objetivo = objetivo if objetivo in marketing_ia.OBJETIVOS else "vender"
+    guardar_ajuste(db, "mk_publico", publico)
+    guardar_ajuste(db, "mk_objetivo", objetivo)
+    return publico, objetivo
+
+
 @router.post("/parrilla")
-async def parrilla(inicio: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    """DIAS_PARRILLA dias desde `inicio`: a las 2 pm una pieza en stock y a las 8 pm un tema libre de la IA."""
+async def parrilla(inicio: str = Form(""), dias_n: int = Form(DIAS_PARRILLA), por_dia: str = Form("2"),
+                   horas_ia: str = Form(""), hora1: str = Form("14:00"), hora2: str = Form("20:00"), hora3: str = Form("11:00"),
+                   publico: str = Form("compradores"), objetivo: str = Form("vender"),
+                   yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    """Planea N días: cuántas publicaciones por día, a qué horas y de qué (piezas o temas), con las métricas."""
+    from .claves import openai as clave_openai
+    from .envia import guardar_ajuste
     try:
         primero = datetime.strptime(inicio, "%Y-%m-%d").date()
     except ValueError:
         primero = _primer_dia_libre(db)
     if primero <= datetime.now().date():
         primero = (datetime.now() + timedelta(days=1)).date()
-    dias = [primero + timedelta(days=i) for i in range(DIAS_PARRILLA)]
-    from .claves import openai as clave_openai
-    hay_ia = bool(clave_openai())
-
-    trabajos_productos = []
-    piezas = _piezas_para_semana(db, DIAS_PARRILLA)
-    for dia, p in zip(dias, piezas):
-        texto, tags, texto_ig, tags_ig = _texto_plantilla([p])
-        pub = Publicacion(tipo="producto", titulo=p.nombre[:120], productos=str(p.id), texto=texto, hashtags=tags,
-                          texto_ig=texto_ig, hashtags_ig=tags_ig,
-                          imagen=marketing_img.producto(p), orden=-1, trabajando=hay_ia,
-                          propuesta_para=datetime.combine(dia, datetime.min.time()).replace(hour=HORA_PRODUCTO))
-        db.add(pub)
-        db.flush()
-        trabajos_productos.append((pub.id, [_datos_pieza(p)]))
-
-    recientes = [t for (t,) in db.execute(select(Publicacion.titulo).where(Publicacion.tipo.in_(("concepto", "campana")))
-                                           .order_by(Publicacion.id.desc()).limit(30))]
-    conceptos = []
-    for dia in dias:
-        pub = Publicacion(tipo="concepto", titulo="Nueva idea: tema del día (la IA lo está planeando)",
-                          trabajando=hay_ia, error_ia="" if hay_ia else "Falta la clave de OpenAI en el servidor.",
-                          propuesta_para=datetime.combine(dia, datetime.min.time()).replace(hour=HORA_TEMA))
-        db.add(pub)
-        db.flush()
-        conceptos.append(pub.id)
+    dias = [primero + timedelta(days=i) for i in range(max(1, min(dias_n, 7)))]
+    n = int(por_dia) if por_dia in ("1", "2", "3") else None          # None = que la IA recomiende
+    horas = None if horas_ia or n is None else [h for h in (hora1, hora2, hora3)[:n] if h]
+    publico, objetivo = _segmento(db, publico, objetivo)
+    guardar_ajuste(db, "mk_por_dia", por_dia)
+    guardar_ajuste(db, "mk_horas", "" if horas_ia or n is None else ",".join((hora1, hora2, hora3)))
+    if not clave_openai():
+        db.commit()
+        return _volver(error="Falta la clave de OpenAI (Configuración › Menciones en IA).")
+    recientes = [t for (t,) in db.execute(select(Publicacion.titulo).order_by(Publicacion.id.desc()).limit(30))]
+    guardar_ajuste(db, "mk_planeando", datetime.now().isoformat(timespec="minutes"))
+    guardar_ajuste(db, "mk_plan_error", "")
     db.commit()
-    if hay_ia:
-        marketing_ia.en_segundo_plano(marketing_ia.parrilla_sync, conceptos, dias, recientes, trabajos_productos)
+    marketing_ia.en_segundo_plano(marketing_ia.parrilla_sync, dias, recientes, publico, objetivo, n, horas)
     semana = (primero - (datetime.now().date() - timedelta(days=datetime.now().weekday()))).days // 7
-    return _volver(ok=f"parrilla:{len(piezas)}", semana=max(semana, 0))
+    return _volver(ok="parrilla", semana=max(semana, 0))
 
 
 @router.post("/idea")
-async def idea(idea: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+async def idea(idea: str = Form(""), publico: str = Form("compradores"), objetivo: str = Form("vender"),
+               yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     """Una idea suelta del admin -> la IA arma la publicacion completa en segundo plano."""
     idea = idea.strip()[:1000]
     if not idea:
         return _volver()
+    publico, objetivo = _segmento(db, publico, objetivo, permitir_mezcla=False)
     pub = Publicacion(tipo="concepto", titulo=f"Nueva idea: {idea}"[:120], indicacion=idea,
-                      propuesta_para=siguiente_libre(db), trabajando=True)
+                      propuesta_para=siguiente_libre(db), trabajando=True, publico=publico, objetivo=objetivo)
     db.add(pub)
     db.commit()
     marketing_ia.en_segundo_plano(marketing_ia.retrabajar_sync, pub.id, idea)
@@ -496,10 +549,15 @@ async def idea(idea: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depen
 
 
 @router.post("/{pid}/retrabajar")
-async def retrabajar(pid: int, indicacion: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+async def retrabajar(pid: int, indicacion: str = Form(""), publico: str = Form(""), objetivo: str = Form(""),
+                     yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     pub = o404(db.get(Publicacion, pid))
     if pub.trabajando or not _editable(pub):
         return _volver(pid)
+    if publico in marketing_ia.PUBLICO_REGLA:
+        pub.publico = publico
+    if objetivo in marketing_ia.OBJETIVOS:
+        pub.objetivo = objetivo
     indicacion = indicacion.strip()[:1000]
     pub.indicacion, pub.trabajando, pub.error_ia = indicacion, True, ""
     db.commit()
@@ -562,7 +620,8 @@ def ver(request: Request, pid: int, ok: str = "", yo: Usuario = Depends(solo_adm
         if sugerida <= datetime.now() + timedelta(minutes=15):
             sugerida += timedelta(days=1)
     return render(request, "admin/marketing_ver.html", pub=pub, piezas=_productos(db, pub.ids_productos),
-                  ok=ok, sugerida=sugerida, fb_listo=meta_publicar.listo(db), redes=REDES)
+                  ok=ok, sugerida=sugerida, fb_listo=meta_publicar.listo(db), redes=REDES,
+                  publicos=marketing_ia.PUBLICOS, objetivos=marketing_ia.OBJETIVOS)
 
 
 def _editable(pub: Publicacion) -> bool:

@@ -15,6 +15,14 @@
 
 <div class="mk-ver">
   <div class="mk-previas">
+  <p class="mk-chips"><span class="mk-chip">👥 {{ publicos.get(pub.publico, pub.publico) }}</span><span class="mk-chip">🎯 {{ objetivos.get(pub.objetivo, pub.objetivo) }}</span></p>
+  {% if pub.fundamento or pub.datos_usados %}
+  <section class="mk-fundamento">
+    <h2>📊 Por qué esta publicación</h2>
+    {% if pub.fundamento %}<p style="white-space:pre-wrap">{{ pub.fundamento|replace('Plan: ', 'Plan: ') }}</p>{% endif %}
+    {% if pub.datos_usados %}<p class="mk-datos">Datos que usó la IA: <a href="/admin/marketing/datos/{{ pub.datos_usados }}.md">Markdown</a> · <a href="/admin/marketing/datos/{{ pub.datos_usados }}.json">JSON</a></p>{% endif %}
+  </section>
+  {% endif %}
   <p class="mk-red-tit">Facebook {% if not pub.en_fb %}<small>(no se publica aquí)</small>{% endif %}</p>
   <div class="mk-fb{{ ' mk-apagada' if not pub.en_fb }}" aria-label="Vista previa en Facebook">
     <div class="mk-fb-cab"><img src="/static/img/icon-192.png" alt="" width="40" height="40"><div><b>Rey Basar</b><small>{% if pub.estado == 'publicada' and pub.publicada_en %}{{ pub.publicada_en.strftime('%d/%m/%Y %H:%M') }}{% elif pub.estado == 'programada' and pub.programada_para %}Programada · {{ pub.programada_para.strftime('%d/%m/%Y %H:%M') }}{% elif pub.propuesta_para %}Propuesta · {{ pub.propuesta_para.strftime('%d/%m/%Y %H:%M') }}{% else %}Vista previa{% endif %} · 🌐</small></div></div>
@@ -34,6 +42,13 @@
 
   <div class="mk-panel">
     {% if pub.estado == 'publicada' %}
+      {% set rs = pub.resultados %}
+      <div class="mk-fundamento"><h2>📈 Cómo le fue</h2>
+        {% if rs.fb or rs.ig %}<p>{% if rs.fb %}<b>Facebook:</b> {{ rs.fb.alcance if rs.fb.alcance is not none else '—' }} personas alcanzadas · {{ rs.fb.interacciones }} interacciones{% endif %}
+        {% if rs.ig %}<br><b>Instagram:</b> {{ rs.ig.alcance if rs.ig.alcance is not none else '—' }} alcanzadas · {{ rs.ig.vistas if rs.ig.vistas is not none else '—' }} vistas · {{ rs.ig.interacciones }} interacciones · {{ rs.ig.guardados or 0 }} guardados{% endif %}</p>
+        <p class="mk-datos">Actualizado {{ rs.actualizado|replace('T', ' ') }} · se actualiza solo cada 6 horas y la IA lo usa para decidir las siguientes.</p>
+        {% else %}<p class="mk-datos">Los resultados aparecen en unas horas (se actualizan solos cada 6 horas).</p>{% endif %}
+      </div>
       <div class="firma-ok"><p>✓ Publicada el <b>{{ pub.publicada_en.strftime('%d/%m/%Y a las %H:%M') }}</b>{% if pub.aprobada_por %} · aprobó {{ pub.aprobada_por }}{% endif %}.</p>
         <p>{% if pub.fb_url %}<a href="{{ pub.fb_url }}" target="_blank" rel="noopener" class="btn-negro-borde">VER EN FACEBOOK</a> {% endif %}{% if pub.ig_url %}<a href="{{ pub.ig_url }}" target="_blank" rel="noopener" class="btn-negro-borde">VER EN INSTAGRAM</a>{% endif %}</p></div>
     {% else %}
@@ -41,6 +56,10 @@
         <h2>✨ Pedirle cambios a la IA</h2>
         <form method="post" action="/admin/marketing/{{ pub.id }}/retrabajar" class="mk-form" onsubmit="this.querySelector('button').disabled=true">
           <label>Indicación<textarea name="indicacion" rows="3" placeholder="Ej.: más divertido · título más corto · que salga una mamá doblando ropa · enfocado en regreso a clases">{{ pub.indicacion if pub.tipo != 'producto' else '' }}</textarea></label>
+          <div class="mk-segmento">
+            <label>Público<select name="publico">{% for k, n in publicos.items() if k != 'mezcla' %}<option value="{{ k }}" {{ 'selected' if k == pub.publico }}>{{ n }}</option>{% endfor %}</select></label>
+            <label>Objetivo<select name="objetivo">{% for k, n in objetivos.items() %}<option value="{{ k }}" {{ 'selected' if k == pub.objetivo }}>{{ n }}</option>{% endfor %}</select></label>
+          </div>
           <button class="btn-negro" {{ 'disabled' if pub.trabajando }}>RETRABAJAR CON IA</button>
         </form>
         <small>{% if pub.tipo == 'producto' %}Solo cambia el texto y los hashtags; la imagen se queda con las fotos reales.{% elif pub.tipo == 'campana' %}La convierte en un concepto con escena hecha por IA. Tarda 1 a 2 minutos.{% else %}Rehace título, texto y, si lo pides, la escena. Si solo pides cambios de texto, conserva la escena.{% endif %}</small>
