@@ -110,7 +110,8 @@ def _resumen(db, v: Vendedor, proveedor: int | None = None, lote: int | None = N
         qg = qg.where(Gasto.lote_id == lote)
     gastos = db.scalar(qg) or 0
     # Los gastos de sus lotes ya van dentro del costo real de sus productos: no se cuentan dos veces.
-    gastos_sueltos = dinero(gastos - sum(p.gastos_lote_repartidos for p in productos if p.lote_id))
+    gastos_sueltos = dinero(gastos - sum(p.gastos_lote_repartidos for p in productos
+                                         if p.lote_id and p.lote and p.lote.vendedor_id == v.id))
     inversion = dinero(mercancia + gastos_sueltos)
     cobrado = sum(x.total for x in ventas)
     recuperado = sum((x.costo_unitario or 0) * x.cantidad for x in ventas)

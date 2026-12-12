@@ -170,7 +170,10 @@ def _guardar(db, c, lid: str, nombre: str, fecha: str, proveedor_id: str, notas:
     nombre = " ".join(nombre.split())[:120]
     if lid.isdigit():
         _mio(db, c, int(lid))  # fija el dueño del lote (el admin puede editar el de cualquiera)
-    pv = proveedor_valido(db, proveedor_id, c.vid)
+    from .db import Proveedor
+    # El admin puede ligar el lote a cualquier proveedor; el vendedor solo a los suyos.
+    pv = (db.get(Proveedor, int(proveedor_id)) if proveedor_id.strip().isdigit() else None) if c.admin \
+        else proveedor_valido(db, proveedor_id, c.vid)
     if not nombre or not pv:  # el lote siempre va ligado a un proveedor
         falta = "nombre" if not nombre else "proveedor"
         return RedirectResponse(f"{c.B}/lotes?error={falta}&editar={lid or 'nuevo'}&{c.qs}#editar", 303)
@@ -195,10 +198,10 @@ def _guardar(db, c, lid: str, nombre: str, fecha: str, proveedor_id: str, notas:
 def _candidatos(db, c, lt: Lote) -> list[Producto]:
     """Productos que se pueden agregar al lote: sin lote, del mismo dueño (y proveedor, o sin proveedor)."""
     q = select(Producto).where(Producto.lote_id.is_(None))
-    if lt.vendedor_id is None:
-        q = q.where(Producto.vendedor_id.is_(None), Producto.origen == "propio")
+    if c.admin:  # el admin puede meter al lote productos de cualquier dueño (menos consignación)
+        q = q.where(Producto.origen.in_(("propio", "vendedor")))
     else:
-        q = q.where(Producto.vendedor_id == lt.vendedor_id)
+        q = q.where(Producto.vendedor_id == c.vid)
     if lt.proveedor_id:
         q = q.where((Producto.proveedor_id == lt.proveedor_id) | Producto.proveedor_id.is_(None))
     return list(db.scalars(q.order_by(Producto.id.desc()).limit(300)))

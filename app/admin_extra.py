@@ -260,8 +260,6 @@ def guardar_gasto(concepto: str = Form(...), monto: str = Form(...), categoria: 
     lt = db.get(Lote, int(lote_id)) if lote_id.strip().isdigit() else None
     if lt and not gid:
         g.vendedor_id = lt.vendedor_id
-    if lt and lt.vendedor_id != g.vendedor_id:
-        lt = None  # un gasto de Rey Basar no va a un lote de vendedor (ni al revés)
     pv = proveedor_valido(db, proveedor_id, g.vendedor_id)
     g.proveedor_id = pv.id if pv else (g.proveedor_id if g.vendedor_id else None)
     g.lote_id = lt.id if lt else None

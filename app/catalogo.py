@@ -378,7 +378,9 @@ def resumen_finanzas(db: Session, proveedor: int | None = None, lote: int | None
     mercancia = sum(p.invertido for p in productos)
     gastos = db.scalar(qg) or 0
     # Parte de los gastos de lotes que ya está dentro de la mercancía (costo real de los productos).
-    repartidos = sum(p.gastos_lote_repartidos for p in productos if p.origen == "propio" and p.lote_id)
+    # (solo lotes de Rey Basar: si un lote es de un vendedor, sus gastos los pagó él)
+    repartidos = sum(p.gastos_lote_repartidos for p in productos
+                     if p.origen == "propio" and p.lote_id and p.lote and p.lote.vendedor_id is None)
     gastos_sueltos = dinero(gastos - repartidos)
     inversion = dinero(mercancia + gastos_sueltos)
     sin_costo = sum(1 for p in productos if p.origen == "propio" and p.costo is None)

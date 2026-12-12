@@ -223,6 +223,11 @@ class Proveedor(Base):
                                                     nullable=True, index=True)
 
     productos: Mapped[list["Producto"]] = relationship(back_populates="proveedor")
+    cuenta_vendedor: Mapped["Vendedor | None"] = relationship()
+
+    @property
+    def dueno_nombre(self) -> str:
+        return self.cuenta_vendedor.nombre if self.cuenta_vendedor else "Rey Basar"
 
 
 class Lote(Base):
@@ -243,6 +248,11 @@ class Lote(Base):
 
     proveedor: Mapped["Proveedor | None"] = relationship()
     productos: Mapped[list["Producto"]] = relationship(back_populates="lote")
+    cuenta_vendedor: Mapped["Vendedor | None"] = relationship()
+
+    @property
+    def dueno_nombre(self) -> str:
+        return self.cuenta_vendedor.nombre if self.cuenta_vendedor else "Rey Basar"
 
     @property
     def titulo(self) -> str:

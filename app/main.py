@@ -376,8 +376,9 @@ def _campos(nombre, categoria, condicion, talla, marca, descripcion, precio, pre
     if origen != "vendedor":
         vid = None
     # Proveedor: solo para lo que Rey Basar compró (propio); consignación y vendedores no llevan.
-    prov = _entero(proveedor_id) if origen == "propio" else None
-    lote = _entero(lote_id) if origen == "propio" else None
+    # Proveedor y lote: para lo comprado (propio) y para productos de vendedores; consignación no lleva.
+    prov = _entero(proveedor_id) if origen in ("propio", "vendedor") else None
+    lote = _entero(lote_id) if origen in ("propio", "vendedor") else None
     # Reventa: otros vendedores pueden venderlo y ganan esta comisión (si falta o no es válida: 10%).
     # En porcentaje se calcula sobre la ganancia (precio − costo), así que pide el costo.
     precio_n = _pesos(precio) or 0
@@ -417,12 +418,14 @@ def _vendedor_valido(db, campos: dict) -> bool:
 
 def _proveedor_valido(db, campos: dict) -> bool:
     """Valida proveedor y lote. El lote siempre es de un proveedor: el producto toma ese proveedor."""
-    from .db import Lote, proveedor_valido
-    if campos["proveedor_id"] is not None and proveedor_valido(db, campos["proveedor_id"], None) is None:
+    from .db import Lote
+    # El admin puede asignar cualquier proveedor y cualquier lote (de Rey Basar o de cualquier vendedor).
+    from .db import Proveedor
+    if campos["proveedor_id"] is not None and db.get(Proveedor, campos["proveedor_id"]) is None:
         return False
     if campos["lote_id"] is not None:
         lt = db.get(Lote, campos["lote_id"])
-        if lt is None or lt.vendedor_id is not None:
+        if lt is None:
             return False
         if lt.proveedor_id:
             campos["proveedor_id"] = lt.proveedor_id
@@ -433,8 +436,9 @@ def _lotes(db) -> list:
     from sqlalchemy import select
     from sqlalchemy.orm import selectinload
     from .db import Lote
-    return list(db.scalars(select(Lote).options(selectinload(Lote.proveedor)).where(Lote.vendedor_id.is_(None))
-                           .order_by(Lote.fecha.desc(), Lote.id.desc())))
+    lotes = list(db.scalars(select(Lote).options(selectinload(Lote.proveedor), selectinload(Lote.cuenta_vendedor))
+                            .order_by(Lote.fecha.desc(), Lote.id.desc())))
+    return sorted(lotes, key=lambda x: (x.vendedor_id is not None, x.dueno_nombre))  # el sort es estable
 
 
 def _proveedores(db) -> list:
@@ -442,10 +446,21 @@ def _proveedores(db) -> list:
     return proveedores_de_dueno(db, None)
 
 
+def _todos_proveedores(db) -> list:
+    """Para el formulario de producto del admin: los de Rey Basar primero y luego los de cada vendedor."""
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
+    from .db import Proveedor
+    todos = list(db.scalars(select(Proveedor).options(selectinload(Proveedor.cuenta_vendedor))
+                            .order_by(Proveedor.activo.desc(), Proveedor.nombre)))
+    return sorted(todos, key=lambda p: (p.vendedor_id is not None, p.dueno_nombre))
+
+
 @app.get("/admin/nuevo", response_class=HTMLResponse, dependencies=[Depends(admin_requerido)])
 def admin_nuevo(request: Request, db=Depends(get_db)):
     return render(request, "admin/editar.html", p=None, ventas=[], vendedores=_vendedores(db),
-                  proveedores=_proveedores(db), lotes=_lotes(db))
+                  proveedores=_todos_proveedores(db), lotes=_lotes(db), por_dueno=True,
+                  listas_vendedor=True)
 
 
 @app.post("/admin/nuevo", dependencies=[Depends(admin_requerido)])
@@ -483,14 +498,10 @@ async def admin_crear(request: Request, db=Depends(get_db), fotos: list[UploadFi
 @app.get("/admin/producto/{pid}", response_class=HTMLResponse, dependencies=[Depends(admin_requerido)])
 def admin_editar(request: Request, pid: int, ok: str = "", error: str = "", db=Depends(get_db)):
     p = _o404(db.get(Producto, pid))
-    if p.vendedor_id:  # producto de un vendedor: sus propios proveedores y lotes
-        from .db import proveedores_de_dueno
-        from .lotes import lotes_de
-        provs, lotes, de_vendedor = proveedores_de_dueno(db, p.vendedor_id), lotes_de(db, p.vendedor_id), True
-    else:
-        provs, lotes, de_vendedor = _proveedores(db), _lotes(db), False
+    # El admin configura todo: ve los proveedores y lotes de Rey Basar y de todos los vendedores.
     return render(request, "admin/editar.html", p=p, ok=ok, error=error, ventas=catalogo.ventas_de(db, pid),
-                  vendedores=_vendedores(db), proveedores=provs, lotes=lotes, listas_vendedor=de_vendedor)
+                  vendedores=_vendedores(db), proveedores=_todos_proveedores(db), lotes=_lotes(db),
+                  listas_vendedor=True, por_dueno=True)
 
 
 @app.post("/admin/producto/{pid}", dependencies=[Depends(admin_requerido)])
@@ -521,14 +532,6 @@ async def admin_guardar(request: Request, pid: int, db=Depends(get_db),
     if campos["piezas"] < comprometidas:
         return RedirectResponse(f"/admin/producto/{pid}?error=" + quote(
             f"No puedes dejar {campos['piezas']} piezas: ya hay {comprometidas} vendidas o apartadas."), 303)
-    if campos["origen"] == "vendedor" and campos["vendedor_id"] == p.vendedor_id:
-        # Producto de un vendedor: el admin puede elegir uno de los proveedores y lotes DE ESE vendedor.
-        from .db import proveedor_valido
-        from .lotes import lote_valido
-        pv = proveedor_valido(db, proveedor_id, p.vendedor_id)
-        lt = lote_valido(db, lote_id, p.vendedor_id)
-        campos["proveedor_id"] = lt.proveedor_id if lt and lt.proveedor_id else (pv.id if pv else None)
-        campos["lote_id"] = lt.id if lt else None
     lote_antes = p.lote_id
     catalogo.actualizar(db, p, **campos)
     from .envia import medidas_desde_form
