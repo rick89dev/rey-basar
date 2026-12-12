@@ -150,12 +150,14 @@ def juntar(db, v: Vendedor | None, B: str) -> list[Orden]:
     q = select(Apartado).options(selectinload(Apartado.producto).selectinload(Producto.cuenta_vendedor),
                                  selectinload(Apartado.abonos)).where(Apartado.estado == "liquidado")
     aps = list(db.scalars(q))
-    ganancias = {}
+    ganancias, revende = {}, {}
     ids = [a.venta_id for a in aps if a.venta_id]
     if ids:
-        ganancias = {x.id: x.ganancia for x in db.scalars(select(Venta).where(Venta.id.in_(ids)))}
+        for x in db.scalars(select(Venta).where(Venta.id.in_(ids))):
+            ganancias[x.id] = x.ganancia
+            revende[x.id] = x.revendedor_id  # dic 2026: la vendedora que vendió/cobró la mercancía de Rey Basar
     for a in aps:
-        if not _es_mio(v, a.producto, None):
+        if not _es_mio(v, a.producto, revende.get(a.venta_id)):
             continue
         k, n = _dueno(a.producto)
         filas.append(Orden(
