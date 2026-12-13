@@ -130,9 +130,9 @@ def _fuente(db, cliente: httpx.Client, cid: str) -> str:
         return guardada
     # Google pide registrar una vez el proyecto de Cloud como "desarrollador" de la cuenta antes de
     # usar la API (si no, responde AUTH_GCP_NOT_REGISTERED). La cuenta de servicio debe ser Administrador.
+    # Sin developerEmail: Google no acepta el correo de una cuenta de servicio ahí (solo enlaza el proyecto).
     try:
-        _pedir(cliente, "POST", f"/accounts/v1/accounts/{cid}/developerRegistration:registerGcp",
-               json={"developerEmail": (credenciales(db) or {}).get("client_email", "")})
+        _pedir(cliente, "POST", f"/accounts/v1/accounts/{cid}/developerRegistration:registerGcp", json={})
     except ErrorGoogle as e:
         if "already" not in str(e).lower() and "ya " not in str(e).lower():
             raise
