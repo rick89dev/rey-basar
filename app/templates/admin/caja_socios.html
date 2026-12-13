@@ -1,0 +1,67 @@
+{% extends "admin/base.html" %}
+{% block contenido %}
+<div class="res-cab"><h1>Caja de ahorro {{ anio }} · Socios</h1>
+  <form method="get" style="margin:0"><select name="anio" onchange="this.form.submit()" aria-label="Año" style="padding:8px 10px;font-size:14px;border:1px solid #adadad;border-radius:0;background:#fff">
+    {% for x in anios %}<option value="{{ x }}" {{ 'selected' if x == anio }}>Caja {{ x }}</option>{% endfor %}
+  </select></form></div>
+{% if ok == 'abierta' %}<p class="ok">Caja {{ anio }} abierta ✓ Ya puedes agregar socios.</p>
+{% elif ok == 'quitado' %}<p class="ok">Socio quitado de la caja.</p>
+{% elif ok == 'entrega' %}<p class="ok">Fecha de entrega guardada ✓</p>{% endif %}
+{% if error == 'sin_caja' %}<p class="error">Primero abre la caja de {{ anio }}.</p>
+{% elif error == 'cerrada' %}<p class="error">La caja de {{ anio }} ya está cerrada: no acepta cambios.</p>
+{% elif error %}<p class="error">{{ error }}</p>{% endif %}
+<p class="ad-ayuda">Una caja por año, de enero a diciembre. Los socios depositan lo que quieren y pueden; el ahorro es <b>forzoso</b>: nadie retira antes de la entrega de diciembre. Solo los socios pueden pedir préstamos.</p>
+
+{% if not caja %}
+<section class="res-bloque">
+  <h2>La caja de {{ anio }} todavía no existe</h2>
+  <form method="post" action="/admin/caja/abrir" class="ad-form">
+    <input type="hidden" name="anio" value="{{ anio }}">
+    <label>Fecha de entrega del ahorro <small>(opcional, la puedes poner después)</small><input type="date" name="fecha_entrega" min="{{ anio }}-01-01" max="{{ anio }}-12-31"></label>
+    <button class="btn-negro">ABRIR CAJA {{ anio }}</button>
+  </form>
+</section>
+{% else %}
+<section class="finanzas finanzas-res">
+  <div class="fz-tarjeta"><small>Total ahorrado</small><b>{{ total|pesos }}</b><span>{{ socios|length }} socio{{ 's' if socios|length != 1 }}</span></div>
+  <div class="fz-tarjeta"><small>Entrega del ahorro</small><b>{{ caja.fecha_entrega.strftime('%d/%m/%Y') if caja.fecha_entrega else 'Por definir' }}</b>
+    {% if caja.cerrada %}<span>Caja cerrada</span>{% else %}<form method="post" action="/admin/caja/{{ anio }}/entrega" style="display:flex;gap:6px;margin-top:6px"><input type="date" name="fecha_entrega" min="{{ anio }}-01-01" max="{{ anio }}-12-31" value="{{ caja.fecha_entrega.strftime('%Y-%m-%d') if caja.fecha_entrega else '' }}"><button class="mini">Cambiar</button></form>{% endif %}</div>
+</section>
+
+{% if not caja.cerrada %}
+<section class="res-bloque">
+  <h2>Agregar socio</h2>
+  <form method="post" action="/admin/caja/socios/agregar" class="ad-form">
+    <input type="hidden" name="anio" value="{{ anio }}">
+    <label class="ancho">Persona ya registrada<input name="cliente" list="caja-usuarios" autocomplete="off" placeholder="Escribe nombre o WhatsApp y elige de la lista"></label>
+    <datalist id="caja-usuarios">{% for u in usuarios %}<option value="{{ etiqueta(u) }}">{{ u.correo }}</option>{% endfor %}</datalist>
+    <p class="ad-ayuda ancho" style="margin:0">¿No está registrada? Llena solo estos dos datos:</p>
+    <label>Nombre<input name="nombre" maxlength="120"></label>
+    <label>WhatsApp (10 dígitos)<input name="telefono" maxlength="15" inputmode="numeric"></label>
+    <button class="btn-negro">AGREGAR SOCIO</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="res-bloque">
+  <h2>Socios <a href="/admin/caja/ahorros?anio={{ anio }}" class="mini-link">ver todos los depósitos</a></h2>
+  {% if socios %}
+  <table class="ad-tabla">
+    <thead><tr><th>Socio</th><th>WhatsApp</th><th>Ahorrado</th><th>% de la caja</th><th>Depósitos</th><th></th></tr></thead>
+    <tbody>
+    {% for s in socios %}{% set ah = por_socio.get(s.id, 0) %}
+    <tr>
+      <td><a href="/admin/caja/socios/{{ s.id }}"><b>{{ s.usuario.nombre }}</b></a></td>
+      <td>{{ s.usuario.telefono }}</td>
+      <td>{{ ah|pesos }}</td>
+      <td>{{ '%.2f'|format(100 * ah / total) if total else '0.00' }}%</td>
+      <td>{{ s.depositos|length }}</td>
+      <td><a href="/admin/caja/socios/{{ s.id }}" class="mini">Ver / depositar</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="res-vacio">Todavía no hay socios en la caja de {{ anio }}.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

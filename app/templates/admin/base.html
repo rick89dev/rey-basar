@@ -48,6 +48,14 @@
         <a href="/admin/ordenes/comisiones" class="{{ 'activo' if ruta.startswith('/admin/ordenes/comisiones') }}">Comisiones de reventa</a>
       </div>
     </div>
+    <div class="mg-grupo {{ 'activo' if ruta.startswith('/admin/caja') }}">
+      <button type="button" class="mg-btn" onclick="mgGrupo(this)">{{ icono('caja') }}<span>Caja de ahorro</span></button>
+      <div class="mg-sub">
+        <div class="mg-sub-cab"><strong>Caja de ahorro</strong><button type="button" aria-label="Cerrar" onclick="mgGrupo(null)">×</button></div>
+        <a href="/admin/caja/socios" class="{{ 'activo' if ruta.startswith('/admin/caja/socios') }}">Socios</a>
+        <a href="/admin/caja/ahorros" class="{{ 'activo' if ruta.startswith('/admin/caja/ahorros') }}">Ahorros</a>
+      </div>
+    </div>
     {{ item('/admin/vendedores', 'Vendedores', 'vendedores') }}
     {{ item('/admin/contratos', 'Contratos', 'contratos') }}
     {{ item('/admin/marketing', 'Marketing', 'marketing') }}

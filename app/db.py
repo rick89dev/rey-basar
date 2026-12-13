@@ -1022,3 +1022,50 @@ class MencionIA(Base):
     fuentes: Mapped[str] = mapped_column(Text, default="")           # JSON: lista de enlaces que citó
     error: Mapped[str] = mapped_column(String(300), default="")
     creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+# ---------------------------------------------------------------- caja de ahorro
+class CajaAnio(Base):
+    """Admin › Caja de ahorro: una caja por año (enero a diciembre). El ahorro es forzoso: nadie retira
+    antes de la entrega de diciembre. Una caja cerrada ya no acepta movimientos."""
+    __tablename__ = "caja_anios"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    anio: Mapped[int] = mapped_column(Integer, unique=True, index=True)
+    fecha_entrega: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # cuándo se entrega el ahorro
+    cerrada: Mapped[bool] = mapped_column(Boolean, default=False)
+    nota: Mapped[str] = mapped_column(String(250), default="")
+    creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    socios: Mapped[list["SocioCaja"]] = relationship(back_populates="caja", order_by="SocioCaja.id")
+
+
+class SocioCaja(Base):
+    """Un usuario inscrito en la caja de un año. Solo los socios ahorran y piden préstamos."""
+    __tablename__ = "caja_socios"
+    __table_args__ = (UniqueConstraint("caja_id", "usuario_id", name="uq_caja_socio"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    caja_id: Mapped[int] = mapped_column(ForeignKey("caja_anios.id"), index=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    caja: Mapped[CajaAnio] = relationship(back_populates="socios")
+    usuario: Mapped[Usuario] = relationship()
+    depositos: Mapped[list["DepositoCaja"]] = relationship(back_populates="socio",
+                                                           order_by="[DepositoCaja.fecha, DepositoCaja.id]")
+
+
+class DepositoCaja(Base):
+    """Un depósito de ahorro. Solo entra dinero: no hay retiros (el ahorro es forzoso hasta diciembre)."""
+    __tablename__ = "caja_depositos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    socio_id: Mapped[int] = mapped_column(ForeignKey("caja_socios.id"), index=True)
+    monto: Mapped[int] = mapped_column(Dinero)
+    fecha: Mapped[datetime] = mapped_column(DateTime, index=True)  # día en que el socio entregó el dinero
+    nota: Mapped[str] = mapped_column(String(250), default="")
+    capturo_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"), nullable=True)
+    creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    socio: Mapped[SocioCaja] = relationship(back_populates="depositos")

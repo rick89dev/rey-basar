@@ -1,0 +1,52 @@
+{% extends "admin/base.html" %}
+{% block contenido %}
+<div class="res-cab"><h1>{{ s.usuario.nombre }} · Caja {{ caja.anio }}</h1><a href="/admin/caja/socios?anio={{ caja.anio }}" class="mini-link">← todos los socios</a></div>
+{% if ok == 'nuevo' %}<p class="ok">{{ s.usuario.nombre }} ya es socio de la caja {{ caja.anio }} ✓ Registra su primer depósito.</p>
+{% elif ok == 'deposito' %}<p class="ok">Depósito registrado ✓</p>
+{% elif ok == 'editado' %}<p class="ok">Depósito corregido ✓</p>
+{% elif ok == 'borrado' %}<p class="ok">Depósito borrado.</p>{% endif %}
+{% if error == 'cerrada' %}<p class="error">La caja de {{ caja.anio }} ya está cerrada: no acepta cambios.</p>
+{% elif error == 'con_depositos' %}<p class="error">No se puede quitar porque ya tiene depósitos. Si alguno fue un error, bórralo primero.</p>
+{% elif error %}<p class="error">{{ error }}</p>{% endif %}
+
+<section class="finanzas finanzas-res">
+  <div class="fz-tarjeta"><small>Ahorrado en {{ caja.anio }}</small><b>{{ total_socio|pesos }}</b><span>{{ s.depositos|length }} depósito{{ 's' if s.depositos|length != 1 }}</span></div>
+  <div class="fz-tarjeta"><small>Su parte de la caja</small><b>{{ '%.2f'|format(100 * total_socio / total_caja) if total_caja else '0.00' }}%</b><span>de {{ total_caja|pesos }}</span></div>
+  <div class="fz-tarjeta"><small>Contacto</small><b style="font-size:16px">{{ s.usuario.telefono or 'Sin WhatsApp' }}</b><span>{{ s.usuario.correo or 'Sin correo' }}</span></div>
+</section>
+<p class="por-mes">Por mes: {% for t in por_mes %}<span><b>{{ meses[loop.index0] }}</b> {{ t|pesos }}</span>{% endfor %}</p>
+
+{% if not caja.cerrada %}
+<section class="res-bloque" id="deposito">
+  <h2>{{ 'Corregir depósito' if dep else 'Nuevo depósito' }}{% if dep %} <a href="/admin/caja/socios/{{ s.id }}" class="mini-link">cancelar</a>{% endif %}</h2>
+  <form method="post" action="/admin/caja/socios/{{ s.id }}/depositos" class="ad-form">
+    {% if dep %}<input type="hidden" name="did" value="{{ dep.id }}">{% endif %}
+    <label>Monto<input name="monto" required inputmode="decimal" value="{{ dep.monto if dep else '' }}" placeholder="Ej. 500" {{ 'autofocus' if not dep }}></label>
+    <label>Fecha en que lo entregó<input type="date" name="fecha" required min="{{ caja.anio }}-01-01" max="{{ hoy }}" value="{{ dep.fecha.strftime('%Y-%m-%d') if dep else hoy }}"></label>
+    <label class="ancho">Nota <small>(opcional)</small><input name="nota" maxlength="250" value="{{ dep.nota if dep else '' }}" placeholder="Efectivo, transferencia…"></label>
+    <button class="btn-negro">{{ 'GUARDAR CAMBIOS' if dep else 'REGISTRAR DEPÓSITO' }}</button>
+  </form>
+  <p class="ad-ayuda">No hay retiros: el ahorro es forzoso hasta la entrega de diciembre. Si capturaste algo mal, corrígelo o bórralo aquí abajo.</p>
+</section>
+{% endif %}
+
+<section class="res-bloque">
+  <h2>Historial de depósitos</h2>
+  {% if s.depositos %}
+  <ul class="vf-lista">
+    {% for d in s.depositos|reverse %}
+    <li class="vf">
+      <div class="vf-info"><b>{{ d.fecha.strftime('%d/%m/%Y') }}</b>{% if d.nota %}<br><small>{{ d.nota }}</small>{% endif %}</div>
+      <div class="vf-num"><b>{{ d.monto|pesos }}</b></div>
+      {% if not caja.cerrada %}<div class="vf-acc">
+        <a href="/admin/caja/socios/{{ s.id }}?editar={{ d.id }}#deposito" class="mini">Corregir</a>
+        <form method="post" action="/admin/caja/depositos/{{ d.id }}/borrar" onsubmit="return confirm('¿Borrar este depósito de {{ d.monto|pesos }}?')"><button class="mini rojo">Borrar</button></form>
+      </div>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="res-vacio">Aún no tiene depósitos.</p>
+  {% if not caja.cerrada %}<form method="post" action="/admin/caja/socios/{{ s.id }}/quitar" onsubmit="return confirm('¿Quitar a {{ s.usuario.nombre }} de la caja {{ caja.anio }}?')"><button class="mini rojo">Quitar de la caja</button></form>{% endif %}
+  {% endif %}
+</section>
+{% endblock %}

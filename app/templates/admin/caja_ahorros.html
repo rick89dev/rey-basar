@@ -1,0 +1,33 @@
+{% extends "admin/base.html" %}
+{% block contenido %}
+<div class="res-cab"><h1>Caja de ahorro {{ anio }} · Ahorros</h1>
+  <form method="get" style="margin:0;display:flex;gap:8px">
+    <select name="anio" onchange="this.form.socio.value='';this.form.submit()" aria-label="Año" style="padding:8px 10px;font-size:14px;border:1px solid #adadad;border-radius:0;background:#fff">
+      {% for x in anios %}<option value="{{ x }}" {{ 'selected' if x == anio }}>Caja {{ x }}</option>{% endfor %}
+    </select>
+    <select name="socio" onchange="this.form.submit()" aria-label="Socio" style="padding:8px 10px;min-width:200px;font-size:14px;border:1px solid #adadad;border-radius:0;background:#fff">
+      <option value="">Todos los socios</option>
+      {% for s in socios %}<option value="{{ s.id }}" {{ 'selected' if socio == s.id }}>{{ s.usuario.nombre }}</option>{% endfor %}
+    </select>
+  </form></div>
+{% if not caja %}
+<p class="res-vacio">La caja de {{ anio }} todavía no existe. <a href="/admin/caja/socios?anio={{ anio }}">Ábrela en Socios</a>.</p>
+{% else %}
+<section class="finanzas finanzas-res">
+  <div class="fz-tarjeta"><small>{{ 'Ahorrado por este socio' if socio else 'Total ahorrado' }}</small><b>{{ total|pesos }}</b><span>{{ depositos|length }} depósito{{ 's' if depositos|length != 1 }}</span></div>
+</section>
+<p class="por-mes">Por mes: {% for t in por_mes %}<span><b>{{ meses[loop.index0] }}</b> {{ t|pesos }}</span>{% endfor %}</p>
+<section class="res-bloque">
+  {% if depositos %}
+  <table class="ad-tabla">
+    <thead><tr><th>Fecha</th><th>Socio</th><th>Monto</th><th>Nota</th></tr></thead>
+    <tbody>
+    {% for d in depositos %}
+    <tr><td>{{ d.fecha.strftime('%d/%m/%Y') }}</td><td><a href="/admin/caja/socios/{{ d.socio_id }}">{{ d.socio.usuario.nombre }}</a></td><td>{{ d.monto|pesos }}</td><td>{{ d.nota }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="res-vacio">Todavía no hay depósitos.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}
