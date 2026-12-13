@@ -4,7 +4,9 @@ Una caja por año, de enero a diciembre. Los socios depositan lo que quieren y p
 forzoso: no hay retiros, el dinero sale solo en la entrega de diciembre (parte 3). Los préstamos
 (parte 2) solo se dan a socios y salen del dinero de la caja.
 
-Solo el admin maneja la caja. Cada socio verá únicamente su propio ahorro (parte 4)."""
+Quién es socio se decide en Admin › Usuarios › Clientes (casilla "Caja de ahorro", solo clientes con
+cuenta): los marcados aparecen solos en la caja del año. Solo el admin maneja la caja. Cada socio verá
+únicamente su propio ahorro (parte 4)."""
 import re
 from datetime import datetime
 
@@ -14,7 +16,6 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from .admin_extra import solo_admin
-from .apartados import _cliente_de, alta_cliente, etiqueta_cliente
 from .db import CajaAnio, DepositoCaja, SocioCaja, Usuario, dinero
 from .web import get_db, render
 
@@ -75,6 +76,41 @@ def _volver(url: str, **qs) -> RedirectResponse:
     return RedirectResponse(f"{url}{'?' + partes if partes else ''}", 303)
 
 
+def _sincronizar(db, anio: int) -> CajaAnio | None:
+    """Los socios de una caja abierta son los clientes marcados en Usuarios › Clientes.
+
+    Agrega a los marcados que falten y quita a los desmarcados que no tengan depósitos. La caja de un
+    año nuevo se crea sola en cuanto hay alguien marcado (no se crean cajas de años ya pasados)."""
+    caja = _caja(db, anio)
+    marcados = set(db.scalars(select(Usuario.id).where(Usuario.caja_ahorro.is_(True), Usuario.rol == "cliente")))
+    if caja is None:
+        if not marcados or anio < _anio_por_omision(db):
+            return None
+        caja = CajaAnio(anio=anio)
+        db.add(caja)
+        db.flush()
+    if caja.cerrada:
+        return caja
+    filas = list(db.scalars(select(SocioCaja).where(SocioCaja.caja_id == caja.id)))
+    ya = {f.usuario_id for f in filas}
+    for uid in marcados - ya:
+        db.add(SocioCaja(caja_id=caja.id, usuario_id=uid))
+    for f in filas:
+        if f.usuario_id not in marcados and not f.depositos:
+            db.delete(f)
+    db.commit()
+    return caja
+
+
+def puede_dejar_caja(db, u: Usuario) -> bool:
+    """Un socio deja la caja solo si no tiene depósitos en una caja abierta (su ahorro no se borra)."""
+    con_dinero = db.scalar(select(func.count(DepositoCaja.id))
+                           .join(SocioCaja, SocioCaja.id == DepositoCaja.socio_id)
+                           .join(CajaAnio, CajaAnio.id == SocioCaja.caja_id)
+                           .where(SocioCaja.usuario_id == u.id, CajaAnio.cerrada.is_(False)))
+    return not con_dinero
+
+
 def ahorro_por_socio(db, caja: CajaAnio) -> dict[int, float]:
     """Total ahorrado por cada socio de la caja (socio_id → pesos)."""
     filas = db.execute(select(DepositoCaja.socio_id, func.sum(DepositoCaja.monto))
@@ -119,7 +155,7 @@ def inicio(yo: Usuario = Depends(solo_admin)):
 def socios(request: Request, anio: str = "", ok: str = "", error: str = "",
            yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     a = _anio(anio, db)
-    caja = _caja(db, a)
+    caja = _sincronizar(db, a)
     lista, por_socio, total = [], {}, 0
     if caja:
         lista = list(db.scalars(select(SocioCaja).options(selectinload(SocioCaja.usuario))
@@ -127,12 +163,8 @@ def socios(request: Request, anio: str = "", ok: str = "", error: str = "",
         lista.sort(key=lambda s: (s.usuario.nombre or "").lower())
         por_socio = ahorro_por_socio(db, caja)
         total = dinero(sum(por_socio.values()) or 0)
-    ya = {s.usuario_id for s in lista}
-    usuarios = [u for u in db.scalars(select(Usuario).where(Usuario.activo.is_(True)).order_by(Usuario.nombre))
-                if u.id not in ya]
     return render(request, "admin/caja_socios.html", anio=a, anios=_anios(db), caja=caja, socios=lista,
-                  por_socio=por_socio, total=total, usuarios=usuarios, etiqueta=etiqueta_cliente,
-                  ok=ok, error=error)
+                  por_socio=por_socio, total=total, ok=ok, error=error)
 
 
 @router.post("/{anio}/entrega")
@@ -143,47 +175,6 @@ def cambiar_entrega(anio: int, fecha_entrega: str = Form(""),
         caja.fecha_entrega = _fecha(fecha_entrega)
     db.commit()
     return _volver("/admin/caja/socios", anio=anio, ok="entrega")
-
-
-@router.post("/socios/agregar")
-def agregar_socio(anio: str = Form(...), cliente: str = Form(""), nombre: str = Form(""),
-                  telefono: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    a = _anio(anio, db)
-    caja = _caja_o_crear(db, a)
-    if caja.cerrada:
-        return _volver("/admin/caja/socios", anio=a, error="cerrada")
-    if nombre.strip() or telefono.strip():
-        u, err = alta_cliente(db, nombre, telefono)
-        if u is None:
-            db.rollback()
-            return _volver("/admin/caja/socios", anio=a, error=err)
-    else:
-        u = _cliente_de(cliente, db)
-        if u is None:
-            return _volver("/admin/caja/socios", anio=a, error="Elige a la persona de la lista o da de alta una nueva.")
-    if db.scalar(select(SocioCaja.id).where(SocioCaja.caja_id == caja.id, SocioCaja.usuario_id == u.id)):
-        db.rollback()
-        return _volver("/admin/caja/socios", anio=a, error=f"{u.nombre} ya es socio de la caja {a}.")
-    s = SocioCaja(caja_id=caja.id, usuario_id=u.id)
-    db.add(s)
-    db.commit()
-    return RedirectResponse(f"/admin/caja/socios/{s.id}?ok=nuevo", 303)
-
-
-@router.post("/socios/{sid}/quitar")
-def quitar_socio(sid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    """Solo si no tiene depósitos: con dinero ya entregado, quitarlo borraría su ahorro."""
-    s = db.get(SocioCaja, sid)
-    if s is None:
-        return RedirectResponse("/admin/caja/socios", 303)
-    a = s.caja.anio
-    if s.caja.cerrada:
-        return _volver(f"/admin/caja/socios/{sid}", error="cerrada")
-    if s.depositos:
-        return _volver(f"/admin/caja/socios/{sid}", error="con_depositos")
-    db.delete(s)
-    db.commit()
-    return _volver("/admin/caja/socios", anio=a, ok="quitado")
 
 
 @router.get("/socios/{sid}", response_class=HTMLResponse)
@@ -251,7 +242,7 @@ def borrar_deposito(did: int, yo: Usuario = Depends(solo_admin), db=Depends(get_
 def ahorros(request: Request, anio: str = "", socio: str = "",
             yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     a = _anio(anio, db)
-    caja = _caja(db, a)
+    caja = _sincronizar(db, a)
     depositos, socios_caja, por_mes, total = [], [], [0] * 12, 0
     if caja:
         socios_caja = sorted(db.scalars(select(SocioCaja).options(selectinload(SocioCaja.usuario))

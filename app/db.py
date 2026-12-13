@@ -509,6 +509,8 @@ class Usuario(Base):
     entidad: Mapped[str] = mapped_column(String(40), default="")  # estado de la República
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
     creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    # Admin › Usuarios › Clientes: cliente con cuenta que pertenece a la caja de ahorro (es socio).
+    caja_ahorro: Mapped[bool] = mapped_column(Boolean, default=False)
 
     @property
     def es_admin(self) -> bool:

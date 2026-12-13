@@ -1,12 +1,10 @@
 {% extends "admin/base.html" %}
 {% block contenido %}
 <div class="res-cab"><h1>{{ s.usuario.nombre }} · Caja {{ caja.anio }}</h1><a href="/admin/caja/socios?anio={{ caja.anio }}" class="mini-link">← todos los socios</a></div>
-{% if ok == 'nuevo' %}<p class="ok">{{ s.usuario.nombre }} ya es socio de la caja {{ caja.anio }} ✓ Registra su primer depósito.</p>
-{% elif ok == 'deposito' %}<p class="ok">Depósito registrado ✓</p>
+{% if ok == 'deposito' %}<p class="ok">Depósito registrado ✓</p>
 {% elif ok == 'editado' %}<p class="ok">Depósito corregido ✓</p>
 {% elif ok == 'borrado' %}<p class="ok">Depósito borrado.</p>{% endif %}
 {% if error == 'cerrada' %}<p class="error">La caja de {{ caja.anio }} ya está cerrada: no acepta cambios.</p>
-{% elif error == 'con_depositos' %}<p class="error">No se puede quitar porque ya tiene depósitos. Si alguno fue un error, bórralo primero.</p>
 {% elif error %}<p class="error">{{ error }}</p>{% endif %}
 
 <section class="finanzas finanzas-res">
@@ -48,7 +46,6 @@
     {% endfor %}
   </ul>
   {% else %}<p class="res-vacio">Aún no tiene depósitos.</p>
-  {% if not caja.cerrada %}<form method="post" action="/admin/caja/socios/{{ s.id }}/quitar" onsubmit="return confirm('¿Quitar a {{ s.usuario.nombre }} de la caja {{ caja.anio }}?')"><button class="mini rojo">Quitar de la caja</button></form>{% endif %}
   {% endif %}
 </section>
 {% endblock %}

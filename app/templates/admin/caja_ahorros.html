@@ -11,7 +11,7 @@
     </select>
   </form></div>
 {% if not caja %}
-<p class="res-vacio">La caja de {{ anio }} todavía no tiene socios. <a href="/admin/caja/socios?anio={{ anio }}">Agrégalos en Socios</a>.</p>
+<p class="res-vacio">La caja de {{ anio }} todavía no tiene socios. Márcalos en <a href="/admin/usuarios">Usuarios › Clientes</a>.</p>
 {% else %}
 <section class="finanzas finanzas-res">
   <div class="fz-tarjeta"><small>{{ 'Ahorrado por este socio' if socio else 'Total ahorrado' }}</small><b>{{ total|pesos }}</b><span>{{ depositos|length }} depósito{{ 's' if depositos|length != 1 }}</span></div>

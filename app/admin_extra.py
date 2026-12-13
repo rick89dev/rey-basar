@@ -146,20 +146,54 @@ def deshacer_pago(pid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db
 
 
 # ---------------------------------------------------------------- usuarios
-@router.get("/usuarios", response_class=HTMLResponse)
-def usuarios(request: Request, q: str = "", yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    consulta = select(Usuario).order_by(Usuario.rol, Usuario.id.desc())
+def _lista_usuarios(request, db, yo, q: str, equipo: bool, ok: str = "", error: str = ""):
+    """Usuarios › Clientes (los que se registran en la tienda) o › Administradores y vendedores."""
+    roles = ("admin", "vendedor") if equipo else ("cliente",)
+    consulta = select(Usuario).where(Usuario.rol.in_(roles)).order_by(Usuario.rol, Usuario.id.desc())
     if q:
         like = f"%{q}%"
         consulta = consulta.where(or_(Usuario.nombre.ilike(like), Usuario.email.ilike(like),
                                       Usuario.telefono.ilike(like)))
     pedidos_por = dict(db.execute(select(Pedido.usuario_id, func.count()).group_by(Pedido.usuario_id)).all())
     return render(request, "admin/usuarios.html", usuarios=list(db.scalars(consulta)), q=q, yo=yo,
-                  pedidos_por=pedidos_por)
+                  pedidos_por=pedidos_por, equipo=equipo, ok=ok, error=error)
+
+
+@router.get("/usuarios", response_class=HTMLResponse)
+def usuarios(request: Request, q: str = "", ok: str = "", error: str = "",
+             yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    return _lista_usuarios(request, db, yo, q, equipo=False, ok=ok, error=error)
+
+
+@router.get("/usuarios/equipo", response_class=HTMLResponse)
+def usuarios_equipo(request: Request, q: str = "", yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    return _lista_usuarios(request, db, yo, q, equipo=True)
+
+
+def _volver_usuarios(volver: str) -> RedirectResponse:
+    return RedirectResponse("/admin/usuarios/equipo" if volver == "equipo" else "/admin/usuarios", 303)
+
+
+@router.post("/usuarios/{uid}/caja")
+def cambiar_caja(uid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    """Marca o desmarca a un cliente como socio de la caja de ahorro (ver app/caja.py)."""
+    from .caja import puede_dejar_caja
+    u = o404(db.get(Usuario, uid))
+    if not u.caja_ahorro:
+        if u.rol != "cliente" or u.sin_correo or not u.activo:
+            return RedirectResponse("/admin/usuarios?error=caja_sin_cuenta", 303)
+        u.caja_ahorro = True
+    else:
+        if not puede_dejar_caja(db, u):
+            return RedirectResponse("/admin/usuarios?error=caja_con_depositos", 303)
+        u.caja_ahorro = False
+    db.commit()
+    return RedirectResponse(f"/admin/usuarios?ok=caja#u-{u.id}", 303)
 
 
 @router.post("/usuarios/{uid}/rol")
-def cambiar_rol(uid: int, rol: str = Form(...), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+def cambiar_rol(uid: int, rol: str = Form(...), volver: str = Form(""), yo: Usuario = Depends(solo_admin),
+                db=Depends(get_db)):
     u = o404(db.get(Usuario, uid))
     if rol not in ("cliente", "admin"):
         raise HTTPException(400)
@@ -167,17 +201,17 @@ def cambiar_rol(uid: int, rol: str = Form(...), yo: Usuario = Depends(solo_admin
         raise HTTPException(400, "No puedes quitarte el rol de administrador a ti mismo.")
     u.rol = rol
     db.commit()
-    return RedirectResponse("/admin/usuarios", 303)
+    return _volver_usuarios(volver)
 
 
 @router.post("/usuarios/{uid}/activo")
-def cambiar_activo(uid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+def cambiar_activo(uid: int, volver: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     u = o404(db.get(Usuario, uid))
     if u.id == yo.id:
         raise HTTPException(400, "No puedes desactivar tu propia cuenta.")
     u.activo = not u.activo
     db.commit()
-    return RedirectResponse("/admin/usuarios", 303)
+    return _volver_usuarios(volver)
 
 
 # ---------------------------------------------------------------- gastos de operación

@@ -1,25 +1,40 @@
 {% extends "admin/base.html" %}
 {% block contenido %}
-<h1>Usuarios</h1>
-<p class="ad-ayuda">Para dar de alta un administrador: la persona crea su cuenta en <b>/cuenta/registro</b> y aquí la haces <b>Admin</b>.</p>
+<h1>{{ 'Administradores y vendedores' if equipo else 'Clientes' }}</h1>
+{% if ok == 'caja' %}<p class="ok">Caja de ahorro actualizada ✓</p>{% endif %}
+{% if error == 'caja_sin_cuenta' %}<p class="error">Solo un cliente activo con cuenta propia (con correo) puede ser socio de la caja de ahorro.</p>
+{% elif error == 'caja_con_depositos' %}<p class="error">No se puede quitar de la caja de ahorro porque ya tiene depósitos en una caja abierta.</p>{% endif %}
+{% if equipo %}
+<p class="ad-ayuda">Para dar de alta un administrador: la persona crea su cuenta en <b>/cuenta/registro</b> y en <a href="/admin/usuarios">Clientes</a> la haces <b>Admin</b>.</p>
+{% else %}
+<p class="ad-ayuda">Las personas que se registran en Rey Basar. Marca <b>Caja de ahorro: Sí</b> para hacerlas socias: aparecen solas en <a href="/admin/caja/socios">Caja de ahorro › Socios</a>.</p>
+{% endif %}
 <form class="ad-filtros"><input name="q" value="{{ q }}" placeholder="Buscar nombre, correo o teléfono"><button class="btn-negro">Buscar</button></form>
 <table class="ad-tabla">
-  <thead><tr><th>Nombre</th><th>Contacto</th><th>Rol</th><th>Pedidos</th><th>Alta</th><th></th></tr></thead>
+  <thead><tr><th>Nombre</th><th>Contacto</th><th>Rol</th><th>Pedidos</th>{% if not equipo %}<th>Caja de ahorro</th>{% endif %}<th>Alta</th><th></th></tr></thead>
   <tbody>
   {% for u in usuarios %}
-  <tr class="{{ 'oculto' if not u.activo }}">
+  <tr class="{{ 'oculto' if not u.activo }}" id="u-{{ u.id }}">
     <td><b>{{ u.nombre }}</b>{% if u.id == yo.id %} <small>(tú)</small>{% endif %}{% if not u.activo %}<br><small class="tag gris">DESACTIVADO</small>{% endif %}</td>
     <td>{{ u.correo or 'Sin correo' }}<br><small>{{ u.telefono }}</small></td>
     <td>{% if u.es_admin %}<span class="tag">ADMIN</span>{% elif u.es_vendedor %}<a href="/admin/vendedores"><span class="tag gris">VENDEDOR</span></a>{% else %}Cliente{% endif %}</td>
     <td>{{ pedidos_por.get(u.id, 0) }}</td>
+    {% if not equipo %}<td>
+      {% if u.caja_ahorro %}<form method="post" action="/admin/usuarios/{{ u.id }}/caja" onsubmit="return confirm('¿Quitar a {{ u.nombre }} de la caja de ahorro?')"><span class="tag">SÍ</span> <button class="mini">Quitar</button></form>
+      {% elif u.sin_correo %}<small style="color:#999">Sin cuenta</small>
+      {% elif u.activo %}<form method="post" action="/admin/usuarios/{{ u.id }}/caja"><button class="mini">No · Hacer socio</button></form>
+      {% else %}<small style="color:#999">No</small>{% endif %}
+    </td>{% endif %}
     <td>{{ u.creado.strftime('%d/%m/%Y') }}</td>
     <td class="acciones">
       {% if u.id != yo.id %}
-      <form method="post" action="/admin/usuarios/{{ u.id }}/rol"><button class="mini" name="rol" value="{{ 'cliente' if u.es_admin else 'admin' }}">{{ 'Quitar admin' if u.es_admin else 'Hacer admin' }}</button></form>
-      <form method="post" action="/admin/usuarios/{{ u.id }}/activo"><button class="mini {{ '' if not u.activo else 'rojo' }}">{{ 'Activar' if not u.activo else 'Desactivar' }}</button></form>
+      <form method="post" action="/admin/usuarios/{{ u.id }}/rol"><input type="hidden" name="volver" value="{{ 'equipo' if equipo }}"><button class="mini" name="rol" value="{{ 'cliente' if u.es_admin else 'admin' }}">{{ 'Quitar admin' if u.es_admin else 'Hacer admin' }}</button></form>
+      <form method="post" action="/admin/usuarios/{{ u.id }}/activo"><input type="hidden" name="volver" value="{{ 'equipo' if equipo }}"><button class="mini {{ '' if not u.activo else 'rojo' }}">{{ 'Activar' if not u.activo else 'Desactivar' }}</button></form>
       {% endif %}
     </td>
   </tr>
+  {% else %}
+  <tr><td colspan="7">Sin resultados.</td></tr>
   {% endfor %}
   </tbody>
 </table>

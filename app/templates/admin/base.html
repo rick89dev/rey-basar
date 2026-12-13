@@ -59,7 +59,14 @@
     {{ item('/admin/vendedores', 'Vendedores', 'vendedores') }}
     {{ item('/admin/contratos', 'Contratos', 'contratos') }}
     {{ item('/admin/marketing', 'Marketing', 'marketing') }}
-    {{ item('/admin/usuarios', 'Usuarios', 'usuarios') }}
+    <div class="mg-grupo {{ 'activo' if ruta.startswith('/admin/usuarios') }}">
+      <button type="button" class="mg-btn" onclick="mgGrupo(this)">{{ icono('usuarios') }}<span>Usuarios</span></button>
+      <div class="mg-sub">
+        <div class="mg-sub-cab"><strong>Usuarios</strong><button type="button" aria-label="Cerrar" onclick="mgGrupo(null)">×</button></div>
+        <a href="/admin/usuarios" class="{{ 'activo' if ruta == '/admin/usuarios' }}">Clientes</a>
+        <a href="/admin/usuarios/equipo" class="{{ 'activo' if ruta.startswith('/admin/usuarios/equipo') }}">Administradores y vendedores</a>
+      </div>
+    </div>
     {{ item('/admin/configuracion', 'Configuración', 'configuracion') }}
   </nav>
 </aside>
