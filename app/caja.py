@@ -24,16 +24,35 @@ MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "
 
 
 # ---------------------------------------------------------------- ayudas
-def _anio(valor) -> int:
+def _anio_por_omision(db) -> int:
+    """La caja más reciente; si aún no hay ninguna, la del año que sigue en diciembre (se arma antes de enero)."""
+    ultima = db.scalar(select(func.max(CajaAnio.anio)))
+    if ultima:
+        return ultima
+    hoy = datetime.now()
+    return hoy.year + 1 if hoy.month == 12 else hoy.year
+
+
+def _anio(valor, db) -> int:
     try:
         a = int(str(valor).strip())
     except (TypeError, ValueError):
-        return datetime.now().year
-    return a if 2000 <= a <= 2100 else datetime.now().year
+        return _anio_por_omision(db)
+    return a if 2000 <= a <= 2100 else _anio_por_omision(db)
 
 
 def _caja(db, anio: int) -> CajaAnio | None:
     return db.scalar(select(CajaAnio).where(CajaAnio.anio == anio))
+
+
+def _caja_o_crear(db, anio: int) -> CajaAnio:
+    """La caja de un año existe en cuanto se le agrega el primer socio o se le pone fecha de entrega."""
+    caja = _caja(db, anio)
+    if caja is None:
+        caja = CajaAnio(anio=anio)
+        db.add(caja)
+        db.flush()
+    return caja
 
 
 def _fecha(valor: str) -> datetime | None:
@@ -70,8 +89,9 @@ def total_ahorrado(db, caja: CajaAnio) -> float:
 
 
 def _anios(db) -> list[int]:
-    anios = set(db.scalars(select(CajaAnio.anio)))
-    anios.add(datetime.now().year)
+    """Las cajas que ya existen, más el año actual y el siguiente (para armar la nueva antes de enero)."""
+    hoy = datetime.now().year
+    anios = set(db.scalars(select(CajaAnio.anio))) | {hoy, hoy + 1}
     return sorted(anios, reverse=True)
 
 
@@ -98,7 +118,7 @@ def inicio(yo: Usuario = Depends(solo_admin)):
 @router.get("/socios", response_class=HTMLResponse)
 def socios(request: Request, anio: str = "", ok: str = "", error: str = "",
            yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    a = _anio(anio)
+    a = _anio(anio, db)
     caja = _caja(db, a)
     lista, por_socio, total = [], {}, 0
     if caja:
@@ -115,34 +135,21 @@ def socios(request: Request, anio: str = "", ok: str = "", error: str = "",
                   ok=ok, error=error)
 
 
-@router.post("/abrir")
-def abrir(anio: str = Form(...), fecha_entrega: str = Form(""),
-          yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    a = _anio(anio)
-    if _caja(db, a) is None:
-        entrega = _fecha(fecha_entrega)
-        db.add(CajaAnio(anio=a, fecha_entrega=entrega))
-        db.commit()
-    return _volver("/admin/caja/socios", anio=a, ok="abierta")
-
-
 @router.post("/{anio}/entrega")
 def cambiar_entrega(anio: int, fecha_entrega: str = Form(""),
                     yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    caja = _caja(db, anio)
-    if caja and not caja.cerrada:
+    caja = _caja_o_crear(db, anio)
+    if not caja.cerrada:
         caja.fecha_entrega = _fecha(fecha_entrega)
-        db.commit()
+    db.commit()
     return _volver("/admin/caja/socios", anio=anio, ok="entrega")
 
 
 @router.post("/socios/agregar")
 def agregar_socio(anio: str = Form(...), cliente: str = Form(""), nombre: str = Form(""),
                   telefono: str = Form(""), yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    a = _anio(anio)
-    caja = _caja(db, a)
-    if caja is None:
-        return _volver("/admin/caja/socios", anio=a, error="sin_caja")
+    a = _anio(anio, db)
+    caja = _caja_o_crear(db, a)
     if caja.cerrada:
         return _volver("/admin/caja/socios", anio=a, error="cerrada")
     if nombre.strip() or telefono.strip():
@@ -198,9 +205,10 @@ def ver_socio(sid: int, request: Request, editar: str = "", ok: str = "", error:
             dep = None
     hoy = datetime.now()
     sugerida = hoy if hoy.year == caja.anio else datetime(caja.anio, 12, 31)
+    futura = caja.anio > hoy.year  # aún no empieza: ya hay socios, pero los depósitos van desde enero
     return render(request, "admin/caja_socio.html", s=s, caja=caja, total_socio=total_socio,
                   total_caja=total_caja, por_mes=por_mes, meses=MESES, dep=dep,
-                  hoy=sugerida.strftime("%Y-%m-%d"), ok=ok, error=error)
+                  hoy=sugerida.strftime("%Y-%m-%d"), futura=futura, ok=ok, error=error)
 
 
 @router.post("/socios/{sid}/depositos")
@@ -242,7 +250,7 @@ def borrar_deposito(did: int, yo: Usuario = Depends(solo_admin), db=Depends(get_
 @router.get("/ahorros", response_class=HTMLResponse)
 def ahorros(request: Request, anio: str = "", socio: str = "",
             yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    a = _anio(anio)
+    a = _anio(anio, db)
     caja = _caja(db, a)
     depositos, socios_caja, por_mes, total = [], [], [0] * 12, 0
     if caja:

@@ -16,7 +16,9 @@
 </section>
 <p class="por-mes">Por mes: {% for t in por_mes %}<span><b>{{ meses[loop.index0] }}</b> {{ t|pesos }}</span>{% endfor %}</p>
 
-{% if not caja.cerrada %}
+{% if futura %}
+<p class="ad-ayuda">La caja {{ caja.anio }} empieza el 1 de enero de {{ caja.anio }}: desde ese día podrás registrar sus depósitos.</p>
+{% elif not caja.cerrada %}
 <section class="res-bloque" id="deposito">
   <h2>{{ 'Corregir depósito' if dep else 'Nuevo depósito' }}{% if dep %} <a href="/admin/caja/socios/{{ s.id }}" class="mini-link">cancelar</a>{% endif %}</h2>
   <form method="post" action="/admin/caja/socios/{{ s.id }}/depositos" class="ad-form">
