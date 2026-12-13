@@ -277,5 +277,14 @@ def pagina_sincronizar(request: Request, db, fb_resultado=None, gmc_resultado=No
 
 
 @router_sincronizar.get("", response_class=HTMLResponse)
-def sincronizar(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+def sincronizar(request: Request, gmc: str = "", yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    # ?gmc=1: venimos del botón de Google (corre en segundo plano); al terminar se muestra su resultado.
+    if gmc:
+        from . import google_merchant as gm
+        if not gm.en_curso():
+            import json
+            try:
+                return pagina_sincronizar(request, db, gmc_resultado=json.loads(gm._ajuste(db, "gmc_resultado", "{}")))
+            except ValueError:
+                pass
     return pagina_sincronizar(request, db)

@@ -12,6 +12,7 @@ Merchant Center. La primera sincronización crea sola la fuente de datos "Rey Ba
 """
 import json
 import re
+import threading
 from datetime import datetime
 
 import httpx
@@ -20,7 +21,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from . import ga4
 from .admin_extra import solo_admin
-from .db import Usuario
+from .db import SessionLocal, Usuario
 from .envia import _ajuste, guardar_ajuste
 from .facebook_catalogo import CATEGORIA_GOOGLE, _texto, _url, armar as armar_facebook
 from .web import get_db, render
@@ -144,6 +145,34 @@ def _fuente(db, cliente: httpx.Client, cid: str) -> str:
     return d["name"]
 
 
+# Sincronización en segundo plano: mandar ~100 productos uno por uno tarda más de lo que nginx espera
+# (504). El botón arranca un hilo y regresa al instante; la página se recarga sola mientras corre.
+_candado = threading.Lock()
+_progreso = {"hechos": 0, "total": 0}
+
+
+def en_curso() -> bool:
+    return _candado.locked()
+
+
+def _correr_en_fondo():
+    try:
+        with SessionLocal() as db:
+            try:
+                r = sincronizar(db)
+            except Exception as e:  # que el error quede a la vista en la página, no solo en el log
+                r = {"ok": False, "mensaje": f"Falló la sincronización: {e}",
+                     "fecha": datetime.now().strftime("%d/%m/%Y %H:%M"), "enviados": 0, "borrados": 0,
+                     "errores": [], "sin_foto": []}
+            if not r.get("fecha"):  # errores tempranos (sin credenciales, Google rechazó) no traen fecha
+                r["fecha"] = datetime.now().strftime("%d/%m/%Y %H:%M")
+                r.setdefault("enviados", 0)
+            guardar_ajuste(db, "gmc_resultado", json.dumps(r, ensure_ascii=False))
+            db.commit()
+    finally:
+        _candado.release()
+
+
 def sincronizar(db) -> dict:
     items, sin_foto = armar(db)
     sin_foto_ids = [p.id for p in sin_foto]
@@ -163,7 +192,9 @@ def sincronizar(db) -> dict:
             fuente = _fuente(db, cliente, cid)
         except (ErrorGoogle, httpx.HTTPError) as e:
             return {"ok": False, "mensaje": f"Google respondió: {e}", "sin_foto": sin_foto_ids}
+        _progreso.update(hechos=0, total=len(items))
         for i in items:
+            _progreso["hechos"] += 1
             try:
                 _pedir(cliente, "POST", f"/products/v1/accounts/{cid}/productInputs:insert",
                        params={"dataSource": fuente}, json=i)
@@ -237,7 +268,7 @@ def _ctx(db, **extra):
     cred = credenciales(db)
     items, sin_foto = armar(db)
     return dict(cid=cuenta(db), verif=verificacion(db), correo=cred["client_email"] if cred else "", ultimo=ultimo,
-                disponibles=len(items), sin_foto=sin_foto, **extra)
+                disponibles=len(items), sin_foto=sin_foto, en_curso=en_curso(), progreso=dict(_progreso), **extra)
 
 
 @router.get("")
@@ -246,10 +277,13 @@ def pagina(yo: Usuario = Depends(solo_admin)):
     return RedirectResponse("/admin/sincronizar", 303)
 
 
-@router.post("/sincronizar", response_class=HTMLResponse)
-def boton_sincronizar(request: Request, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    from .configuracion import pagina_sincronizar
-    return pagina_sincronizar(request, db, gmc_resultado=sincronizar(db))
+@router.post("/sincronizar")
+def boton_sincronizar(yo: Usuario = Depends(solo_admin)):
+    """Arranca la sincronización en segundo plano (si ya va una, no arranca otra) y regresa a la página."""
+    if _candado.acquire(blocking=False):
+        _progreso.update(hechos=0, total=0)
+        threading.Thread(target=_correr_en_fondo, daemon=True).start()
+    return RedirectResponse("/admin/sincronizar?gmc=1#google", 303)
 
 
 @router.post("/estado", response_class=HTMLResponse)

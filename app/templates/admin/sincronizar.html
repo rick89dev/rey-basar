@@ -15,6 +15,7 @@
 {% endif %}{% endmacro %}
 {% macro ultima(u) %}{% if u.fecha %}<br><small>Última sincronización: {{ u.fecha }} ({{ u.enviados }} enviados{% if u.borrados %}, {{ u.borrados }} quitados{% endif %}{% if u.errores %}, {{ u.errores|length }} con error{% endif %}).</small>{% endif %}{% endmacro %}
 {% block contenido %}
+{% if gm.en_curso %}<meta http-equiv="refresh" content="4">{% endif %}
 <div class="res-cab"><h1>Sincronizar catálogos</h1></div>
 <p class="ad-ayuda">Cada vez que presionas <b>Sincronizar</b> se agregan los productos nuevos, se actualizan precio, fotos y descripción, y se quitan los vendidos o apartados. Los productos sin foto no se mandan porque Facebook y Google exigen imagen.</p>
 
@@ -33,7 +34,10 @@
   <h2>Google Shopping</h2>
   {{ resultado_de(gmc_resultado, 'Google', ' Google tarda unos minutos en revisarlos.') }}
   <p>Hoy hay <b>{{ gm.disponibles }}</b> producto{{ 's' if gm.disponibles != 1 }} listo{{ 's' if gm.disponibles != 1 }} para mandar a Merchant Center (salen <b>gratis</b> en la pestaña Shopping de Google).{{ ultima(gm.ultimo) }}</p>
-  {% if gm.cid and gm.correo %}
+  {% if gm.en_curso %}
+  <p class="ok">Sincronizando con Google… {% if gm.progreso.total %}{{ gm.progreso.hechos }} de {{ gm.progreso.total }} productos.{% endif %}
+    <br><small>Corre en segundo plano: puedes salir de esta página, el envío sigue. Esta página se actualiza sola.</small></p>
+  {% elif gm.cid and gm.correo %}
   <form method="post" action="/admin/google-shopping/sincronizar" style="display:inline" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='SINCRONIZANDO… (puede tardar un minuto)'">
     <button class="btn-negro">SINCRONIZAR CON GOOGLE</button></form>
   <form method="post" action="/admin/google-shopping/estado" style="display:inline" onsubmit="this.querySelector('button').disabled=true">
