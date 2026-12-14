@@ -31,6 +31,21 @@
 {% endif %}
 
 <section class="res-bloque">
+  <h2>Préstamos <a href="/admin/caja/prestamos?anio={{ caja.anio }}" class="mini-link">ver todos</a></h2>
+  {% if prestamos %}
+  <ul class="vf-lista">
+    {% for p, e in prestamos %}
+    <li class="vf">
+      <div class="vf-info"><a href="/admin/caja/prestamos/{{ p.id }}"><b>{{ p.folio }}</b></a> · {{ p.fecha.strftime('%d/%m/%Y') }} · {{ p.monto|pesos }} al {{ '%g'|format(p.tasa) }}%<br>
+        <small>{% if p.estado == 'pagado' %}Pagado{% else %}Debe {{ e.debe_hoy|pesos }}{% if e.meses_atrasados|length > 1 %} · {{ e.meses_atrasados|length }} meses de interés pendientes{% endif %}{% endif %}</small></div>
+      <div class="vf-acc"><a href="/admin/caja/prestamos/{{ p.id }}" class="mini">Ver</a></div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="res-vacio">No tiene préstamos.</p>{% endif %}
+</section>
+
+<section class="res-bloque">
   <h2>Historial de depósitos</h2>
   {% if s.depositos %}
   <ul class="vf-lista">

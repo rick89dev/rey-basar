@@ -1071,3 +1071,52 @@ class DepositoCaja(Base):
     creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     socio: Mapped[SocioCaja] = relationship(back_populates="depositos")
+
+
+class PrestamoCaja(Base):
+    """Préstamo de la caja de ahorro a un socio. Interés simple mensual cobrado al abrir cada mes
+    (ver app/caja_calculo.py). Solo socios; sale del dinero disponible de la caja de su año."""
+    __tablename__ = "caja_prestamos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    socio_id: Mapped[int] = mapped_column(ForeignKey("caja_socios.id"), index=True)
+    monto: Mapped[int] = mapped_column(Dinero)                  # capital prestado
+    tasa: Mapped[float] = mapped_column(Float, default=10.0)    # % mensual
+    fecha: Mapped[datetime] = mapped_column(DateTime, index=True)  # día que se entregó (define el corte)
+    estado: Mapped[str] = mapped_column(String(12), default="activo", index=True)  # activo | pagado
+    fecha_pagado: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    nota: Mapped[str] = mapped_column(String(250), default="")
+    capturo_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"), nullable=True)
+    creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    socio: Mapped[SocioCaja] = relationship()
+    pagos: Mapped[list["PagoPrestamo"]] = relationship(back_populates="prestamo",
+                                                       order_by="[PagoPrestamo.fecha, PagoPrestamo.id]")
+
+    @property
+    def folio(self) -> str:
+        return f"PRE-{self.fecha.year}-{self.id:03d}"
+
+
+METODOS_PAGO_CAJA = [("efectivo", "Efectivo"), ("transferencia", "Transferencia")]
+
+
+class PagoPrestamo(Base):
+    """Pago de un préstamo: parte a intereses (meses completos, del más viejo) y parte a capital."""
+    __tablename__ = "caja_pagos_prestamo"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    prestamo_id: Mapped[int] = mapped_column(ForeignKey("caja_prestamos.id"), index=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime, index=True)
+    interes: Mapped[int] = mapped_column(Dinero, default=0)
+    capital: Mapped[int] = mapped_column(Dinero, default=0)
+    metodo: Mapped[str] = mapped_column(String(15), default="efectivo")
+    nota: Mapped[str] = mapped_column(String(250), default="")
+    capturo_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"), nullable=True)
+    creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    prestamo: Mapped[PrestamoCaja] = relationship(back_populates="pagos")
+
+    @property
+    def total(self):
+        return dinero((self.interes or 0) + (self.capital or 0))

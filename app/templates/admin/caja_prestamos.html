@@ -1,0 +1,66 @@
+{% extends "admin/base.html" %}
+{% block contenido %}
+<div class="res-cab"><h1>Caja de ahorro {{ anio }} · Préstamos</h1>
+  <form method="get" style="margin:0;display:flex;gap:8px">
+    <select name="anio" onchange="this.form.submit()" aria-label="Año" style="padding:8px 10px;font-size:14px;border:1px solid #adadad;border-radius:0;background:#fff">
+      {% for x in anios %}<option value="{{ x }}" {{ 'selected' if x == anio }}>Caja {{ x }}</option>{% endfor %}
+    </select>
+    <select name="ver" onchange="this.form.submit()" aria-label="Ver" style="padding:8px 10px;font-size:14px;border:1px solid #adadad;border-radius:0;background:#fff">
+      <option value="activos" {{ 'selected' if ver == 'activos' }}>Préstamos activos</option>
+      <option value="todos" {{ 'selected' if ver == 'todos' }}>Todos (también pagados)</option>
+    </select>
+  </form></div>
+{% if ok == 'borrado' %}<p class="ok">Préstamo borrado.</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<p class="ad-ayuda">Solo a socios de la caja. Interés simple mensual (10 % normalmente) que se cobra al abrir cada mes: prestar $5,000 al 10 % = deber $5,500 desde ese día. El corte cae siempre en el día del préstamo. Si el socio paga en su día de corte, el mes nuevo se calcula sobre lo que le queda.</p>
+
+{% if not caja %}
+<p class="res-vacio">La caja de {{ anio }} todavía no tiene socios. Márcalos en <a href="/admin/usuarios">Usuarios › Clientes</a>.</p>
+{% else %}
+<section class="finanzas finanzas-res">
+  <div class="fz-tarjeta verde"><small>Disponible para préstamos</small><b>{{ res.disponible|pesos }}</b><span>ahorro + intereses − prestado</span></div>
+  <div class="fz-tarjeta"><small>Ahorro de los socios</small><b>{{ res.ahorro|pesos }}</b></div>
+  <div class="fz-tarjeta"><small>Intereses cobrados</small><b>{{ res.intereses|pesos }}</b><span>se reparten en el cierre</span></div>
+  <div class="fz-tarjeta"><small>Capital prestado</small><b>{{ res.prestado|pesos }}</b><span>falta que regrese</span></div>
+</section>
+
+{% if futura %}
+<p class="ad-ayuda">La caja {{ anio }} empieza el 1 de enero de {{ anio }}: desde ese día podrás registrar préstamos.</p>
+{% elif not caja.cerrada and socios %}
+<section class="res-bloque">
+  <h2>Nuevo préstamo</h2>
+  <form method="post" action="/admin/caja/prestamos/nuevo" class="ad-form">
+    <input type="hidden" name="anio" value="{{ anio }}">
+    <label>Socio<select name="socio_id" required><option value="">Elige al socio</option>{% for s in socios %}<option value="{{ s.id }}">{{ s.usuario.nombre }}</option>{% endfor %}</select></label>
+    <label>Monto<input name="monto" required inputmode="decimal" placeholder="Ej. 5000"></label>
+    <label>Interés mensual (%)<input name="tasa" required inputmode="decimal" value="10"></label>
+    <label>Fecha en que se entregó<input type="date" name="fecha" required min="{{ anio }}-01-01" max="{{ hoy }}" value="{{ hoy }}"></label>
+    <label class="ancho">Nota <small>(opcional)</small><input name="nota" maxlength="250"></label>
+    <button class="btn-negro">REGISTRAR PRÉSTAMO</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="res-bloque">
+  {% if filas %}
+  <table class="ad-tabla">
+    <thead><tr><th>Folio</th><th>Socio</th><th>Prestado</th><th>Capital pendiente</th><th>Interés pendiente</th><th>Debe hoy</th><th>Próximo corte</th><th>Estado</th></tr></thead>
+    <tbody>
+    {% for p, e in filas %}{% set atr = e.meses_atrasados|length %}
+    <tr>
+      <td><a href="/admin/caja/prestamos/{{ p.id }}"><b>{{ p.folio }}</b></a><br><small>{{ p.fecha.strftime('%d/%m/%Y') }} · {{ '%g'|format(p.tasa) }}%</small></td>
+      <td><a href="/admin/caja/socios/{{ p.socio_id }}">{{ p.socio.usuario.nombre }}</a></td>
+      <td>{{ p.monto|pesos }}</td>
+      <td>{{ e.capital_pendiente|pesos }}</td>
+      <td>{{ e.interes_debe|pesos }}{% if atr %}<br><small>{{ atr }} mes{{ 'es' if atr != 1 }}</small>{% endif %}</td>
+      <td><b>{{ e.debe_hoy|pesos }}</b></td>
+      <td>{% if p.estado == 'activo' %}{{ e.proximo_corte.strftime('%d/%m/%Y') }}<br><small>+{{ e.interes_proximo|pesos }}</small>{% endif %}</td>
+      <td>{% if p.estado == 'pagado' %}<span class="tag gris">PAGADO</span>{% elif atr > 1 %}<span class="tag" style="background:#e22626">ATRASADO</span>{% else %}<span class="tag">AL CORRIENTE</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="res-vacio">{{ 'No hay préstamos activos.' if ver == 'activos' else 'Todavía no hay préstamos.' }}</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

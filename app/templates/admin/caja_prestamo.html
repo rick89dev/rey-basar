@@ -1,0 +1,86 @@
+{% extends "admin/base.html" %}
+{% block contenido %}
+<div class="res-cab"><h1>{{ p.folio }} · {{ p.socio.usuario.nombre }}</h1><a href="/admin/caja/prestamos?anio={{ caja.anio }}" class="mini-link">← todos los préstamos</a></div>
+{% if ok == 'nuevo' %}<p class="ok">Préstamo registrado ✓ Ya debe el primer mes de interés.</p>
+{% elif ok == 'pago' %}<p class="ok">Pago registrado ✓</p>
+{% elif ok == 'pagado' %}<p class="ok">Pago registrado ✓ El préstamo quedó liquidado.</p>
+{% elif ok == 'pago_borrado' %}<p class="ok">Pago borrado.</p>
+{% elif ok == 'nota' %}<p class="ok">Nota guardada ✓</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<p class="ad-ayuda">Prestado el {{ p.fecha.strftime('%d/%m/%Y') }}: <b>{{ p.monto|pesos }}</b> al <b>{{ '%g'|format(p.tasa) }}% mensual</b>. Corte el día {{ p.fecha.day }} de cada mes. <a href="/admin/caja/socios/{{ p.socio_id }}">Ver socio</a></p>
+
+<section class="finanzas finanzas-res">
+  {% if p.estado == 'pagado' %}
+  <div class="fz-tarjeta verde"><small>Estado</small><b>Pagado</b><span>el {{ p.fecha_pagado.strftime('%d/%m/%Y') if p.fecha_pagado }}</span></div>
+  <div class="fz-tarjeta"><small>Intereses pagados</small><b>{{ e.interes_pagado|pesos }}</b></div>
+  {% else %}
+  <div class="fz-tarjeta"><small>Capital pendiente</small><b>{{ e.capital_pendiente|pesos }}</b><span>de {{ p.monto|pesos }}</span></div>
+  <div class="fz-tarjeta {{ 'rojo' if e.meses_atrasados|length > 1 }}"><small>Interés pendiente</small><b>{{ e.interes_debe|pesos }}</b><span>{{ e.meses_atrasados|length }} mes{{ 'es' if e.meses_atrasados|length != 1 }}</span></div>
+  <div class="fz-tarjeta verde"><small>Para liquidar hoy</small><b>{{ liq.total|pesos }}</b><span>{{ liq.capital|pesos }} capital + {{ liq.interes|pesos }} interés</span></div>
+  <div class="fz-tarjeta"><small>Próximo corte</small><b>{{ e.proximo_corte.strftime('%d/%m/%Y') }}</b><span>se suman {{ e.interes_proximo|pesos }}</span></div>
+  {% endif %}
+</section>
+
+{% if p.estado == 'activo' and not caja.cerrada %}
+<section class="res-bloque" id="pagar">
+  <h2>Registrar pago</h2>
+  <form method="post" action="/admin/caja/prestamos/{{ p.id }}/pagar" class="ad-form">
+    <label>Fecha del pago<input type="date" name="fecha" required min="{{ (p.pagos[-1].fecha if p.pagos else p.fecha).strftime('%Y-%m-%d') }}" max="{{ hoy }}" value="{{ hoy }}"></label>
+    <label>Meses de interés que paga<select name="meses">
+      <option value="0">Ninguno</option>
+      {% set ns = namespace(t=0) %}{% for m in por_pagar %}{% set ns.t = ns.t + m.debe %}
+      <option value="{{ loop.index }}" {{ 'selected' if loop.first }}>{{ loop.index }} mes{{ 'es' if loop.index > 1 }} · {{ ns.t|pesos }}{% if loop.last and loop.length > 1 %} (todos){% endif %}</option>{% endfor %}
+    </select></label>
+    <label>Abono a capital <small>(opcional)</small><input name="capital" inputmode="decimal" placeholder="0"></label>
+    <label>Forma de pago<select name="metodo">{% for k, n in metodos %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+    <label class="ancho">Nota <small>(opcional)</small><input name="nota" maxlength="250"></label>
+    <button class="btn-negro">REGISTRAR PAGO</button>
+  </form>
+  <p class="ad-ayuda">Los meses se cubren del más viejo al más nuevo. Para abonar a capital debe cubrir todos sus meses de interés. Las cantidades de la lista son para pagos de hoy; si cambias la fecha, el sistema recalcula al guardar.</p>
+  <form method="post" action="/admin/caja/prestamos/{{ p.id }}/liquidar" class="ad-form" style="margin-top:12px" onsubmit="return confirm('¿Registrar la liquidación completa del préstamo?')">
+    <label>Liquidar todo el día<input type="date" name="fecha" required min="{{ (p.pagos[-1].fecha if p.pagos else p.fecha).strftime('%Y-%m-%d') }}" max="{{ hoy }}" value="{{ hoy }}"></label>
+    <label>Forma de pago<select name="metodo">{% for k, n in metodos %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+    <button class="btn-negro">LIQUIDAR ({{ liq.total|pesos }} HOY)</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="res-bloque">
+  <h2>Meses de interés</h2>
+  <table class="ad-tabla">
+    <thead><tr><th>Mes</th><th>Periodo</th><th>Capital base</th><th>Interés</th><th>Pagado</th><th>Estado</th></tr></thead>
+    <tbody>
+    {% for m in e.meses %}
+    <tr><td>{{ m.numero }}</td><td>{{ m.inicio.strftime('%d/%m/%Y') }} al {{ m.fin.strftime('%d/%m/%Y') }}</td><td>{{ m.base|pesos }}</td><td>{{ m.interes|pesos }}</td><td>{{ m.pagado|pesos }}</td>
+      <td>{% if m.estado == 'pagado' %}<span class="tag gris">PAGADO</span>{% elif m.estado == 'parcial' %}<span class="tag">PARCIAL</span>{% else %}<span class="tag" style="background:#e22626">PENDIENTE</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="res-bloque">
+  <h2>Pagos</h2>
+  {% if p.pagos %}
+  <table class="ad-tabla">
+    <thead><tr><th>Fecha</th><th>Interés</th><th>Capital</th><th>Total</th><th>Forma</th><th>Nota</th><th></th></tr></thead>
+    <tbody>
+    {% for g in p.pagos|reverse %}
+    <tr><td>{{ g.fecha.strftime('%d/%m/%Y') }}</td><td>{{ g.interes|pesos }}</td><td>{{ g.capital|pesos }}</td><td><b>{{ g.total|pesos }}</b></td><td>{{ dict(metodos).get(g.metodo, g.metodo) }}</td><td>{{ g.nota }}</td>
+      <td>{% if loop.first and not caja.cerrada %}<form method="post" action="/admin/caja/prestamos/pagos/{{ g.id }}/borrar" onsubmit="return confirm('¿Borrar este pago de {{ g.total|pesos }}?')"><button class="mini rojo">Borrar</button></form>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="res-vacio">Todavía no hay pagos.</p>{% endif %}
+</section>
+
+<section class="res-bloque">
+  <h2>Nota</h2>
+  <form method="post" action="/admin/caja/prestamos/{{ p.id }}/nota" class="ad-form" style="display:flex;gap:8px">
+    <input name="nota" maxlength="250" value="{{ p.nota }}" style="flex:1"><button class="mini">Guardar</button>
+  </form>
+  {% if not p.pagos and not caja.cerrada %}
+  <form method="post" action="/admin/caja/prestamos/{{ p.id }}/borrar" onsubmit="return confirm('¿Borrar este préstamo? Úsalo solo si se capturó por error.')" style="margin-top:10px"><button class="mini rojo">Borrar préstamo (capturado por error)</button></form>
+  {% endif %}
+</section>
+{% endblock %}

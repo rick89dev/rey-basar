@@ -86,14 +86,26 @@ def _sincronizar(db, anio: int) -> CajaAnio | None:
     for uid in marcados - ya:
         db.add(SocioCaja(caja_id=caja.id, usuario_id=uid))
     for f in filas:
-        if f.usuario_id not in marcados and not f.depositos:
+        if f.usuario_id not in marcados and not f.depositos and not _tiene_prestamos(db, f):
             db.delete(f)
     db.commit()
     return caja
 
 
+def _tiene_prestamos(db, s: SocioCaja) -> bool:
+    from .db import PrestamoCaja
+    return bool(db.scalar(select(func.count(PrestamoCaja.id)).where(PrestamoCaja.socio_id == s.id)))
+
+
 def puede_dejar_caja(db, u: Usuario) -> bool:
-    """Un socio deja la caja solo si no tiene depósitos en una caja abierta (su ahorro no se borra)."""
+    """Un socio deja la caja solo si no tiene depósitos ni préstamos en una caja abierta."""
+    from .db import PrestamoCaja
+    con_prestamo = db.scalar(select(func.count(PrestamoCaja.id))
+                             .join(SocioCaja, SocioCaja.id == PrestamoCaja.socio_id)
+                             .join(CajaAnio, CajaAnio.id == SocioCaja.caja_id)
+                             .where(SocioCaja.usuario_id == u.id, CajaAnio.cerrada.is_(False)))
+    if con_prestamo:
+        return False
     con_dinero = db.scalar(select(func.count(DepositoCaja.id))
                            .join(SocioCaja, SocioCaja.id == DepositoCaja.socio_id)
                            .join(CajaAnio, CajaAnio.id == SocioCaja.caja_id)
@@ -177,7 +189,11 @@ def ver_socio(sid: int, request: Request, editar: str = "", ok: str = "", error:
     hoy = datetime.now()
     sugerida = hoy if hoy.year == caja.anio else datetime(caja.anio, 12, 31)
     futura = caja.anio > hoy.year  # aún no empieza: ya hay socios, pero los depósitos van desde enero
-    return render(request, "admin/caja_socio.html", s=s, caja=caja, total_socio=total_socio,
+    from .caja_prestamos import estado as estado_prestamo
+    from .db import PrestamoCaja
+    prestamos = [(p, estado_prestamo(p)) for p in db.scalars(
+        select(PrestamoCaja).where(PrestamoCaja.socio_id == s.id).order_by(PrestamoCaja.fecha.desc()))]
+    return render(request, "admin/caja_socio.html", s=s, caja=caja, prestamos=prestamos, total_socio=total_socio,
                   total_caja=total_caja, por_mes=por_mes, meses=MESES, dep=dep,
                   hoy=sugerida.strftime("%Y-%m-%d"), futura=futura, ok=ok, error=error)
 

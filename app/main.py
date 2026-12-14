@@ -721,6 +721,7 @@ from .seo import router as router_seo  # noqa: E402
 from .google_merchant import router as router_google_merchant  # noqa: E402
 from .configuracion import router as router_configuracion, router_sincronizar  # noqa: E402
 from .caja import router as router_caja  # noqa: E402
+from .caja_prestamos import router as router_caja_prestamos  # noqa: E402
 
 app.include_router(router_cuenta)
 app.include_router(router_checkout)
@@ -750,6 +751,7 @@ app.include_router(router_google_merchant)
 app.include_router(router_configuracion)
 app.include_router(router_sincronizar)
 app.include_router(router_caja)
+app.include_router(router_caja_prestamos)
 
 
 @app.on_event("startup")
