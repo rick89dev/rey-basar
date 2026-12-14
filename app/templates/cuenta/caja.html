@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block titulo %}Mi caja de ahorro · {{ M.nombre }}{% endblock %}
+{% block contenido %}
+<style>
+.cj-tabs{display:flex;gap:0;border-bottom:2px solid #000;margin:18px 0 20px}
+.cj-tabs a{padding:10px 22px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;text-decoration:none;color:#555;border:2px solid transparent;border-bottom:0;margin-bottom:-2px}
+.cj-tabs a.activa{color:#000;border-color:#000;background:#fff}
+.cj-tarjetas{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:18px}
+.cj-tarjeta{border:1px solid #ddd;border-top:4px solid #000;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.cj-tarjeta small{text-transform:uppercase;letter-spacing:.06em;font-weight:700;font-size:12px;color:#555}
+.cj-tarjeta b{font-size:24px}.cj-tarjeta span{color:#666;font-size:14px}
+.cj-tarjeta.verde{border-top-color:#1faa53}
+.cj-mov{list-style:none;padding:0;margin:0}.cj-mov li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #eee}
+.cj-mov small{color:#777}
+.cj-mes{display:flex;flex-wrap:wrap;gap:6px 14px;color:#555;font-size:14px;margin:0 0 16px}
+</style>
+<section class="cuenta">
+  <div class="migas"><a href="/cuenta">Mi cuenta</a> › Mi caja de ahorro</div>
+  <div class="cuenta-cab"><h1>Mi caja de ahorro{% if s %} {{ s.caja.anio }}{% endif %}</h1>
+    {% if socios|length > 1 %}<div>{% for x in socios %}<a href="/cuenta/caja?anio={{ x.caja.anio }}&tab={{ tab }}" class="{{ 'btn-negro' if x.id == s.id else 'btn-negro-borde' }}">{{ x.caja.anio }}</a>{% endfor %}</div>{% endif %}</div>
+  {% if not s %}
+  <p>Todavía no estás inscrito en la caja de ahorro. Si quieres participar, pregúntanos por WhatsApp.</p>
+  {% else %}
+  <nav class="cj-tabs">
+    <a href="/cuenta/caja?anio={{ s.caja.anio }}&tab=ahorros" class="{{ 'activa' if tab == 'ahorros' }}">Ahorros</a>
+    <a href="/cuenta/caja?anio={{ s.caja.anio }}&tab=prestamos" class="{{ 'activa' if tab == 'prestamos' }}">Préstamos</a>
+  </nav>
+
+  {% if tab == 'ahorros' %}
+  <div class="cj-tarjetas">
+    <div class="cj-tarjeta"><small>Llevas ahorrado</small><b>{{ ahorrado|pesos }}</b><span>{{ s.depositos|length }} depósito{{ 's' if s.depositos|length != 1 }} · caja de enero a diciembre {{ s.caja.anio }}</span></div>
+    {% if reparto %}<div class="cj-tarjeta verde"><small>Entrega de diciembre</small><b>{{ reparto.total|pesos }}</b><span>{{ reparto.ahorro|pesos }} de ahorro + {{ reparto.interes|pesos }} de intereses</span></div>{% endif %}
+  </div>
+  {% if s.depositos %}<p class="cj-mes">{% for t in por_mes %}{% if t %}<span><b>{{ meses[loop.index0] }}</b> {{ t|pesos }}</span>{% endif %}{% endfor %}</p>{% endif %}
+  <h2 class="fila-t"><span>Historial de mis depósitos</span></h2>
+  {% if s.depositos %}
+  <ul class="cj-mov">{% for d in s.depositos|reverse %}<li><span>{{ d.fecha.strftime('%d/%m/%Y') }}{% if d.nota %} <small>· {{ d.nota }}</small>{% endif %}</span><b>{{ d.monto|pesos }}</b></li>{% endfor %}</ul>
+  {% else %}<p>Aún no tienes depósitos registrados.</p>{% endif %}
+  <p style="color:#777;font-size:14px;margin-top:14px">El ahorro es forzoso: se entrega en diciembre junto con tu parte de los intereses de los préstamos, en proporción a lo que ahorraste.</p>
+
+  {% else %}
+  <div class="cj-tarjetas">
+    <div class="cj-tarjeta verde"><small>Dinero disponible para préstamos</small><b>{{ disponible|pesos }}</b><span>en la caja {{ s.caja.anio }}</span></div>
+  </div>
+  <h2 class="fila-t"><span>Mis préstamos</span></h2>
+  {% if prestamos %}
+  <ul class="lista-pedidos">
+    {% for p, e in prestamos %}
+    <li><a href="/cuenta/caja/prestamos/{{ p.id }}">
+      <b>{{ p.folio }}</b><span>{{ p.fecha.strftime('%d/%m/%Y') }} · {{ p.monto|pesos }} al {{ '%g'|format(p.tasa) }}% mensual</span>
+      {% if p.estado == 'pagado' %}<span class="estado entregado">Pagado</span><b>{{ p.monto|pesos }}</b>
+      {% else %}<span class="estado {{ 'cancelado' if e.meses_atrasados|length > 1 else 'confirmado' }}">{{ 'Atrasado' if e.meses_atrasados|length > 1 else 'Al corriente' }}</span><b>Debes {{ e.debe_hoy|pesos }}</b>{% endif %}</a></li>
+    {% endfor %}
+  </ul>
+  <p style="color:#777;font-size:14px">Da clic en un préstamo para ver su historial: cada mes de interés y cada pago.</p>
+  {% else %}<p>No tienes préstamos.</p>{% endif %}
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

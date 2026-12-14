@@ -108,7 +108,9 @@ def mi_cuenta(request: Request, ok: int = 0, u: Usuario = Depends(requiere_usuar
     pedidos = list(db.scalars(select(Pedido).options(selectinload(Pedido.items))
                               .where(Pedido.usuario_id == u.id).order_by(Pedido.id.desc())))
     from .apartados import apartados_de
-    return render(request, "cuenta/mi_cuenta.html", u=u, pedidos=pedidos, apartados=apartados_de(db, u), ok=ok)
+    from .caja_cuenta import es_socio
+    return render(request, "cuenta/mi_cuenta.html", u=u, pedidos=pedidos, apartados=apartados_de(db, u), ok=ok,
+                  socio_caja=es_socio(db, u))
 
 
 @router.post("/cuenta")
