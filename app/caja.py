@@ -46,16 +46,6 @@ def _caja(db, anio: int) -> CajaAnio | None:
     return db.scalar(select(CajaAnio).where(CajaAnio.anio == anio))
 
 
-def _caja_o_crear(db, anio: int) -> CajaAnio:
-    """La caja de un año existe en cuanto se le agrega el primer socio o se le pone fecha de entrega."""
-    caja = _caja(db, anio)
-    if caja is None:
-        caja = CajaAnio(anio=anio)
-        db.add(caja)
-        db.flush()
-    return caja
-
-
 def _fecha(valor: str) -> datetime | None:
     try:
         return datetime.strptime((valor or "").strip()[:10], "%Y-%m-%d")
@@ -165,16 +155,6 @@ def socios(request: Request, anio: str = "", ok: str = "", error: str = "",
         total = dinero(sum(por_socio.values()) or 0)
     return render(request, "admin/caja_socios.html", anio=a, anios=_anios(db), caja=caja, socios=lista,
                   por_socio=por_socio, total=total, ok=ok, error=error)
-
-
-@router.post("/{anio}/entrega")
-def cambiar_entrega(anio: int, fecha_entrega: str = Form(""),
-                    yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
-    caja = _caja_o_crear(db, anio)
-    if not caja.cerrada:
-        caja.fecha_entrega = _fecha(fecha_entrega)
-    db.commit()
-    return _volver("/admin/caja/socios", anio=anio, ok="entrega")
 
 
 @router.get("/socios/{sid}", response_class=HTMLResponse)

@@ -4,15 +4,12 @@
   <form method="get" style="margin:0"><select name="anio" onchange="this.form.submit()" aria-label="Año" style="padding:8px 10px;font-size:14px;border:1px solid #adadad;border-radius:0;background:#fff">
     {% for x in anios %}<option value="{{ x }}" {{ 'selected' if x == anio }}>Caja {{ x }}</option>{% endfor %}
   </select></form></div>
-{% if ok == 'entrega' %}<p class="ok">Fecha de entrega guardada ✓</p>{% endif %}
 {% if error == 'cerrada' %}<p class="error">La caja de {{ anio }} ya está cerrada: no acepta cambios.</p>
 {% elif error %}<p class="error">{{ error }}</p>{% endif %}
 <p class="ad-ayuda">Una caja por año, de enero a diciembre. Los socios depositan lo que quieren y pueden; el ahorro es <b>forzoso</b>: nadie retira antes de la entrega de diciembre. Solo los socios pueden pedir préstamos.<br>Para agregar o quitar socios, marca <b>Caja de ahorro</b> en <a href="/admin/usuarios">Usuarios › Clientes</a>.</p>
 
 <section class="finanzas finanzas-res">
   <div class="fz-tarjeta"><small>Total ahorrado</small><b>{{ total|pesos }}</b><span>{{ socios|length }} socio{{ 's' if socios|length != 1 }} · enero a diciembre {{ anio }}</span></div>
-  <div class="fz-tarjeta"><small>Entrega del ahorro</small><b>{{ caja.fecha_entrega.strftime('%d/%m/%Y') if caja and caja.fecha_entrega else 'Por definir' }}</b>
-    {% if caja and caja.cerrada %}<span>Caja cerrada</span>{% else %}<form method="post" action="/admin/caja/{{ anio }}/entrega" style="display:flex;gap:6px;margin-top:6px"><input type="date" name="fecha_entrega" min="{{ anio }}-01-01" max="{{ anio }}-12-31" value="{{ caja.fecha_entrega.strftime('%Y-%m-%d') if caja and caja.fecha_entrega else '' }}"><button class="mini">Cambiar</button></form>{% endif %}</div>
 </section>
 
 <section class="res-bloque">
