@@ -1,0 +1,59 @@
+{% extends "admin/base.html" %}
+{% block contenido %}
+<div class="res-cab"><h1>Caja de ahorro {{ anio }} · Cierre del año</h1>
+  <form method="get" style="margin:0"><select name="anio" onchange="this.form.submit()" aria-label="Año" style="padding:8px 10px;font-size:14px;border:1px solid #adadad;border-radius:0;background:#fff">
+    {% for x in anios %}<option value="{{ x }}" {{ 'selected' if x == anio }}>Caja {{ x }}</option>{% endfor %}
+  </select></form></div>
+{% if ok == 'cerrada' %}<p class="ok">Caja {{ anio }} cerrada ✓ El reparto quedó guardado.</p>
+{% elif ok == 'reabierta' %}<p class="ok">Caja {{ anio }} reabierta: ya acepta cambios otra vez.</p>{% endif %}
+{% if error == 'activos' %}<p class="error">No se puede cerrar: hay préstamos sin liquidar.</p>{% endif %}
+<p class="ad-ayuda">En diciembre cada socio recibe <b>su ahorro + su parte de los intereses</b> cobrados por préstamos. La parte es proporcional a lo que ahorró: quien tiene el 25 % del ahorro recibe el 25 % de los intereses. Se calcula para todos a la vez y cuadra al centavo.</p>
+
+{% if not caja %}
+<p class="res-vacio">La caja de {{ anio }} todavía no tiene socios.</p>
+{% else %}
+<section class="finanzas finanzas-res">
+  <div class="fz-tarjeta"><small>Ahorro de los socios</small><b>{{ totales.ahorro|pesos }}</b></div>
+  <div class="fz-tarjeta"><small>Intereses a repartir</small><b>{{ totales.interes|pesos }}</b></div>
+  <div class="fz-tarjeta verde"><small>Total a entregar</small><b>{{ totales.total|pesos }}</b><span>{{ filas|length }} socio{{ 's' if filas|length != 1 }}</span></div>
+  {% if caja.cerrada %}<div class="fz-tarjeta"><small>Estado</small><b>Cerrada</b><span>el {{ caja.fecha_cierre.strftime('%d/%m/%Y') if caja.fecha_cierre }}</span></div>{% endif %}
+</section>
+
+{% if activos %}
+<section class="res-bloque">
+  <h2>Préstamos sin liquidar ({{ activos|length }})</h2>
+  <p class="error" style="margin-top:0">Para cerrar la caja todos los préstamos deben estar pagados. Sus intereses pendientes tampoco entran al reparto hasta que se cobren.</p>
+  <ul class="vf-lista">
+    {% for p, e in activos %}
+    <li class="vf"><div class="vf-info"><a href="/admin/caja/prestamos/{{ p.id }}"><b>{{ p.folio }}</b></a> · {{ p.socio.usuario.nombre }}</div><div class="vf-num"><b>Debe {{ e.debe_hoy|pesos }}</b></div></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="res-bloque">
+  <h2>{{ 'Reparto guardado' if caja.cerrada else 'Vista previa del reparto' }}</h2>
+  {% if filas %}
+  <table class="ad-tabla">
+    <thead><tr><th>Socio</th><th>Ahorro</th><th>% del ahorro</th><th>Intereses</th><th>Total a entregar</th></tr></thead>
+    <tbody>
+    {% for f in filas %}
+    <tr><td><a href="/admin/caja/socios/{{ f.socio.id }}">{{ f.socio.usuario.nombre }}</a></td><td>{{ f.ahorro|pesos }}</td><td>{{ '%.2f'|format(f.porcentaje) }}%</td><td>{{ f.interes|pesos }}</td><td><b>{{ f.total|pesos }}</b></td></tr>
+    {% endfor %}
+    <tr><td><b>Total</b></td><td><b>{{ totales.ahorro|pesos }}</b></td><td></td><td><b>{{ totales.interes|pesos }}</b></td><td><b>{{ totales.total|pesos }}</b></td></tr>
+    </tbody>
+  </table>
+  {% else %}<p class="res-vacio">Sin socios.</p>{% endif %}
+</section>
+
+<section class="res-bloque">
+  {% if caja.cerrada %}
+  <p class="ad-ayuda">La caja está cerrada: no acepta depósitos, préstamos ni pagos. Si la cerraste por error, puedes reabrirla (se borra el reparto guardado y se vuelve a calcular al cerrar).</p>
+  <form method="post" action="/admin/caja/cierre/{{ anio }}/reabrir" onsubmit="return confirm('¿Reabrir la caja {{ anio }}?')"><button class="mini rojo">Reabrir caja {{ anio }}</button></form>
+  {% elif not activos %}
+  <p class="ad-ayuda">Al cerrar, este reparto queda guardado tal cual y la caja ya no acepta movimientos.</p>
+  <form method="post" action="/admin/caja/cierre/{{ anio }}/cerrar" onsubmit="return confirm('¿Cerrar la caja {{ anio }} y guardar el reparto de {{ totales.total|pesos }}?')"><button class="btn-negro">CERRAR CAJA {{ anio }}</button></form>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

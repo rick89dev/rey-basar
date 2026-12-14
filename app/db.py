@@ -1036,6 +1036,7 @@ class CajaAnio(Base):
     anio: Mapped[int] = mapped_column(Integer, unique=True, index=True)
     fecha_entrega: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # cuándo se entrega el ahorro
     cerrada: Mapped[bool] = mapped_column(Boolean, default=False)
+    fecha_cierre: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     nota: Mapped[str] = mapped_column(String(250), default="")
     creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
@@ -1120,3 +1121,19 @@ class PagoPrestamo(Base):
     @property
     def total(self):
         return dinero((self.interes or 0) + (self.capital or 0))
+
+
+class RepartoCaja(Base):
+    """Cierre de la caja: lo que se entrega a cada socio (su ahorro + su parte de los intereses).
+    Se guarda al cerrar para que el reparto quede fijo aunque después cambie algo."""
+    __tablename__ = "caja_repartos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    caja_id: Mapped[int] = mapped_column(ForeignKey("caja_anios.id"), index=True)
+    socio_id: Mapped[int] = mapped_column(ForeignKey("caja_socios.id"), index=True)
+    ahorro: Mapped[int] = mapped_column(Dinero, default=0)
+    porcentaje: Mapped[float] = mapped_column(Float, default=0.0)
+    interes: Mapped[int] = mapped_column(Dinero, default=0)
+    total: Mapped[int] = mapped_column(Dinero, default=0)
+
+    socio: Mapped[SocioCaja] = relationship()

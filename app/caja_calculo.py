@@ -145,3 +145,27 @@ def cotizar_liquidacion(monto: float, tasa: float, inicio: date, pagos: list[Pag
     capital = e.capital_pendiente
     interes = r2(sum(m.debe for m in meses_por_pagar(monto, tasa, inicio, pagos, dia, capital)))
     return {"capital": capital, "interes": interes, "total": r2(capital + interes)}
+
+
+def repartir(ahorros: dict, bolsa: float) -> dict:
+    """Reparte la bolsa de intereses en proporción a lo ahorrado, en centavos exactos.
+
+    Método del residuo mayor: cada quien recibe su parte redondeada hacia abajo y los centavos que
+    sobran van a los residuos más grandes. Así las partes suman exactamente la bolsa. Se calcula para
+    todos a la vez (repartir uno por uno cambiaba las partes de los demás, error de winclub).
+    Devuelve {clave: (porcentaje, parte)}."""
+    saldos = {k: max(0.0, float(v)) for k, v in ahorros.items()}
+    total = sum(saldos.values())
+    centavos = max(0, int(round(bolsa * 100)))
+    res, residuos, asignado = {}, [], 0
+    for orden, (k, v) in enumerate(saldos.items()):
+        frac = v / total if total > 0 else 0.0
+        exacto = centavos * frac
+        piso = int(exacto)
+        res[k] = [frac * 100, piso]
+        asignado += piso
+        if v > 0:
+            residuos.append((-(exacto - piso), orden, k))
+    for _, _, k in sorted(residuos)[:centavos - asignado]:
+        res[k][1] += 1
+    return {k: (pct, c / 100) for k, (pct, c) in res.items()}
