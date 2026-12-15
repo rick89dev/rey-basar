@@ -1,25 +1,61 @@
 {% extends "vendedor/base.html" %}
 {% block contenido %}
-{% if request.query_params.get('ok') == 'gasto' %}<p class="ok">Gasto registrado ✓ Ya cuenta en tu inversión.</p>{% endif %}
 <div class="res-cab">
   <h1>Hola, {{ v.nombre }}</h1>
-  <div class="res-acciones"><a href="/vendedor/nuevo" class="btn-negro">+ NUEVO PRODUCTO</a><a href="#nuevo-gasto" class="btn-negro-borde" onclick="document.getElementById('nuevo-gasto').open=true">+ GASTO</a><a href="/vendedor/gastos" class="btn-negro-borde">MIS GASTOS</a></div>
+  <div class="res-acciones"><a href="/vendedor/nuevo" class="btn-negro">+ NUEVO PRODUCTO</a></div>
 </div>
-<p class="ad-ayuda">Aquí ves <b>solo tus productos y tus cuentas</b> en Rey Basar. Tu comisión: <b>{{ v.comision_texto }}</b>. Sube tus productos con <b>+ NUEVO PRODUCTO</b>: se publican en la tienda en cuanto los guardas.</p>
+<p class="ad-ayuda">De cada pieza que vendes te quedas con <b>el 90% de la ganancia</b> (precio − lo que costó). Lo demás se lo entregas a Rey Basar.</p>
 
-{% if proveedores or lotes %}
-<form method="get" class="ad-filtros" style="margin:0 0 12px">{% set sel = '' %}{% include "admin/_filtro_lotes.html" %}<noscript><button class="mini">Ver</button></noscript>{% if prov or lt %}<a href="/vendedor" class="mini-link">ver todo</a>{% endif %}</form>
-{% if lt %}<p class="ad-ayuda">Solo cuentas del lote <b>{{ lt.nombre }}</b>. <a href="/vendedor/lotes/{{ lt.id }}">Ficha del lote</a></p>{% elif prov %}<p class="ad-ayuda">Solo cuentas del proveedor <b>{{ prov.nombre }}</b>.</p>{% endif %}
+{# Cuenta con Rey Basar: misma lógica que la ficha del admin (cuentas_vendedoras.cuenta) #}
+<section class="balance-grande {{ 'rojo' if k.saldo > 0 else 'verde' }}">
+  {% if k.saldo > 0 %}
+  <small>Le debes a Rey Basar</small>
+  <b>{{ k.saldo|pesos }}</b>
+  <p>Cobraste {{ k.cobrado|pesos }} − tu ganancia {{ k.su_parte|pesos }}{% if k.entregado %} − ya entregaste {{ k.entregado|pesos }}{% endif %}.</p>
+  {% elif k.saldo < 0 %}
+  <small>Rey Basar te debe</small>
+  <b>{{ (k.saldo|abs)|pesos }}</b>
+  <p>Es tu ganancia de ventas que cobró Rey Basar.</p>
+  {% else %}
+  <small>Le debes a Rey Basar</small>
+  <b>$0</b>
+  <p>{{ 'Estás al corriente. ¡Gracias!' if k.filas else 'Todavía no tienes ventas.' }}</p>
+  {% endif %}
+</section>
+
+<section class="finanzas finanzas-res">
+  <a class="fz-tarjeta verde" href="/vendedor/ordenes/comisiones"><small>Tu ganancia</small><b>{{ k.su_parte|pesos }}</b><span>por {{ k.piezas }} pieza(s) vendida(s) · ver detalle ›</span></a>
+  <div class="fz-tarjeta"><small>Cobraste</small><b>{{ k.cobrado|pesos }}</b><span>lo que te pagaron los clientes{% if k.rb_cobro %} · Rey Basar cobró {{ k.rb_cobro|pesos }}{% endif %}</span></div>
+  <div class="fz-tarjeta"><small>Ya entregaste</small><b>{{ k.entregado|pesos }}</b><span>{{ k.entregas|length }} entrega(s) a Rey Basar</span></div>
+</section>
+
+{% if k.entregas %}
+<section class="res-bloque">
+  <h2>Lo que has entregado <span class="contador">{{ k.entregas|length }}</span></h2>
+  <ul class="vf-lista">
+    {% for e in k.entregas %}
+    <li class="vf"><div class="vf-info"><b>{{ e.fecha.strftime('%d/%m/%Y') }}</b>{% if e.nota %}<br><small>{{ e.nota }}</small>{% endif %}</div>
+      <div class="vf-num"><b>{{ e.monto|pesos }}</b></div></li>
+    {% endfor %}
+  </ul>
+</section>
 {% endif %}
-{% include "vendedor/_balance.html" %}
 
-<details class="res-bloque gasto-rapido" id="nuevo-gasto">
-  <summary><b>+ Registrar un gasto</b> <small>transporte, empaque, comisión a Rey Basar…</small></summary>
-  {% with g=none, volver='resumen', accion='/vendedor/gastos' %}{% include "admin/_form_gasto.html" %}{% endwith %}
-</details>
-
-{% include "vendedor/_finanzas.html" %}
-{% with B='/vendedor' %}{% include "admin/_por_lote.html" %}{% endwith %}
+<section class="res-bloque">
+  <h2>Mis ventas <span class="contador">{{ k.filas|length }}</span></h2>
+  {% if k.filas %}
+  <div style="overflow-x:auto"><table class="ad-tabla">
+    <thead><tr><th>Fecha</th><th>Producto</th><th>Piezas</th><th>Precio</th><th>Quién cobró</th><th>Tu ganancia</th><th>Debes</th></tr></thead>
+    <tbody>
+    {% for f in k.filas %}{% set x = f.venta %}
+    <tr><td>{{ x.fecha.strftime('%d/%m/%Y') }}</td><td>{{ x.nombre }}<br><small>{{ x.sku }}{% if x.cantidad < 0 %} · DEVOLUCIÓN{% endif %}</small></td>
+      <td>{{ x.cantidad }}</td><td>{{ x.total|pesos }}</td><td>{{ 'Tú' if f.cobro_ella else 'Rey Basar' }}</td>
+      <td>{{ f.parte|pesos }}</td><td>{% if f.debe < 0 %}<small>te debe RB</small> {{ (f.debe|abs)|pesos }}{% else %}<b>{{ f.debe|pesos }}</b>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="res-vacio">Todavía no tienes ventas.</p>{% endif %}
+</section>
 
 <div class="res-cab" style="margin-top:20px"><h2 style="margin:0">Mi catálogo</h2><div class="res-acciones"><a href="/vendedor/catalogo" class="btn-negro-borde">VER CATÁLOGO ({{ r.productos|length }})</a></div></div>
 {% endblock %}

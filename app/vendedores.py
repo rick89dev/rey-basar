@@ -355,7 +355,8 @@ def panel(request: Request, estado: str = "", proveedor: str = "", lote: str = "
         prov = lt.proveedor
     lotes = lotes_de(db, v.id, prov.id if prov else None)
     r = _resumen(db, v, prov.id if prov else None, lt.id if lt else None)
-    return render(request, "vendedor/panel.html", v=v, r=r, prov=prov, lt=lt, lotes=lotes,
+    from .cuentas_vendedoras import cuenta
+    return render(request, "vendedor/panel.html", v=v, r=r, prov=prov, lt=lt, lotes=lotes, k=cuenta(db, v),
                   proveedores=proveedores_de_dueno(db, v.id), por_lote=tabla(db, [lt] if lt else lotes),
                   cats=CATEGORIAS_GASTO_VENDEDOR, hoy=datetime.now().strftime("%Y-%m-%d"))
 
