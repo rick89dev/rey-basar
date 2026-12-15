@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block titulo %}Caja de ahorro · {{ M.nombre }}{% endblock %}
-{% block meta %}Caja de ahorro Rey Basar: ahorra de enero a diciembre, recibe tu ahorro más intereses en diciembre y pide préstamos como socio.{% endblock %}
+{% block meta %}Caja de ahorro Rey Basar: ahorra todo el año, recibe tu ahorro más intereses en diciembre y pide préstamos como socio.{% endblock %}
 {% block contenido %}
 <style>
 .cja{--o:#f2b630;--o2:#d99a12;--n:#111;--wa:#11823f;--r:#c62828;--b:#e5e7eb;color:#1f2937;font-size:16px;line-height:1.55}
@@ -91,7 +91,7 @@
     <div class="cja-ico">🐷</div>
     <small>Caja de ahorro {{ M.nombre }}</small>
     <h1>Ahorra todo el año,<br><span>recibe más en diciembre</span></h1>
-    <p>Guarda lo que puedas de enero a diciembre. En diciembre te entregamos tu ahorro <b>más tu parte de los intereses</b> de los préstamos.</p>
+    <p>Guarda lo que puedas durante todo el año. En diciembre te entregamos tu ahorro <b>más tu parte de los intereses</b> de los préstamos.</p>
     <div class="cja-btns">
       <a class="cja-btn cja-btn-wa" href="https://wa.me/{{ cfg.WHATSAPP }}?text={{ 'Hola, quiero información de la caja de ahorro'|urlencode }}" target="_blank" rel="noopener">Quiero ser socio</a>
       <a class="cja-btn cja-btn-l" href="{{ ir_ahorros }}">Ver mi caja</a>
@@ -100,7 +100,7 @@
 
   <div class="cja-wrap">
     <div class="cja-chips">
-      <div class="cja-chip"><b>Ene – Dic</b><span>dura un año</span></div>
+      <div class="cja-chip"><b>Dic – Dic</b><span>arranca en diciembre</span></div>
       <div class="cja-chip"><b>Sin mínimo</b><span>ahorra lo que puedas</span></div>
       <div class="cja-chip"><b>10 %</b><span>interés mensual en préstamos</span></div>
       <div class="cja-chip"><b>Diciembre</b><span>entrega en la 2.ª quincena</span></div>
@@ -121,7 +121,7 @@
       <h2>Tu año en la caja</h2>
       <p class="cja-sub">Las fechas que debes tener en mente.</p>
       <div class="cja-linea">
-        <div class="cja-hito"><b>Enero</b><span>Arranca la caja del año.</span></div>
+        <div class="cja-hito"><b>Diciembre</b><span>Arranca la caja: ya puedes depositar para el año que viene.</span></div>
         <div class="cja-hito"><b>Todo el año</b><span>Depositas y puedes pedir préstamos.</span></div>
         <div class="cja-hito"><b>10 de diciembre</b><span>Último día para liquidar préstamos.</span></div>
         <div class="cja-hito fin"><b>2.ª quincena de diciembre</b><span>¡Entrega de ahorros + intereses!</span></div>
@@ -174,12 +174,12 @@
     <section class="cja-sec cja-tyc">
       <h2>Términos y condiciones</h2>
       <p class="cja-sub">Toca cada punto para leerlo.</p>
-      <details><summary>Participación</summary><p>Hay una caja por año, de enero a diciembre. La participación es voluntaria y solo pueden participar personas con cuenta en Rey Basar. Rey Basar decide a quién acepta como socio.</p></details>
+      <details><summary>Participación</summary><p>Hay una caja por año: arranca en diciembre del año anterior y termina con la entrega de diciembre. La caja 2027 arrancó el 15 de diciembre de 2026. La participación es voluntaria y solo pueden participar personas con cuenta en Rey Basar. Rey Basar decide a quién acepta como socio.</p></details>
       <details><summary>Registros oficiales</summary><p>Las cantidades que cuentan son las que Rey Basar registra. Si ves un error en tus depósitos o pagos, avísanos por <a href="https://wa.me/{{ cfg.WHATSAPP }}" target="_blank" rel="noopener">WhatsApp</a> lo antes posible.</p></details>
       <details><summary>Privacidad</summary><p>Cada socio ve solo su propia información. Nadie puede ver el ahorro ni los préstamos de otros socios; solo se muestran totales de la caja, como el dinero disponible para préstamos.</p></details>
       <details><summary>Retiros</summary><p>El ahorro es forzoso y no se puede retirar antes de la entrega de la segunda quincena de diciembre, por ningún motivo.</p></details>
       <details><summary>Préstamos y fecha límite</summary><p>Cada mes se paga el interés o se liquida el préstamo completo; no se aceptan pagos parciales. Todos los préstamos deben quedar liquidados a más tardar el 10 de diciembre.</p></details>
-      <details><summary>Cambios a las reglas</summary><p>Rey Basar puede cambiar estas reglas para la caja del año siguiente, avisando antes de que empiece en enero.</p></details>
+      <details><summary>Cambios a las reglas</summary><p>Rey Basar puede cambiar estas reglas para la caja del año siguiente, avisando antes de que empiece.</p></details>
     </section>
 
     <section class="cja-fin">

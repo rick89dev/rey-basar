@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from .caja import MESES
+from .caja import indice_mes, meses_caja
 from .caja_prestamos import estado, liquidacion, resumen_caja
 from .cuenta import requiere_usuario
 from .db import CajaAnio, PrestamoCaja, RepartoCaja, SocioCaja, Usuario, dinero
@@ -44,15 +44,16 @@ def contexto_caja(db, u: Usuario, anio: str = "") -> dict:
         return {"s": None, "socios": []}
     s = next((x for x in socios if str(x.caja.anio) == anio), socios[0])
     ahorrado = dinero(sum(d.monto for d in s.depositos) or 0)
-    por_mes = [0] * 12
+    por_mes = [0] * 13
     for d in s.depositos:
-        por_mes[d.fecha.month - 1] = dinero(por_mes[d.fecha.month - 1] + d.monto)
+        i = indice_mes(s.caja.anio, d.fecha)
+        por_mes[i] = dinero(por_mes[i] + d.monto)
     prestamos = [(p, estado(p)) for p in db.scalars(
         select(PrestamoCaja).options(selectinload(PrestamoCaja.pagos))
         .where(PrestamoCaja.socio_id == s.id).order_by(PrestamoCaja.fecha.desc()))]
     reparto = db.scalar(select(RepartoCaja).where(RepartoCaja.caja_id == s.caja_id, RepartoCaja.socio_id == s.id)) \
         if s.caja.cerrada else None
-    return {"s": s, "socios": socios, "ahorrado": ahorrado, "por_mes": por_mes, "meses": MESES,
+    return {"s": s, "socios": socios, "ahorrado": ahorrado, "por_mes": por_mes, "meses": meses_caja(s.caja.anio),
             "prestamos": prestamos, "reparto": reparto, "disponible": resumen_caja(db, s.caja)["disponible"]}
 
 

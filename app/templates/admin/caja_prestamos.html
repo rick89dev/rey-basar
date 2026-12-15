@@ -25,7 +25,7 @@
 </section>
 
 {% if futura %}
-<p class="ad-ayuda">La caja {{ anio }} empieza el 1 de enero de {{ anio }}: desde ese día podrás registrar préstamos.</p>
+<p class="ad-ayuda">La caja {{ anio }} empieza el 1 de diciembre de {{ anio - 1 }}: desde ese día podrás registrar préstamos.</p>
 {% elif not caja.cerrada and socios %}
 <section class="res-bloque">
   <h2>Nuevo préstamo</h2>
@@ -34,7 +34,7 @@
     <label>Socio<select name="socio_id" required><option value="">Elige al socio</option>{% for s in socios %}<option value="{{ s.id }}">{{ s.usuario.nombre }}</option>{% endfor %}</select></label>
     <label>Monto<input name="monto" required inputmode="decimal" placeholder="Ej. 5000"></label>
     <label>Interés mensual (%)<input name="tasa" required inputmode="decimal" value="10"></label>
-    <label>Fecha en que se entregó<input type="date" name="fecha" required min="{{ anio }}-01-01" max="{{ hoy }}" value="{{ hoy }}"></label>
+    <label>Fecha en que se entregó<input type="date" name="fecha" required min="{{ anio - 1 }}-12-01" max="{{ hoy }}" value="{{ hoy }}"></label>
     <label class="ancho">Nota <small>(opcional)</small><input name="nota" maxlength="250"></label>
     <button class="btn-negro">REGISTRAR PRÉSTAMO</button>
   </form>

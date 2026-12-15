@@ -6,10 +6,10 @@
   </select></form></div>
 {% if error == 'cerrada' %}<p class="error">La caja de {{ anio }} ya está cerrada: no acepta cambios.</p>
 {% elif error %}<p class="error">{{ error }}</p>{% endif %}
-<p class="ad-ayuda">Una caja por año, de enero a diciembre. Los socios depositan lo que quieren y pueden; el ahorro es <b>forzoso</b>: nadie retira antes de la entrega de diciembre. Solo los socios pueden pedir préstamos.<br>Para agregar o quitar socios, marca <b>Caja de ahorro</b> en <a href="/admin/usuarios">Usuarios › Clientes</a>.</p>
+<p class="ad-ayuda">Una caja por año: arranca el 1 de diciembre del año anterior y termina con la entrega de diciembre. Los socios depositan lo que quieren y pueden; el ahorro es <b>forzoso</b>: nadie retira antes de la entrega de diciembre. Solo los socios pueden pedir préstamos.<br>Para agregar o quitar socios, marca <b>Caja de ahorro</b> en <a href="/admin/usuarios">Usuarios › Clientes</a>.</p>
 
 <section class="finanzas finanzas-res">
-  <div class="fz-tarjeta"><small>Total ahorrado</small><b>{{ total|pesos }}</b><span>{{ socios|length }} socio{{ 's' if socios|length != 1 }} · enero a diciembre {{ anio }}</span></div>
+  <div class="fz-tarjeta"><small>Total ahorrado</small><b>{{ total|pesos }}</b><span>{{ socios|length }} socio{{ 's' if socios|length != 1 }} · dic {{ anio - 1 }} a dic {{ anio }}</span></div>
 </section>
 
 <section class="res-bloque">

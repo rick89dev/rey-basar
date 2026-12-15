@@ -1,6 +1,7 @@
 """Admin › Caja de ahorro (parte 1: socios y ahorros).
 
-Una caja por año, de enero a diciembre. Los socios depositan lo que quieren y pueden; el ahorro es
+Una caja por año: la caja del año N acepta movimientos desde el 1 de diciembre del año N-1
+(arranca antes de enero) hasta el 31 de diciembre del año N. Los socios depositan lo que quieren y pueden; el ahorro es
 forzoso: no hay retiros, el dinero sale solo en la entrega de diciembre (parte 3). Los préstamos
 (parte 2) solo se dan a socios y salen del dinero de la caja.
 
@@ -8,7 +9,7 @@ Quién es socio se decide en Admin › Usuarios › Clientes (casilla "Caja de a
 cuenta): los marcados aparecen solos en la caja del año. Solo el admin maneja la caja. Cada socio verá
 únicamente su propio ahorro (parte 4)."""
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -22,6 +23,32 @@ from .web import get_db, render
 router = APIRouter(prefix="/admin/caja")
 
 MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
+
+
+def inicio_caja(anio: int) -> datetime:
+    """La caja del año N arranca el 1 de diciembre del año anterior (decisión del 15-dic-2026)."""
+    return datetime(anio - 1, 12, 1)
+
+
+def fin_caja(anio: int) -> datetime:
+    return datetime(anio, 12, 31)
+
+
+def en_caja(anio: int, fecha: datetime) -> bool:
+    return inicio_caja(anio) <= fecha < fin_caja(anio) + timedelta(days=1)
+
+
+def texto_periodo(anio: int) -> str:
+    return f"del 1 de diciembre de {anio - 1} al 31 de diciembre de {anio}"
+
+
+def meses_caja(anio: int) -> list[str]:
+    """13 columnas: diciembre del año anterior y luego enero a diciembre."""
+    return [f"Dic {str(anio - 1)[2:]}"] + MESES
+
+
+def indice_mes(anio: int, fecha: datetime) -> int:
+    return 0 if fecha.year < anio else fecha.month
 
 
 # ---------------------------------------------------------------- ayudas
@@ -140,8 +167,8 @@ def _validar_deposito(caja: CajaAnio, monto, fecha: datetime | None) -> str:
         return "Escribe un monto mayor a cero."
     if fecha is None:
         return "Escribe la fecha en que el socio entregó el dinero."
-    if fecha.year != caja.anio:
-        return f"La fecha debe ser del {caja.anio}: cada depósito va en la caja de su año."
+    if not en_caja(caja.anio, fecha):
+        return f"La fecha debe estar {texto_periodo(caja.anio)}: cada depósito va en la caja de su año."
     if fecha.date() > datetime.now().date():
         return "La fecha no puede ser futura."
     return ""
@@ -178,23 +205,24 @@ def ver_socio(sid: int, request: Request, editar: str = "", ok: str = "", error:
     caja = s.caja
     total_socio = dinero(sum(d.monto for d in s.depositos) or 0)
     total_caja = total_ahorrado(db, caja)
-    por_mes = [0] * 12
+    por_mes = [0] * 13
     for d in s.depositos:
-        por_mes[d.fecha.month - 1] = dinero(por_mes[d.fecha.month - 1] + d.monto)
+        i = indice_mes(caja.anio, d.fecha)
+        por_mes[i] = dinero(por_mes[i] + d.monto)
     dep = None
     if editar.isdigit():
         dep = db.get(DepositoCaja, int(editar))
         if dep is None or dep.socio_id != s.id:
             dep = None
     hoy = datetime.now()
-    sugerida = hoy if hoy.year == caja.anio else datetime(caja.anio, 12, 31)
-    futura = caja.anio > hoy.year  # aún no empieza: ya hay socios, pero los depósitos van desde enero
+    sugerida = hoy if en_caja(caja.anio, hoy) else fin_caja(caja.anio)
+    futura = hoy < inicio_caja(caja.anio)  # aún no empieza: ya hay socios, pero los depósitos van desde diciembre
     from .caja_prestamos import estado as estado_prestamo
     from .db import PrestamoCaja
     prestamos = [(p, estado_prestamo(p)) for p in db.scalars(
         select(PrestamoCaja).where(PrestamoCaja.socio_id == s.id).order_by(PrestamoCaja.fecha.desc()))]
     return render(request, "admin/caja_socio.html", s=s, caja=caja, prestamos=prestamos, total_socio=total_socio,
-                  total_caja=total_caja, por_mes=por_mes, meses=MESES, dep=dep,
+                  total_caja=total_caja, por_mes=por_mes, meses=meses_caja(caja.anio), dep=dep,
                   hoy=sugerida.strftime("%Y-%m-%d"), futura=futura, ok=ok, error=error)
 
 
@@ -239,7 +267,7 @@ def ahorros(request: Request, anio: str = "", socio: str = "",
             yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     a = _anio(anio, db)
     caja = _sincronizar(db, a)
-    depositos, socios_caja, por_mes, total = [], [], [0] * 12, 0
+    depositos, socios_caja, por_mes, total = [], [], [0] * 13, 0
     if caja:
         socios_caja = sorted(db.scalars(select(SocioCaja).options(selectinload(SocioCaja.usuario))
                                         .where(SocioCaja.caja_id == caja.id)),
@@ -252,8 +280,9 @@ def ahorros(request: Request, anio: str = "", socio: str = "",
             q = q.where(DepositoCaja.socio_id == int(socio))
         depositos = list(db.scalars(q))
         for d in depositos:
-            por_mes[d.fecha.month - 1] = dinero(por_mes[d.fecha.month - 1] + d.monto)
+            i = indice_mes(caja.anio, d.fecha)
+            por_mes[i] = dinero(por_mes[i] + d.monto)
         total = dinero(sum(d.monto for d in depositos) or 0)
     return render(request, "admin/caja_ahorros.html", anio=a, anios=_anios(db), caja=caja,
                   depositos=depositos, socios=socios_caja, socio=int(socio) if socio.isdigit() else None,
-                  por_mes=por_mes, meses=MESES, total=total)
+                  por_mes=por_mes, meses=meses_caja(a), total=total)

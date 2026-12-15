@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from .admin_extra import solo_admin
-from .caja import MESES, _anio, _fecha, _monto, _sincronizar, _volver, total_ahorrado
+from .caja import MESES, _anio, en_caja, inicio_caja, texto_periodo, _fecha, _monto, _sincronizar, _volver, total_ahorrado
 from .caja_calculo import Pago, calcular, cotizar_liquidacion, meses_por_pagar, r2
 from .db import METODOS_PAGO_CAJA, CajaAnio, PagoPrestamo, PrestamoCaja, SocioCaja, Usuario, dinero
 from .web import get_db, render
@@ -89,10 +89,10 @@ def lista(request: Request, anio: str = "", ver: str = "activos", ok: str = "", 
         socios = sorted(db.scalars(select(SocioCaja).options(selectinload(SocioCaja.usuario))
                                    .where(SocioCaja.caja_id == caja.id)),
                         key=lambda s: (s.usuario.nombre or "").lower())
-    sugerida = hoy if (caja and hoy.year == caja.anio) else None
+    sugerida = hoy if (caja and en_caja(caja.anio, datetime(hoy.year, hoy.month, hoy.day))) else None
     return render(request, "admin/caja_prestamos.html", anio=a, anios=_anios(db), caja=caja, filas=filas,
                   socios=socios, res=res, ver=ver, ok=ok, error=error,
-                  hoy=sugerida.strftime("%Y-%m-%d") if sugerida else "", futura=a > hoy.year)
+                  hoy=sugerida.strftime("%Y-%m-%d") if sugerida else "", futura=datetime(hoy.year, hoy.month, hoy.day) < inicio_caja(a))
 
 
 @router.post("/nuevo")
@@ -117,8 +117,8 @@ def nuevo(anio: str = Form(...), socio_id: str = Form(""), monto: str = Form("")
         return _volver(url, anio=a, error="Escribe el monto del préstamo.")
     if not 0 <= t <= 100:
         return _volver(url, anio=a, error="La tasa mensual debe estar entre 0 y 100 %.")
-    if f is None or f.year != caja.anio:
-        return _volver(url, anio=a, error=f"La fecha del préstamo debe ser del {caja.anio}.")
+    if f is None or not en_caja(caja.anio, f):
+        return _volver(url, anio=a, error=f"La fecha del préstamo debe estar {texto_periodo(caja.anio)}.")
     if f.date() > datetime.now().date():
         return _volver(url, anio=a, error="La fecha del préstamo no puede ser futura.")
     disponible = resumen_caja(db, caja)["disponible"]

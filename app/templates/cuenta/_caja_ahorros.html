@@ -1,7 +1,7 @@
 {% if not s %}<p>Todavía no estás inscrito en la caja de ahorro.</p>{% else %}
 {% if socios|length > 1 %}<p class="cj-mes">Caja: {% for x in socios %}<a href="/cuenta?tab={{ tab }}&anio={{ x.caja.anio }}" class="{{ 'subraya' if x.id != s.id }}">{% if x.id == s.id %}<b>{{ x.caja.anio }}</b>{% else %}{{ x.caja.anio }}{% endif %}</a>{% endfor %}</p>{% endif %}
   <div class="cj-tarjetas">
-    <div class="cj-tarjeta"><small>Llevas ahorrado</small><b>{{ ahorrado|pesos }}</b><span>{{ s.depositos|length }} depósito{{ 's' if s.depositos|length != 1 }} · caja de enero a diciembre {{ s.caja.anio }}</span></div>
+    <div class="cj-tarjeta"><small>Llevas ahorrado</small><b>{{ ahorrado|pesos }}</b><span>{{ s.depositos|length }} depósito{{ 's' if s.depositos|length != 1 }} · caja {{ s.caja.anio }}</span></div>
     {% if reparto %}<div class="cj-tarjeta verde"><small>Entrega de diciembre</small><b>{{ reparto.total|pesos }}</b><span>{{ reparto.ahorro|pesos }} de ahorro + {{ reparto.interes|pesos }} de intereses</span></div>{% endif %}
   </div>
   {% if s.depositos %}<p class="cj-mes">{% for t in por_mes %}{% if t %}<span><b>{{ meses[loop.index0] }}</b> {{ t|pesos }}</span>{% endif %}{% endfor %}</p>{% endif %}

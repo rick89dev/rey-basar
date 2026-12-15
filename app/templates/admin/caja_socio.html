@@ -15,14 +15,14 @@
 <p class="por-mes">Por mes: {% for t in por_mes %}<span><b>{{ meses[loop.index0] }}</b> {{ t|pesos }}</span>{% endfor %}</p>
 
 {% if futura %}
-<p class="ad-ayuda">La caja {{ caja.anio }} empieza el 1 de enero de {{ caja.anio }}: desde ese día podrás registrar sus depósitos.</p>
+<p class="ad-ayuda">La caja {{ caja.anio }} empieza el 1 de diciembre de {{ caja.anio - 1 }}: desde ese día podrás registrar sus depósitos.</p>
 {% elif not caja.cerrada %}
 <section class="res-bloque" id="deposito">
   <h2>{{ 'Corregir depósito' if dep else 'Nuevo depósito' }}{% if dep %} <a href="/admin/caja/socios/{{ s.id }}" class="mini-link">cancelar</a>{% endif %}</h2>
   <form method="post" action="/admin/caja/socios/{{ s.id }}/depositos" class="ad-form">
     {% if dep %}<input type="hidden" name="did" value="{{ dep.id }}">{% endif %}
     <label>Monto<input name="monto" required inputmode="decimal" value="{{ dep.monto if dep else '' }}" placeholder="Ej. 500" {{ 'autofocus' if not dep }}></label>
-    <label>Fecha en que lo entregó<input type="date" name="fecha" required min="{{ caja.anio }}-01-01" max="{{ hoy }}" value="{{ dep.fecha.strftime('%Y-%m-%d') if dep else hoy }}"></label>
+    <label>Fecha en que lo entregó<input type="date" name="fecha" required min="{{ caja.anio - 1 }}-12-01" max="{{ hoy }}" value="{{ dep.fecha.strftime('%Y-%m-%d') if dep else hoy }}"></label>
     <label class="ancho">Nota <small>(opcional)</small><input name="nota" maxlength="250" value="{{ dep.nota if dep else '' }}" placeholder="Efectivo, transferencia…"></label>
     <button class="btn-negro">{{ 'GUARDAR CAMBIOS' if dep else 'REGISTRAR DEPÓSITO' }}</button>
   </form>
