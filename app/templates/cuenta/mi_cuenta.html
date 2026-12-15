@@ -8,7 +8,7 @@
       <a href="/cuenta/salir" class="btn-negro-borde">CERRAR SESIÓN</a></div>
   </div>
   {% if ok %}<p class="ok">Datos guardados ✓</p>{% endif %}
-  <div class="cuenta-in">
+  <div class="cuenta-in"{% if tab != 'pedidos' %} style="grid-template-columns:1fr"{% endif %}>
     <div>
       {% if socio_caja %}{% include "cuenta/_caja_estilos.html" %}
       <nav class="cj-tabs">
@@ -42,6 +42,7 @@
       {% endif %}
           {% endif %}
     </div>
+    {% if tab == 'pedidos' %}
     <form method="post" action="/cuenta" class="cuenta-datos">
       <h2 class="fila-t"><span>Mis datos</span></h2>
       <label>Nombre<input name="nombre" value="{{ u.nombre }}" required></label>
@@ -50,6 +51,7 @@
       <label>Punto de entrega preferido <small>(en {{ cfg.ENTREGA_CIUDAD }})</small><input name="direccion" value="{{ u.direccion }}" placeholder="Ej. Plaza Galerías, centro…"></label>
       <button class="btn-negro">GUARDAR</button>
     </form>
+    {% endif %}
   </div>
 </section>
 {% endblock %}

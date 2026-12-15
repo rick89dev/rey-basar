@@ -1,23 +1,24 @@
 {% extends "base.html" %}
 {% block titulo %}Préstamo {{ p.folio }} · {{ M.nombre }}{% endblock %}
 {% block contenido %}
-<style>.cj-mov{list-style:none;padding:0;margin:0}.cj-mov li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #eee}.cj-mov small{color:#777;display:block}</style>
+{% include "cuenta/_caja_estilos.html" %}
+<style>.cj-titulo{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}@media (max-width:640px){.cj-titulo{font-size:26px}}</style>
 <section class="cuenta">
   <div class="migas"><a href="/cuenta">Mi cuenta</a> › <a href="/cuenta?tab=prestamos&anio={{ p.socio.caja.anio }}">Préstamos</a> › Préstamo {{ p.folio }}</div>
-  <h1>Préstamo {{ p.folio }} <span class="estado {{ 'entregado' if p.estado == 'pagado' else ('cancelado' if e.meses_atrasados|length > 1 else 'confirmado') }}">{{ 'Pagado' if p.estado == 'pagado' else ('Atrasado' if e.meses_atrasados|length > 1 else 'Al corriente') }}</span></h1>
+  <h1 class="cj-titulo">Préstamo {{ p.folio }} {% if p.estado == 'pagado' %}<span class="cj-et pagado">Pagado</span>{% elif e.meses_atrasados|length > 1 %}<span class="cj-et atrasado">Atrasado</span>{% else %}<span class="cj-et">Al corriente</span>{% endif %}</h1>
   <div class="pedido-in">
     <div>
       <p>Te prestamos <b>{{ p.monto|pesos }}</b> el {{ p.fecha.strftime('%d/%m/%Y') }} al <b>{{ '%g'|format(p.tasa) }}% mensual</b>. Tu día de corte es el <b>{{ p.fecha.day }}</b> de cada mes: ese día se suma el interés del mes que empieza.</p>
       <h2 class="fila-t"><span>Meses de interés</span></h2>
       <ul class="cj-mov">
         {% for m in e.meses %}
-        <li><span>Mes {{ m.numero }}: {{ m.inicio.strftime('%d/%m/%Y') }} al {{ m.fin.strftime('%d/%m/%Y') }}<small>{{ '%g'|format(p.tasa) }}% de {{ m.base|pesos }}</small></span>
-          <b>{{ m.interes|pesos }} · {% if m.estado == 'pagado' %}<span style="color:#1faa53">Pagado</span>{% elif m.estado == 'parcial' %}Pagaste {{ m.pagado|pesos }}{% else %}<span style="color:#e22626">Pendiente</span>{% endif %}</b></li>
+        <li><span><b>Mes {{ m.numero }}</b><small>{{ m.inicio.strftime('%d/%m/%Y') }} al {{ m.fin.strftime('%d/%m/%Y') }}</small><small>{{ '%g'|format(p.tasa) }}% de {{ m.base|pesos }}</small></span>
+          <span><b>{{ m.interes|pesos }}</b><small>{% if m.estado == 'pagado' %}<span style="color:#1faa53;font-weight:700">Pagado</span>{% elif m.estado == 'parcial' %}Pagaste {{ m.pagado|pesos }}{% else %}<span style="color:#e22626;font-weight:700">Pendiente</span>{% endif %}</small></span></li>
         {% endfor %}
       </ul>
       <h2 class="fila-t"><span>Mis pagos</span></h2>
       {% if p.pagos %}
-      <ul class="cj-mov">{% for g in p.pagos|reverse %}<li><span>{{ g.fecha.strftime('%d/%m/%Y') }}<small>{% if g.interes %}{{ g.interes|pesos }} de interés{% endif %}{% if g.interes and g.capital %} + {% endif %}{% if g.capital %}{{ g.capital|pesos }} a capital{% endif %}</small></span><b>{{ g.total|pesos }}</b></li>{% endfor %}</ul>
+      <ul class="cj-mov">{% for g in p.pagos|reverse %}<li><span><b>{{ g.fecha.strftime('%d/%m/%Y') }}</b><small>{% if g.interes %}{{ g.interes|pesos }} de interés{% endif %}{% if g.interes and g.capital %} + {% endif %}{% if g.capital %}{{ g.capital|pesos }} a capital{% endif %}</small></span><b>{{ g.total|pesos }}</b></li>{% endfor %}</ul>
       {% else %}<p>Aún no hay pagos registrados.</p>{% endif %}
     </div>
     <aside class="resumen">

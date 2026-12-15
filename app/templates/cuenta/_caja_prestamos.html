@@ -5,12 +5,13 @@
   </div>
   <h2 class="fila-t"><span>Mis préstamos</span></h2>
   {% if prestamos %}
-  <ul class="lista-pedidos">
-    {% for p, e in prestamos %}
+  <ul class="cj-prest">
+    {% for p, e in prestamos %}{% set atr = e.meses_atrasados|length > 1 %}
     <li><a href="/cuenta/caja/prestamos/{{ p.id }}">
-      <b>{{ p.folio }}</b><span>{{ p.fecha.strftime('%d/%m/%Y') }} · {{ p.monto|pesos }} al {{ '%g'|format(p.tasa) }}% mensual</span>
-      {% if p.estado == 'pagado' %}<span class="estado entregado">Pagado</span><b>{{ p.monto|pesos }}</b>
-      {% else %}<span class="estado {{ 'cancelado' if e.meses_atrasados|length > 1 else 'confirmado' }}">{{ 'Atrasado' if e.meses_atrasados|length > 1 else 'Al corriente' }}</span><b>Debes {{ e.debe_hoy|pesos }}</b>{% endif %}</a></li>
+      <div class="l1"><b>{{ p.folio }}</b>{% if p.estado == 'pagado' %}<span class="cj-et pagado">Pagado</span>{% else %}<span class="cj-et {{ 'atrasado' if atr }}">{{ 'Atrasado' if atr else 'Al corriente' }}</span>{% endif %}</div>
+      <div class="l2">{{ p.fecha.strftime('%d/%m/%Y') }} · {{ p.monto|pesos }} al {{ '%g'|format(p.tasa) }}% mensual</div>
+      <div class="l3">{% if p.estado == 'pagado' %}Liquidado{% else %}Debes {{ e.debe_hoy|pesos }}{% endif %} ›</div>
+    </a></li>
     {% endfor %}
   </ul>
   <p style="color:#777;font-size:14px">Da clic en un préstamo para ver su historial: cada mes de interés y cada pago.</p>

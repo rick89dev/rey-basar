@@ -1,13 +1,24 @@
 <style>
-.cj-tabs{display:flex;flex-wrap:wrap;gap:0;border-bottom:2px solid #000;margin:0 0 20px}
-.cj-tabs a{padding:10px 18px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;text-decoration:none;color:#555;border:2px solid transparent;border-bottom:0;margin-bottom:-2px}
-.cj-tabs a.activa{color:#000;border-color:#000;background:#fff}
+.cj-tabs{display:grid;grid-template-columns:repeat(3,1fr);border:2px solid #000;margin:16px 0 20px}
+.cj-tabs a{padding:11px 6px;font-weight:700;font-size:14px;text-transform:uppercase;letter-spacing:.03em;text-align:center;text-decoration:none;color:#000;background:#fff;border-left:2px solid #000;white-space:nowrap}
+.cj-tabs a:first-child{border-left:0}
+.cj-tabs a.activa{background:#000;color:#fff}
 .cj-tarjetas{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:18px}
-.cj-tarjeta{border:1px solid #ddd;border-top:4px solid #000;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.cj-tarjeta{border:1px solid #ddd;border-top:4px solid #000;padding:12px 14px;display:flex;flex-direction:column;gap:2px;background:#fff}
 .cj-tarjeta small{text-transform:uppercase;letter-spacing:.06em;font-weight:700;font-size:12px;color:#555}
 .cj-tarjeta b{font-size:24px}.cj-tarjeta span{color:#666;font-size:14px}
 .cj-tarjeta.verde{border-top-color:#1faa53}
-.cj-mov{list-style:none;padding:0;margin:0}.cj-mov li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #eee}
-.cj-mov small{color:#777}
+.cj-mov{list-style:none;padding:0;margin:0}
+.cj-mov li{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid #eee}
+.cj-mov li>span:last-child,.cj-mov li>b{text-align:right;white-space:nowrap}
+.cj-mov small{color:#777;display:block;font-size:13px}
 .cj-mes{display:flex;flex-wrap:wrap;gap:6px 14px;color:#555;font-size:14px;margin:0 0 16px}
+.cj-prest{list-style:none;padding:0;margin:0}
+.cj-prest a{display:block;padding:14px;border:1px solid #ddd;background:#fff;margin-bottom:10px;text-decoration:none;color:inherit}
+.cj-prest .l1{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.cj-prest .l2{color:#666;font-size:14px;margin:4px 0 6px}
+.cj-prest .l3{font-size:18px;font-weight:700}
+.cj-et{display:inline-block;padding:3px 8px;font-size:12px;font-weight:700;text-transform:uppercase;color:#fff;background:#1faa53;white-space:nowrap}
+.cj-et.atrasado{background:#e22626}.cj-et.pagado{background:#777}
+@media (max-width:640px){.cj-tabs a{font-size:12px;padding:10px 2px;letter-spacing:0}.cj-tarjeta b{font-size:22px}}
 </style>
