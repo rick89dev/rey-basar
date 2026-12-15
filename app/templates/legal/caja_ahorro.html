@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block titulo %}Caja de ahorro · {{ M.nombre }}{% endblock %}
+{% block contenido %}
+<section class="legal">
+  <h1>Caja de ahorro Rey Basar</h1>
+  <p class="legal-fecha">Reglas y términos de la caja de ahorro. Última actualización: 15 de diciembre de 2026.</p>
+
+  <h2>1. Cómo funciona</h2>
+  <ul>
+    <li>Hay <b>una caja por año</b>, de enero a diciembre.</li>
+    <li>Solo pueden participar personas con <b>cuenta en Rey Basar</b> que Rey Basar acepte como socias.</li>
+    <li>Cada socio <b>deposita lo que quiera y pueda</b>, cuando quiera. No hay monto mínimo.</li>
+    <li>Cada depósito lo registra Rey Basar y el socio lo ve en <a href="/cuenta?tab=ahorros">Mi cuenta › Mis ahorros</a>.</li>
+  </ul>
+
+  <h2>2. Ahorro</h2>
+  <ul>
+    <li>El ahorro es <b>forzoso</b>: <b>no se puede retirar</b> antes de la entrega de diciembre, por ningún motivo.</li>
+    <li>La entrega es en la <b>segunda quincena de diciembre</b>.</li>
+    <li>En la entrega cada socio recibe <b>su ahorro más su parte de los intereses</b> que se cobraron por préstamos durante el año.</li>
+    <li>La parte de intereses es <b>proporcional a lo ahorrado</b>: quien tiene el 25 % del ahorro de la caja recibe el 25 % de los intereses.</li>
+  </ul>
+
+  <h2>3. Préstamos</h2>
+  <ul>
+    <li>Solo para socios de la caja, sin tope, mientras la caja tenga dinero disponible. El dinero disponible se ve en <a href="/cuenta?tab=prestamos">Mi cuenta › Préstamos</a>.</li>
+    <li>El interés es de <b>10 % mensual</b> y se cobra <b>al recibir el préstamo</b> y luego cada mes, en el mismo día en que se entregó (tu <b>día de corte</b>).<br>Ejemplo: si pides $5,000, desde ese día debes $5,500.</li>
+    <li>Cada mes puedes <b>pagar solo el interés</b> o <b>liquidar el préstamo completo</b>. <b>No se aceptan pagos parciales al préstamo.</b></li>
+    <li>Si liquidas en tu día de corte, ya no se cobra el mes que empieza ese día.</li>
+    <li>El interés atrasado no genera más interés, pero cada mes que pasa sin liquidar se suma un mes más de interés.</li>
+    <li><b>Todos los préstamos deben quedar liquidados a más tardar el 10 de diciembre.</b> En la entrega nadie debe deberle a la caja.</li>
+  </ul>
+
+  <h2>4. Términos y condiciones</h2>
+  <ul>
+    <li>La participación es voluntaria. Rey Basar decide a quién acepta como socio.</li>
+    <li>Las cantidades que cuentan son las que Rey Basar registra. Si ves un error en tus depósitos o pagos, avísanos por <a href="https://wa.me/{{ cfg.WHATSAPP }}" target="_blank" rel="noopener">WhatsApp</a> lo antes posible.</li>
+    <li>Cada socio ve solo su propia información. Nadie puede ver el ahorro ni los préstamos de otros socios.</li>
+    <li>Rey Basar puede cambiar estas reglas para la caja del año siguiente, avisando antes de que empiece en enero.</li>
+  </ul>
+
+  <p>¿Dudas? Escríbenos por <a href="https://wa.me/{{ cfg.WHATSAPP }}" target="_blank" rel="noopener">WhatsApp</a>.</p>
+</section>
+{% endblock %}

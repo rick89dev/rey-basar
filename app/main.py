@@ -766,7 +766,7 @@ from .configuracion import router as router_configuracion, router_sincronizar  #
 from .caja import router as router_caja  # noqa: E402
 from .caja_prestamos import router as router_caja_prestamos  # noqa: E402
 from .caja_cierre import router as router_caja_cierre  # noqa: E402
-from .caja_cuenta import router as router_caja_cuenta  # noqa: E402
+from .caja_cuenta import router as router_caja_cuenta, router_publico as router_caja_publico  # noqa: E402
 
 app.include_router(router_cuenta)
 app.include_router(router_checkout)
@@ -799,6 +799,7 @@ app.include_router(router_caja)
 app.include_router(router_caja_prestamos)
 app.include_router(router_caja_cierre)
 app.include_router(router_caja_cuenta)
+app.include_router(router_caja_publico)
 
 
 @app.on_event("startup")

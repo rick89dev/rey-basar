@@ -17,6 +17,13 @@ from .db import CajaAnio, PrestamoCaja, RepartoCaja, SocioCaja, Usuario, dinero
 from .web import get_db, render
 
 router = APIRouter(prefix="/cuenta/caja")
+router_publico = APIRouter()
+
+
+@router_publico.get("/caja-de-ahorro", response_class=HTMLResponse)
+def reglas(request: Request):
+    """Página pública con la dinámica y los términos de la caja de ahorro."""
+    return render(request, "legal/caja_ahorro.html")
 
 
 def mis_socios(db, u: Usuario) -> list[SocioCaja]:
