@@ -723,10 +723,15 @@ def eter_requerido(authorization: str = Header("")):
 @app.get("/api/finanzas", dependencies=[Depends(eter_requerido)])
 def api_finanzas(db=Depends(get_db)):
     """Solo lectura, para Eter: los mismos números del resumen de inversión del admin."""
+    from .cuentas_vendedoras import dinero_real
     f = catalogo.resumen_finanzas(db)
     claves = ("inversion", "mercancia", "gastos_sueltos", "ventas", "ganancia", "ganancia_neta",
-              "comisiones_reventa", "recuperado", "por_recuperar", "balance", "recuperado_pct")
-    return {k: f[k] for k in claves}
+              "comisiones_reventa", "recuperado", "por_recuperar", "recuperado_pct")
+    datos = {k: f[k] for k in claves}
+    # El mismo Balance grande del admin: dinero que de verdad te llegó − inversión total.
+    real = dinero_real(db, f)
+    datos.update(balance=real["balance"], recibido=real["recibido"], por_cobrar_vendedoras=real["por_cobrar_vendedoras"])
+    return datos
 
 
 @app.post("/api/productos/{pid}/estado", dependencies=[Depends(bot_requerido)])
