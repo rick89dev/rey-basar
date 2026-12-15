@@ -4,12 +4,17 @@
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 <div class="res-cab"><h1>Cuenta con {{ k.v.nombre }}</h1><div class="res-acciones"><a href="/admin" class="btn-negro-borde">VOLVER AL PANEL</a></div></div>
 
+<section class="balance-grande {{ 'rojo' if k.saldo > 0 else 'verde' }}">
+  <small>{{ 'Te debe hoy' if k.saldo >= 0 else 'Le debes tú' }}</small>
+  <b>{{ (k.saldo|abs)|pesos }}</b>
+  <p>{% if k.saldo > 0 %}Total a entregarte {{ k.debe|pesos }} − ya te entregó {{ k.entregado|pesos }}.{% elif k.saldo < 0 %}Es su comisión de ventas que cobraste tú.{% else %}Está al corriente.{% endif %}</p>
+</section>
+
 <section class="finanzas finanzas-res">
   <div class="fz-tarjeta"><small>Cobró ella</small><b>{{ k.cobrado|pesos }}</b><span>{{ k.piezas }} pieza(s){% if k.rb_cobro %} · cobraste tú {{ k.rb_cobro|pesos }}{% endif %}</span></div>
   <div class="fz-tarjeta"><small>Su comisión</small><b>{{ k.su_parte|pesos }}</b><span>su parte de la ganancia</span></div>
-  <div class="fz-tarjeta"><small>Me debe</small><b>{{ k.debe|pesos }}</b><span>lo que cobró − su comisión · tu ganancia {{ k.rb_ganancia|pesos }}</span></div>
-  <div class="fz-tarjeta"><small>Me ha entregado</small><b>{{ k.entregado|pesos }}</b><span>{{ k.entregas|length }} entrega(s)</span></div>
-  <div class="fz-tarjeta {{ 'rojo' if k.saldo > 0 else 'verde' }}"><small>Saldo pendiente</small><b>{{ k.saldo|pesos }}</b><span>{{ 'lo que aún te debe' if k.saldo > 0 else 'al corriente' }}</span></div>
+  <div class="fz-tarjeta"><small>Total a entregarte</small><b>{{ k.debe|pesos }}</b><span>lo que cobró − su comisión · tu ganancia {{ k.rb_ganancia|pesos }}</span></div>
+  <div class="fz-tarjeta"><small>Ya te entregó</small><b>{{ k.entregado|pesos }}</b><span>{{ k.entregas|length }} entrega(s)</span></div>
 </section>
 {% if k.sin_costo %}<p class="aviso-costo">⚠️ {{ k.sin_costo }} venta(s) sin costo capturado: se tomó costo $0, así que toda esa venta cuenta como ganancia.</p>{% endif %}
 
@@ -41,7 +46,7 @@
   <h2>Ventas <span class="contador">{{ k.filas|length }}</span></h2>
   {% if k.filas %}
   <div style="overflow-x:auto"><table class="ad-tabla">
-    <thead><tr><th>Fecha</th><th>Producto</th><th>Piezas</th><th>Venta</th><th>Cobró</th><th>Costo real</th><th>Ganancia</th><th>Su comisión</th><th>Te debe</th></tr></thead>
+    <thead><tr><th>Fecha</th><th>Producto</th><th>Piezas</th><th>Venta</th><th>Cobró</th><th>Costo real</th><th>Ganancia</th><th>Su comisión</th><th>Total a entregarte</th></tr></thead>
     <tbody>
     {% for f in k.filas %}{% set x = f.venta %}
     <tr><td>{{ x.fecha.strftime('%d/%m/%Y') }}</td><td>{% if x.producto_id %}<a href="/admin/producto/{{ x.producto_id }}">{{ x.nombre }}</a>{% else %}{{ x.nombre }}{% endif %}<br><small>{{ x.sku }}{% if x.cantidad < 0 %} · DEVOLUCIÓN{% endif %}</small></td>

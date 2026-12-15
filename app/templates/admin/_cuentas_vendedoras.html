@@ -3,7 +3,7 @@
 <section class="res-bloque">
   <h2>Cuánto me debe cada vendedora</h2>
   <div style="overflow-x:auto"><table class="ad-tabla">
-    <thead><tr><th>Vendedora</th><th>Cobró</th><th>Su comisión</th><th>Me debe</th><th>Entregado</th><th>Saldo pendiente</th><th></th></tr></thead>
+    <thead><tr><th>Vendedora</th><th>Cobró</th><th>Su comisión</th><th>Total a entregarte</th><th>Ya te entregó</th><th>Te debe hoy</th><th></th></tr></thead>
     <tbody>
     {% for k in cuentas %}
     <tr><td><b>{{ k.v.nombre }}</b><br><small>{{ k.piezas }} pieza(s) vendidas</small></td>
