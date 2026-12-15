@@ -104,13 +104,18 @@ def salir(request: Request, siguiente: str = "/"):
 
 # ---------------------------------------------------------------- mi cuenta
 @router.get("/cuenta", response_class=HTMLResponse)
-def mi_cuenta(request: Request, ok: int = 0, u: Usuario = Depends(requiere_usuario), db=Depends(get_db)):
+def mi_cuenta(request: Request, ok: int = 0, tab: str = "pedidos", anio: str = "",
+              u: Usuario = Depends(requiere_usuario), db=Depends(get_db)):
     pedidos = list(db.scalars(select(Pedido).options(selectinload(Pedido.items))
                               .where(Pedido.usuario_id == u.id).order_by(Pedido.id.desc())))
     from .apartados import apartados_de
-    from .caja_cuenta import es_socio
+    from .caja_cuenta import contexto_caja, es_socio
+    socio_caja = es_socio(db, u)
+    caja = contexto_caja(db, u, anio) if socio_caja else {"s": None, "socios": []}
+    if tab not in ("ahorros", "prestamos") or not socio_caja:
+        tab = "pedidos"
     return render(request, "cuenta/mi_cuenta.html", u=u, pedidos=pedidos, apartados=apartados_de(db, u), ok=ok,
-                  socio_caja=es_socio(db, u))
+                  socio_caja=socio_caja, tab=tab, **caja)
 
 
 @router.post("/cuenta")

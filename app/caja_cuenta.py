@@ -6,7 +6,7 @@ caja y sus préstamos; al dar clic en uno ve su historial). Cada socio ve SOLO l
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
@@ -30,14 +30,12 @@ def es_socio(db, u: Usuario) -> bool:
     return bool(u.caja_ahorro or mis_socios(db, u))
 
 
-@router.get("", response_class=HTMLResponse)
-def mi_caja(request: Request, tab: str = "ahorros", anio: str = "",
-            u: Usuario = Depends(requiere_usuario), db=Depends(get_db)):
+def contexto_caja(db, u: Usuario, anio: str = "") -> dict:
+    """Lo que muestran las pestañas Mis ahorros y Préstamos de Mi cuenta (solo datos del socio)."""
     socios = mis_socios(db, u)
     if not socios:
-        return render(request, "cuenta/caja.html", u=u, s=None, socios=[], tab=tab)
+        return {"s": None, "socios": []}
     s = next((x for x in socios if str(x.caja.anio) == anio), socios[0])
-    tab = tab if tab in ("ahorros", "prestamos") else "ahorros"
     ahorrado = dinero(sum(d.monto for d in s.depositos) or 0)
     por_mes = [0] * 12
     for d in s.depositos:
@@ -47,9 +45,15 @@ def mi_caja(request: Request, tab: str = "ahorros", anio: str = "",
         .where(PrestamoCaja.socio_id == s.id).order_by(PrestamoCaja.fecha.desc()))]
     reparto = db.scalar(select(RepartoCaja).where(RepartoCaja.caja_id == s.caja_id, RepartoCaja.socio_id == s.id)) \
         if s.caja.cerrada else None
-    return render(request, "cuenta/caja.html", u=u, s=s, socios=socios, tab=tab, ahorrado=ahorrado,
-                  por_mes=por_mes, meses=MESES, prestamos=prestamos, reparto=reparto,
-                  disponible=resumen_caja(db, s.caja)["disponible"])
+    return {"s": s, "socios": socios, "ahorrado": ahorrado, "por_mes": por_mes, "meses": MESES,
+            "prestamos": prestamos, "reparto": reparto, "disponible": resumen_caja(db, s.caja)["disponible"]}
+
+
+@router.get("")
+def mi_caja(tab: str = "ahorros", anio: str = "", u: Usuario = Depends(requiere_usuario)):
+    """Las pestañas viven en Mi cuenta; esta dirección queda por si alguien la tiene guardada."""
+    tab = tab if tab in ("ahorros", "prestamos") else "ahorros"
+    return RedirectResponse(f"/cuenta?tab={tab}" + (f"&anio={anio}" if anio.isdigit() else ""), 303)
 
 
 @router.get("/prestamos/{pid}", response_class=HTMLResponse)

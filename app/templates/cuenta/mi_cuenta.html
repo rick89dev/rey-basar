@@ -5,12 +5,21 @@
   <div class="cuenta-cab">
     <h1>Hola, {{ u.primer_nombre }}</h1>
     <div>{% if u.es_admin %}<a href="/admin" class="btn-negro">IR AL ADMIN</a>{% elif u.es_vendedor %}<a href="/vendedor" class="btn-negro">MI PANEL DE VENDEDOR</a>{% endif %}
-      {% if socio_caja %}<a href="/cuenta/caja" class="btn-negro">MI CAJA DE AHORRO</a>{% endif %}
       <a href="/cuenta/salir" class="btn-negro-borde">CERRAR SESIÓN</a></div>
   </div>
   {% if ok %}<p class="ok">Datos guardados ✓</p>{% endif %}
   <div class="cuenta-in">
     <div>
+      {% if socio_caja %}{% include "cuenta/_caja_estilos.html" %}
+      <nav class="cj-tabs">
+        <a href="/cuenta" class="{{ 'activa' if tab == 'pedidos' }}">Mis pedidos</a>
+        <a href="/cuenta?tab=ahorros{{ '&anio=' ~ s.caja.anio if s }}" class="{{ 'activa' if tab == 'ahorros' }}">Mis ahorros</a>
+        <a href="/cuenta?tab=prestamos{{ '&anio=' ~ s.caja.anio if s }}" class="{{ 'activa' if tab == 'prestamos' }}">Préstamos</a>
+      </nav>
+      {% endif %}
+      {% if tab == 'ahorros' %}{% include "cuenta/_caja_ahorros.html" %}
+      {% elif tab == 'prestamos' %}{% include "cuenta/_caja_prestamos.html" %}
+      {% else %}
       <h2 class="fila-t"><span>Mis pedidos</span></h2>
       {% if pedidos %}
       <ul class="lista-pedidos">
@@ -31,6 +40,7 @@
         {% endfor %}
       </ul>
       {% endif %}
+          {% endif %}
     </div>
     <form method="post" action="/cuenta" class="cuenta-datos">
       <h2 class="fila-t"><span>Mis datos</span></h2>

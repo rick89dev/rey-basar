@@ -3,7 +3,7 @@
 {% block contenido %}
 <style>.cj-mov{list-style:none;padding:0;margin:0}.cj-mov li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #eee}.cj-mov small{color:#777;display:block}</style>
 <section class="cuenta">
-  <div class="migas"><a href="/cuenta">Mi cuenta</a> › <a href="/cuenta/caja?anio={{ p.socio.caja.anio }}&tab=prestamos">Mi caja de ahorro</a> › Préstamo {{ p.folio }}</div>
+  <div class="migas"><a href="/cuenta">Mi cuenta</a> › <a href="/cuenta?tab=prestamos&anio={{ p.socio.caja.anio }}">Préstamos</a> › Préstamo {{ p.folio }}</div>
   <h1>Préstamo {{ p.folio }} <span class="estado {{ 'entregado' if p.estado == 'pagado' else ('cancelado' if e.meses_atrasados|length > 1 else 'confirmado') }}">{{ 'Pagado' if p.estado == 'pagado' else ('Atrasado' if e.meses_atrasados|length > 1 else 'Al corriente') }}</span></h1>
   <div class="pedido-in">
     <div>

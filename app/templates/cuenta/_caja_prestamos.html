@@ -1,0 +1,18 @@
+{% if not s %}<p>Todavía no estás inscrito en la caja de ahorro.</p>{% else %}
+{% if socios|length > 1 %}<p class="cj-mes">Caja: {% for x in socios %}<a href="/cuenta?tab={{ tab }}&anio={{ x.caja.anio }}" class="{{ 'subraya' if x.id != s.id }}">{% if x.id == s.id %}<b>{{ x.caja.anio }}</b>{% else %}{{ x.caja.anio }}{% endif %}</a>{% endfor %}</p>{% endif %}
+  <div class="cj-tarjetas">
+    <div class="cj-tarjeta verde"><small>Dinero disponible para préstamos</small><b>{{ disponible|pesos }}</b><span>en la caja {{ s.caja.anio }}</span></div>
+  </div>
+  <h2 class="fila-t"><span>Mis préstamos</span></h2>
+  {% if prestamos %}
+  <ul class="lista-pedidos">
+    {% for p, e in prestamos %}
+    <li><a href="/cuenta/caja/prestamos/{{ p.id }}">
+      <b>{{ p.folio }}</b><span>{{ p.fecha.strftime('%d/%m/%Y') }} · {{ p.monto|pesos }} al {{ '%g'|format(p.tasa) }}% mensual</span>
+      {% if p.estado == 'pagado' %}<span class="estado entregado">Pagado</span><b>{{ p.monto|pesos }}</b>
+      {% else %}<span class="estado {{ 'cancelado' if e.meses_atrasados|length > 1 else 'confirmado' }}">{{ 'Atrasado' if e.meses_atrasados|length > 1 else 'Al corriente' }}</span><b>Debes {{ e.debe_hoy|pesos }}</b>{% endif %}</a></li>
+    {% endfor %}
+  </ul>
+  <p style="color:#777;font-size:14px">Da clic en un préstamo para ver su historial: cada mes de interés y cada pago.</p>
+  {% else %}<p>No tienes préstamos.</p>{% endif %}
+{% endif %}
