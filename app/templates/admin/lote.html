@@ -1,12 +1,23 @@
 {% extends c.base %}
 {% block contenido %}
 {% set B = c.B %}
-{% if ok == 'guardado' %}<p class="ok">Lote guardado ✓ Ahora agrega sus productos y sus gastos.</p>{% elif ok == 'agregados' %}<p class="ok">Productos agregados ✓ Los gastos ya se repartieron.</p>{% elif ok == 'quitado' %}<p class="ok">Producto quitado del lote ✓ Se recalculó el reparto.</p>{% elif ok == 'gasto' %}<p class="ok">Gasto guardado ✓ Ya se repartió entre los productos del lote.</p>{% elif ok == 'gasto_asignar' %}<p class="ok">Gasto asignado al lote ✓ Ya se repartió entre sus productos.</p>{% elif ok == 'gasto_quitar' %}<p class="ok">Gasto quitado del lote ✓ El gasto sigue existiendo, solo ya no se reparte aquí.</p>{% elif ok == 'gasto_borrar' %}<p class="ok">Gasto borrado ✓ Se recalculó el reparto.</p>{% endif %}
+{% if ok == 'guardado' %}<p class="ok">Lote guardado ✓ Ahora agrega sus productos y sus gastos.</p>{% elif ok == 'agregados' %}<p class="ok">Productos agregados ✓ Los gastos ya se repartieron.</p>{% elif ok == 'quitado' %}<p class="ok">Producto quitado del lote ✓ Se recalculó el reparto.</p>{% elif ok == 'gasto' %}<p class="ok">Gasto guardado ✓ Ya se repartió entre los productos del lote.</p>{% elif ok == 'gasto_asignar' %}<p class="ok">Gasto asignado al lote ✓ Ya se repartió entre sus productos.</p>{% elif ok == 'gasto_quitar' %}<p class="ok">Gasto quitado del lote ✓ El gasto sigue existiendo, solo ya no se reparte aquí.</p>{% elif ok == 'vendedoras' %}<p class="ok">Vendedoras del lote guardadas ✓ Ya ven sus productos en Catálogo › Productos que revendo.</p>{% elif ok == 'gasto_borrar' %}<p class="ok">Gasto borrado ✓ Se recalculó el reparto.</p>{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
 <div class="res-cab"><h1>Lote · {{ lt.nombre }}{% if c.admin and c.dueno %} <small>de {{ c.dueno.nombre }}</small>{% endif %}</h1>
   <div class="res-acciones"><a href="{{ B }}/lotes?editar={{ lt.id }}{{ '&' ~ c.qs if c.qs }}#editar" class="btn-negro-borde">EDITAR</a><a href="{{ B }}/lotes{{ '?' ~ c.qs if c.qs }}" class="btn-negro-borde">TODOS LOS LOTES</a></div></div>
 <p class="ad-ayuda">{% if lt.proveedor %}Proveedor <b>{{ lt.proveedor.nombre }}</b> · {% endif %}comprado el {{ lt.fecha.strftime('%d/%m/%Y') }}{% if lt.notas %} · {{ lt.notas }}{% endif %}{% if c.admin %} · <a href="/admin/productos?lote={{ lt.id }}">Ver sus productos</a>{% endif %} · <a href="{{ B }}?lote={{ lt.id }}{{ '&proveedor=' ~ lt.proveedor_id if lt.proveedor_id }}{{ '&' ~ c.qs if c.qs }}">Ver en el resumen</a></p>
+
+{% if vendedoras %}
+<details class="res-bloque" id="vendedoras" {{ 'open' if asignadas or ok == 'vendedoras' }}>
+  <summary><b>Vendedoras que pueden vender este lote</b> <small>{{ asignadas|length }} de {{ vendedoras|length }}</small></summary>
+  <p class="ad-ayuda">Las que marques ven todos los productos del lote (también los que agregues después) en Catálogo › Productos que revendo y en su tienda, y pueden registrar sus ventas. Ganan su comisión de reventa.</p>
+  <form method="post" action="/admin/lotes/{{ lt.id }}/vendedoras" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+    {% for vd in vendedoras %}<label><input type="checkbox" name="vid" value="{{ vd.id }}" {{ 'checked' if vd.id in asignadas }}> {{ vd.nombre }}</label>{% endfor %}
+    <button class="mini">Guardar</button>
+  </form>
+</details>
+{% endif %}
 
 <section class="balance-grande {{ 'verde' if n.pct_vendido >= 100 else '' }}" style="margin-bottom:12px">
   <small>Vendido del lote</small>

@@ -774,7 +774,14 @@ def _revendibles(db, v: Vendedor):
 
 
 def _incluidos(db, v: Vendedor) -> set[int]:
+    """Los que incluyó uno por uno (se pueden quitar)."""
     return set(db.scalars(select(CatalogoVendedor.producto_id).where(CatalogoVendedor.vendedor_id == v.id)))
+
+
+def _revende(db, v: Vendedor) -> set[int]:
+    """Todo lo que revende: incluidos uno por uno + productos de los lotes que el admin le asignó."""
+    from .db import revende_ids
+    return set(db.scalars(revende_ids(v.id)))
 
 
 @router_panel.get("/otros", response_class=HTMLResponse)
@@ -878,7 +885,7 @@ def otros_venta(pid: int, cantidad: str = Form("1"), v: Vendedor = Depends(vende
     y le debe a Rey Basar el resto (Admin › Resumen › Todos › Cuánto me debe cada vendedora)."""
     from . import catalogo
     p = db.scalar(_revendibles(db, v).where(Producto.id == pid))
-    if not p or pid not in _incluidos(db, v):
+    if not p or pid not in _revende(db, v):
         raise HTTPException(404)
     cant = _entero(cantidad) or 1
     if cant < 1 or cant > p.disponibles:
@@ -889,20 +896,52 @@ def otros_venta(pid: int, cantidad: str = Form("1"), v: Vendedor = Depends(vende
     return RedirectResponse("/vendedor/catalogo?tab=otros&ok=venta", 303)
 
 
+def _productos_que_revendo(db, v: Vendedor, ver: str, rlote: str, categoria: str, q: str) -> SimpleNamespace:
+    """Pestaña "Productos que revendo": TODO lo que revende (incluidos + lotes asignados), también lo ya
+    vendido, para que vea su historial. Solo los disponibles llevan el botón "Vender 1"."""
+    from .db import Lote
+    ids = _revende(db, v)
+    todos = list(db.scalars(select(Producto).options(selectinload(Producto.fotos), selectinload(Producto.cuenta_vendedor))
+                            .where(Producto.id.in_(ids), or_(Producto.vendedor_id.is_(None), Producto.vendedor_id != v.id))
+                            .order_by(Producto.id.desc()))) if ids else []
+    disp = {p.id for p in db.scalars(_revendibles(db, v).where(Producto.id.in_(ids)))} if ids else set()
+    vendidos = {p.id for p in todos if p.id not in disp and p.vendidas}
+    lotes_ids = {p.lote_id for p in todos if p.lote_id}
+    lotes = list(db.scalars(select(Lote).where(Lote.id.in_(lotes_ids)).order_by(Lote.fecha.desc()))) if lotes_ids else []
+    cats = sorted({(p.categoria, p.categoria_nombre) for p in todos}, key=lambda c: c[1])
+    ver = ver if ver in ("disponibles", "vendidos") else "todos"
+    lista = todos
+    if rlote.isdigit():
+        lista = [p for p in lista if p.lote_id == int(rlote)]
+    if categoria:
+        lista = [p for p in lista if p.categoria == categoria]
+    if q:
+        ql = q.lower()
+        lista = [p for p in lista if ql in p.nombre.lower() or ql in (p.sku or "").lower()]
+    conteo = {"todos": len(lista), "disponibles": sum(1 for p in lista if p.id in disp),
+              "vendidos": sum(1 for p in lista if p.id in vendidos)}
+    if ver == "disponibles":
+        lista = [p for p in lista if p.id in disp]
+    elif ver == "vendidos":
+        lista = [p for p in lista if p.id in vendidos]
+    return SimpleNamespace(productos=lista, disp=disp, incluidos=_incluidos(db, v), total=len(todos),
+                           conteo=conteo, ver=ver, rlote=rlote, categoria=categoria, lotes=lotes, cats=cats)
+
+
 def catalogo_de(db, v: Vendedor) -> tuple[list, list]:
     """(sus productos publicados, productos ajenos que incluyó y siguen disponibles para reventa)."""
     propios = list(db.scalars(select(Producto).options(selectinload(Producto.fotos))
                               .where(Producto.vendedor_id == v.id, Producto.visible.is_(True),
                                      Producto.vendido.is_(False), Producto.en_revision.is_(False))
                               .order_by(Producto.id.desc())))
-    ids = _incluidos(db, v)
+    ids = _revende(db, v)
     ajenos = list(db.scalars(_revendibles(db, v).where(Producto.id.in_(ids)).order_by(Producto.id.desc()))) if ids else []
     return propios, ajenos
 
 
 @router_panel.get("/catalogo", response_class=HTMLResponse)
 def mi_catalogo(request: Request, tab: str = "", estado: str = "", q: str = "", ok: str = "",
-                proveedor: str = "", lote: str = "",
+                proveedor: str = "", lote: str = "", ver: str = "", rlote: str = "", categoria: str = "",
                 v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
     """Catálogo del vendedor estilo Magento: listado de sus productos (con botón Nuevo producto)
     y, en otra pestaña, los productos de otros vendedores que revende."""
@@ -938,8 +977,8 @@ def mi_catalogo(request: Request, tab: str = "", estado: str = "", q: str = "", 
         productos = [p for p in productos if p.proveedor_id == prov.id]
     if lt:
         productos = [p for p in productos if p.lote_id == lt.id]
-    _, ajenos = catalogo_de(db, v)
-    return render(request, "vendedor/catalogo.html", v=v, r=r, productos=productos, ajenos=ajenos, ok=ok,
+    rv = _productos_que_revendo(db, v, ver, rlote, categoria, q if tab == "otros" else "")
+    return render(request, "vendedor/catalogo.html", v=v, r=r, productos=productos, rv=rv, ok=ok,
                   tab="otros" if tab == "otros" else "mios", estado=estado, q=q, conteo=conteo,
                   prov=prov, lt=lt, proveedores=proveedores_de_dueno(db, v.id),
                   lotes=lotes_de(db, v.id, prov.id if prov else None),

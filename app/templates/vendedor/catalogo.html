@@ -13,7 +13,7 @@
 
 <div class="cat-tabs">
   <a href="/vendedor/catalogo" class="{{ 'on' if tab == 'mios' }}">Mis productos ({{ conteo.todos }})</a>
-  <a href="/vendedor/catalogo?tab=otros" class="{{ 'on' if tab == 'otros' }}">Productos que revendo ({{ ajenos|length }})</a>
+  <a href="/vendedor/catalogo?tab=otros" class="{{ 'on' if tab == 'otros' }}">Productos que revendo ({{ rv.total }})</a>
 </div>
 
 {% if tab == 'mios' %}
@@ -63,22 +63,42 @@
 {% endif %}
 
 {% else %}
-{% if ajenos %}
+<form class="ad-filtros">
+  <input type="hidden" name="tab" value="otros">
+  <input name="q" value="{{ q }}" placeholder="Buscar por nombre o SKU">
+  <select name="ver" onchange="this.form.submit()" aria-label="Estado">
+    <option value="todos">Todos ({{ rv.conteo.todos }})</option>
+    <option value="disponibles" {{ 'selected' if rv.ver == 'disponibles' }}>Disponibles ({{ rv.conteo.disponibles }})</option>
+    <option value="vendidos" {{ 'selected' if rv.ver == 'vendidos' }}>Vendidos ({{ rv.conteo.vendidos }})</option>
+  </select>
+  {% if rv.lotes %}<select name="rlote" onchange="this.form.submit()" aria-label="Lote">
+    <option value="">Todos los lotes</option>
+    {% for l in rv.lotes %}<option value="{{ l.id }}" {{ 'selected' if rv.rlote == l.id|string }}>{{ l.nombre }}</option>{% endfor %}
+  </select>{% endif %}
+  {% if rv.cats|length > 1 %}<select name="categoria" onchange="this.form.submit()" aria-label="Categoría">
+    <option value="">Todas las categorías</option>
+    {% for c, n in rv.cats %}<option value="{{ c }}" {{ 'selected' if rv.categoria == c }}>{{ n }}</option>{% endfor %}
+  </select>{% endif %}
+  <button class="mini">Buscar</button>
+</form>
+{% if rv.productos %}
 <form method="post" action="/vendedor/otros/seleccion" id="selForm">
   <input type="hidden" name="volver" value="/vendedor/catalogo?tab=otros">
   <div class="sel-barra">
-    <label><input type="checkbox" id="selTodos"> Seleccionar todos ({{ ajenos|length }})</label>
+    <label><input type="checkbox" id="selTodos"> Seleccionar todos</label>
     <span id="selCuenta">0 seleccionados</span>
     <button class="mini rojo" name="accion" value="quitar" id="btnQuitar" disabled>Quitar seleccionados</button>
   </div>
   <table class="ad-tabla">
     <thead><tr><th style="width:36px"></th><th></th><th>Producto</th><th>Categoría</th><th>Precio</th><th>Tu comisión</th><th>Vendedor</th></tr></thead>
-    <tbody>{% for p in ajenos %}
-    <tr><td><input type="checkbox" name="pid" value="{{ p.id }}" class="selP" aria-label="Seleccionar {{ p.nombre }}"></td>
+    <tbody>{% for p in rv.productos %}{% set libre = p.id in rv.disp %}
+    <tr class="{{ '' if libre else 'vendido' }}"><td>{% if p.id in rv.incluidos %}<input type="checkbox" name="pid" value="{{ p.id }}" class="selP" aria-label="Seleccionar {{ p.nombre }}">{% endif %}</td>
       <td><img src="{{ p.foto or '/static/img/conejo-300.webp' }}" alt=""></td>
-      <td><a href="/producto/{{ p.slug }}" target="_blank"><b>{{ p.nombre }}</b></a><br><small>{{ p.disponibles }} disponible(s)</small>
+      <td><a href="/producto/{{ p.slug }}" target="_blank"><b>{{ p.nombre }}</b></a><br>
+        {% if libre %}<small>{{ p.disponibles }} disponible(s)</small>{% elif p.vendidas %}<small style="color:#b00020;font-weight:700">VENDIDO</small> <small>({{ p.vendidas }} pieza{{ 's' if p.vendidas != 1 }})</small>{% else %}<small>No disponible</small>{% endif %}
+        {% if p.lote %}<br><small>Lote: {{ p.lote.nombre }}</small>{% endif %}
         {# El botón va aquí y no en una columna aparte: en celular rb.css esconde la 4.ª y la 7.ª columna. #}
-        {% if p.disponibles %}<br><button class="mini" formaction="/vendedor/otros/{{ p.id }}/venta" formmethod="post" style="margin-top:6px" title="Registra 1 pieza que vendiste y cobraste tú a {{ p.precio|pesos }}" onclick="return confirm('¿Registrar 1 pieza vendida que cobraste tú?')">Vender 1</button>{% endif %}</td>
+        {% if libre and p.disponibles %}<br><button class="mini" formaction="/vendedor/otros/{{ p.id }}/venta" formmethod="post" style="margin-top:6px" title="Registra 1 pieza que vendiste y cobraste tú a {{ p.precio|pesos }}" onclick="return confirm('¿Registrar 1 pieza vendida que cobraste tú?')">Vender 1</button>{% endif %}</td>
       <td>{{ p.categoria_nombre }}{% if p.subcategoria_nombre %} · {{ p.subcategoria_nombre }}{% endif %}</td>
       <td>{{ p.precio|pesos }}</td>
       <td><b style="color:#5b7f1a">{{ p.comision_reventa|pesos }}</b></td>
@@ -91,6 +111,7 @@
 function upd(){const n=cs.filter(x=>x.checked).length;c.textContent=n+' seleccionado'+(n==1?'':'s');bq.disabled=!n;t.checked=n&&n==cs.length;t.indeterminate=n&&n<cs.length;}
 t.addEventListener('change',()=>{cs.forEach(x=>x.checked=t.checked);upd()});cs.forEach(x=>x.addEventListener('change',upd));upd();})();
 </script>
-{% else %}<p class="res-vacio">Aún no revendes productos de otros vendedores. <a href="/vendedor/otros">Ver vendedores</a> o <a href="/vendedor/otros/comision">los de mayor comisión</a>.</p>{% endif %}
+{% elif rv.total %}<p class="res-vacio">No hay productos con ese filtro.</p>
+{% else %}<p class="res-vacio">Aún no revendes productos. <a href="/vendedor/otros">Ver vendedores</a> o <a href="/vendedor/otros/comision">los de mayor comisión</a>.</p>{% endif %}
 {% endif %}
 {% endblock %}

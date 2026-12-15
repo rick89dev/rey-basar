@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from .admin_extra import solo_admin
-from .db import (CATEGORIAS_GASTO, CATEGORIAS_GASTO_VENDEDOR, Gasto, Lote, Producto, Usuario,
+from .db import (CATEGORIAS_GASTO, CATEGORIAS_GASTO_VENDEDOR, Gasto, Lote, LoteVendedor, Producto, Usuario,
                  Vendedor, Venta, dinero, proveedor_valido, proveedores_de_dueno)
 from .web import get_db, render
 
@@ -264,9 +264,15 @@ def _ficha(request, db, c, lid: int, ok: str, error: str, gasto: int = 0):
     editar = db.get(Gasto, gasto) if gasto else None
     if editar and editar.lote_id != lt.id:
         editar = None
+    # Solo el admin y solo en lotes de Rey Basar: qué vendedoras pueden ver y vender este lote.
+    vendedoras, asignadas = [], set()
+    if c.admin and lt.vendedor_id is None:
+        vendedoras = list(db.scalars(select(Vendedor).where(Vendedor.activo.is_(True)).order_by(Vendedor.nombre)))
+        asignadas = set(db.scalars(select(LoteVendedor.vendedor_id).where(LoteVendedor.lote_id == lt.id)))
     return render(request, "admin/lote.html", c=c, v=c.v, lt=lt, n=n, candidatos=_candidatos(db, c, lt),
                   ok=ok, error=error, cats=_cats(c), hoy=datetime.now().strftime("%Y-%m-%d"),
-                  editar_gasto=editar, sin_lote=_gastos_sin_lote(db, c, lt))
+                  editar_gasto=editar, sin_lote=_gastos_sin_lote(db, c, lt),
+                  vendedoras=vendedoras, asignadas=asignadas)
 
 
 # ---------------------------------------------------------------- gastos del lote (se capturan aquí)
@@ -347,6 +353,8 @@ def _eliminar(db, c, lid: int):
         sacar_de_lote(db, p)
     for g in db.scalars(select(Gasto).where(Gasto.lote_id == lt.id)):
         g.lote_id = None
+    for a in db.scalars(select(LoteVendedor).where(LoteVendedor.lote_id == lt.id)):
+        db.delete(a)
     db.delete(lt)
     db.commit()
     return RedirectResponse(f"{c.B}/lotes?ok=borrado&{c.qs}", 303)
@@ -394,6 +402,25 @@ async def admin_agregar(request: Request, lid: int, yo: Usuario = Depends(solo_a
 @router_admin.post("/{lid}/quitar/{pid}")
 def admin_quitar(lid: int, pid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     return _quitar(db, _ctx(True, db=db), lid, pid)
+
+
+@router_admin.post("/{lid}/vendedoras")
+async def admin_vendedoras(request: Request, lid: int, yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
+    """Guarda qué vendedoras pueden ver y vender (como revendedoras) los productos de este lote de Rey Basar."""
+    lt = db.get(Lote, lid)
+    if not lt or lt.vendedor_id is not None:
+        raise HTTPException(404)
+    form = await request.form()
+    activas = set(db.scalars(select(Vendedor.id).where(Vendedor.activo.is_(True))))
+    elegidas = {int(x) for x in form.getlist("vid") if str(x).isdigit()} & activas
+    for a in db.scalars(select(LoteVendedor).where(LoteVendedor.lote_id == lt.id)):
+        if a.vendedor_id in activas and a.vendedor_id not in elegidas:
+            db.delete(a)
+        elegidas.discard(a.vendedor_id)
+    for vid in elegidas:
+        db.add(LoteVendedor(lote_id=lt.id, vendedor_id=vid))
+    db.commit()
+    return RedirectResponse(f"/admin/lotes/{lt.id}?ok=vendedoras#vendedoras", 303)
 
 
 @router_admin.post("/{lid}/eliminar")

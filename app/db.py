@@ -589,6 +589,27 @@ class CatalogoVendedor(Base):
     producto: Mapped["Producto"] = relationship()
 
 
+class LoteVendedor(Base):
+    """Reventa por lote: el admin decide qué vendedoras pueden ver y vender los productos de un lote
+    de Rey Basar (sin tener que incluirlos uno por uno)."""
+    __tablename__ = "lote_vendedor"
+    __table_args__ = (UniqueConstraint("lote_id", "vendedor_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    lote_id: Mapped[int] = mapped_column(ForeignKey("lotes.id", ondelete="CASCADE"), index=True)
+    vendedor_id: Mapped[int] = mapped_column(ForeignKey("vendedores.id", ondelete="CASCADE"), index=True)
+    creado: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+def revende_ids(vid: int):
+    """SELECT de ids de productos que revende el vendedor: los que incluyó uno por uno
+    + los de los lotes que el admin le asignó."""
+    from sqlalchemy import select, union
+    lotes = select(LoteVendedor.lote_id).where(LoteVendedor.vendedor_id == vid)
+    return union(select(CatalogoVendedor.producto_id).where(CatalogoVendedor.vendedor_id == vid),
+                 select(Producto.id).where(Producto.lote_id.in_(lotes)))
+
+
 METODOS_PAGO = [("efectivo", "Efectivo"), ("transferencia", "Transferencia"), ("deposito", "Depósito"),
                 ("otro", "Otro")]
 

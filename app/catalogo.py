@@ -158,9 +158,9 @@ def _borrar_archivo(nombre: str) -> None:
 
 
 def en_catalogo_de(vid: int):
-    """Condición SQL: productos que muestra la tienda del vendedor (los suyos + los que incluyó para revender)."""
-    from .db import CatalogoVendedor
-    incluidos = select(CatalogoVendedor.producto_id).where(CatalogoVendedor.vendedor_id == vid)
+    """Condición SQL: productos que muestra la tienda del vendedor (los suyos + los que revende)."""
+    from .db import revende_ids
+    incluidos = revende_ids(vid)  # incluidos uno por uno + lotes asignados por el admin
     return or_(Producto.vendedor_id == vid, and_(Producto.reventa.is_(True), Producto.id.in_(incluidos)))
 
 

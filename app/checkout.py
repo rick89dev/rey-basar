@@ -264,7 +264,7 @@ def crear_pedido(datos: PedidoIn, request: Request, db=Depends(get_db)):
                     subtotal=subtotal, envio=envio, total=subtotal + envio)
     # Reventa: si el cliente llegó por la tienda de un vendedor que incluyó este producto ajeno,
     # ese vendedor gana la comisión que ofrece el dueño.
-    from .db import CatalogoVendedor, Vendedor
+    from .db import Vendedor, revende_ids
     from .marca import marca_actual
     tienda = marca_actual.get()
     pedido.tienda_id = tienda.vid
@@ -276,7 +276,7 @@ def crear_pedido(datos: PedidoIn, request: Request, db=Depends(get_db)):
     ref = tienda.vid if not tienda.es_rb else request.session.get("ref_vendedor")
     revende = set()
     if ref and db.scalar(select(Vendedor.id).where(Vendedor.id == ref, Vendedor.activo.is_(True))):
-        revende = set(db.scalars(select(CatalogoVendedor.producto_id).where(CatalogoVendedor.vendedor_id == ref)))
+        revende = set(db.scalars(revende_ids(ref)))
     for p in validos:
         rev = ref if (p.id in revende and p.reventa and p.vendedor_id != ref) else None  # vendedor_id None = de Rey Basar
         pedido.items.append(PedidoItem(producto_id=p.id, nombre=p.nombre, sku=p.sku, precio=p.precio,
