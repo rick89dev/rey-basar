@@ -84,6 +84,8 @@
 }
 </style>
 
+{% set ir_ahorros = "/cuenta?tab=ahorros" if usuario else "/cuenta/registro?siguiente=" ~ ("/cuenta?tab=ahorros"|urlencode) %}
+{% set ir_prestamos = "/cuenta?tab=prestamos" if usuario else "/cuenta/registro?siguiente=" ~ ("/cuenta?tab=prestamos"|urlencode) %}
 <div class="cja">
   <section class="cja-hero">
     <div class="cja-ico">🐷</div>
@@ -92,7 +94,7 @@
     <p>Guarda lo que puedas de enero a diciembre. En diciembre te entregamos tu ahorro <b>más tu parte de los intereses</b> de los préstamos.</p>
     <div class="cja-btns">
       <a class="cja-btn cja-btn-wa" href="https://wa.me/{{ cfg.WHATSAPP }}?text={{ 'Hola, quiero información de la caja de ahorro'|urlencode }}" target="_blank" rel="noopener">Quiero ser socio</a>
-      <a class="cja-btn cja-btn-l" href="/cuenta?tab=ahorros">Ver mi caja</a>
+      <a class="cja-btn cja-btn-l" href="{{ ir_ahorros }}">Ver mi caja</a>
     </div>
   </section>
 
@@ -110,7 +112,7 @@
       <div class="cja-pasos">
         <div class="cja-paso"><div><h3>Crea tu cuenta</h3><p>Necesitas una <b>cuenta en Rey Basar</b>. Rey Basar decide a quién acepta como socio.</p></div></div>
         <div class="cja-paso"><div><h3>Deposita cuando quieras</h3><p>Deposita <b>lo que quieras y puedas</b>, sin monto mínimo ni cuota fija.</p></div></div>
-        <div class="cja-paso"><div><h3>Revisa desde tu celular</h3><p>Cada depósito se registra y lo ves en <a href="/cuenta?tab=ahorros"><b>Mi cuenta › Mis ahorros</b></a>.</p></div></div>
+        <div class="cja-paso"><div><h3>Revisa desde tu celular</h3><p>Cada depósito se registra y lo ves en <a href="{{ ir_ahorros }}"><b>Mi cuenta › Mis ahorros</b></a>.</p></div></div>
         <div class="cja-paso"><div><h3>Recibe en diciembre</h3><p>Tu ahorro <b>más tu parte de los intereses</b>, en la segunda quincena de diciembre.</p></div></div>
       </div>
     </section>
@@ -147,7 +149,7 @@
         <div class="cja-card">
           <h3><i>🤝</i> Cómo funcionan</h3>
           <ul class="cja-lista">
-            <li>Sin tope. El <b>dinero disponible</b> lo ves en <a href="/cuenta?tab=prestamos"><b>Mi cuenta › Préstamos</b></a>.</li>
+            <li>Sin tope. El <b>dinero disponible</b> lo ves en <a href="{{ ir_prestamos }}"><b>Mi cuenta › Préstamos</b></a>.</li>
             <li>Interés de <b>10 % mensual</b>: se cobra al recibir el préstamo y cada mes en tu <b>día de corte</b> (el mismo día en que lo recibiste).</li>
             <li>Si liquidas en tu día de corte, <b>ya no se cobra</b> el mes que empieza ese día.</li>
             <li>El interés atrasado no genera más interés, pero cada mes sin liquidar suma un mes más.</li>
@@ -185,7 +187,7 @@
       <p>Escríbenos y te explicamos todo por WhatsApp.</p>
       <div class="cja-btns">
         <a class="cja-btn cja-btn-wa" href="https://wa.me/{{ cfg.WHATSAPP }}?text={{ 'Hola, quiero información de la caja de ahorro'|urlencode }}" target="_blank" rel="noopener">Escribir por WhatsApp</a>
-        <a class="cja-btn cja-btn-o" href="/cuenta?tab=ahorros">Ir a Mi cuenta</a>
+        <a class="cja-btn cja-btn-o" href="{{ ir_ahorros }}">Ir a Mi cuenta</a>
       </div>
     </section>
     <p class="cja-fecha">Última actualización: 15 de diciembre de 2026.</p>
