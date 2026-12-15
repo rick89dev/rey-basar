@@ -72,16 +72,17 @@
     <button class="mini rojo" name="accion" value="quitar" id="btnQuitar" disabled>Quitar seleccionados</button>
   </div>
   <table class="ad-tabla">
-    <thead><tr><th style="width:36px"></th><th></th><th>Producto</th><th>Categoría</th><th>Vendedor</th><th>Precio</th><th>Tu comisión</th></tr></thead>
+    <thead><tr><th style="width:36px"></th><th></th><th>Producto</th><th>Categoría</th><th>Precio</th><th>Tu comisión</th><th>Vendedor</th></tr></thead>
     <tbody>{% for p in ajenos %}
     <tr><td><input type="checkbox" name="pid" value="{{ p.id }}" class="selP" aria-label="Seleccionar {{ p.nombre }}"></td>
       <td><img src="{{ p.foto or '/static/img/conejo-300.webp' }}" alt=""></td>
-      <td><a href="/producto/{{ p.slug }}" target="_blank"><b>{{ p.nombre }}</b></a><br><small>{{ p.disponibles }} disponible(s)</small></td>
+      <td><a href="/producto/{{ p.slug }}" target="_blank"><b>{{ p.nombre }}</b></a><br><small>{{ p.disponibles }} disponible(s)</small>
+        {# El botón va aquí y no en una columna aparte: en celular rb.css esconde la 4.ª y la 7.ª columna. #}
+        {% if p.disponibles %}<br><button class="mini" formaction="/vendedor/otros/{{ p.id }}/venta" formmethod="post" style="margin-top:6px" title="Registra 1 pieza que vendiste y cobraste tú a {{ p.precio|pesos }}" onclick="return confirm('¿Registrar 1 pieza vendida que cobraste tú?')">Vender 1</button>{% endif %}</td>
       <td>{{ p.categoria_nombre }}{% if p.subcategoria_nombre %} · {{ p.subcategoria_nombre }}{% endif %}</td>
-      <td><a href="/vendedor/otros/vendedor/{{ p.dueno_id }}">{{ p.dueno_nombre }}</a></td>
       <td>{{ p.precio|pesos }}</td>
-      <td><b style="color:#5b7f1a">{{ p.comision_reventa|pesos }}</b>
-        {% if p.disponibles %}<br><button class="mini" formaction="/vendedor/otros/{{ p.id }}/venta" formmethod="post" title="Registra 1 pieza que vendiste y cobraste tú a {{ p.precio|pesos }}" onclick="return confirm('¿Registrar 1 pieza vendida que cobraste tú?')">Vender 1</button>{% endif %}</td></tr>
+      <td><b style="color:#5b7f1a">{{ p.comision_reventa|pesos }}</b></td>
+      <td><a href="/vendedor/otros/vendedor/{{ p.dueno_id }}">{{ p.dueno_nombre }}</a></td></tr>
     {% endfor %}</tbody>
   </table>
 </form>
