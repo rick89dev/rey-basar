@@ -5,7 +5,8 @@
     <small>{{ v.fecha.strftime('%d/%m/%Y %H:%M') }} ·
       {% if v.es_devolucion %}<span class="tag rojo-tag">DEVOLUCIÓN</span>{% elif v.pedido_id %}<a href="{{ B or '/admin' }}/pedidos/{{ v.pedido_id }}">Web P-{{ '%05d'|format(v.pedido_id) }}</a>{% else %}En persona{% endif %}
       {% if v.devueltas and not v.es_devolucion %} · <span class="tag gris">{{ v.devueltas }} devuelta(s)</span>{% endif %}
-      {% if v.nota %} · {{ v.nota }}{% endif %}</small>
+      {% if v.nota %} · {{ v.nota }}{% endif %}
+      {% if not v.es_devolucion %} · Vendió: <b>{{ v.revendedor.nombre if v.revendedor else 'Rey Basar' }}</b>{% if v.revendedor %} · cobró: {{ v.cobrador.nombre if v.cobrador else 'Rey Basar' }}{% endif %}{% endif %}</small>
   </div>
   <div class="vf-num">
     <b class="{{ 'neg' if v.es_devolucion }}">{{ '−' if v.es_devolucion }}{{ (v.total|abs)|pesos }}</b>

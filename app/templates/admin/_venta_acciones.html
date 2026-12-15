@@ -15,5 +15,17 @@
     </form>
   </details>
   {% endif %}
+  {% if not v.pedido_id and not B and vendedores is defined %}
+  <details class="devolver">
+    <summary class="mini">Quién la vendió</summary>
+    <form method="post" action="/admin/venta/{{ v.id }}/vendedora">
+      <input type="hidden" name="volver" value="{{ volver }}">
+      <label>¿Quién la vendió?<select name="vendedora_id"><option value="">Rey Basar</option>{% for vd in vendedores %}<option value="{{ vd.id }}" {{ 'selected' if v.revendedor_id == vd.id }}>{{ vd.nombre }}</option>{% endfor %}</select></label>
+      <label>¿Quién cobró?<select name="cobro"><option value="ella" {{ 'selected' if v.cobro_vendedor_id or not v.revendedor_id }}>La vendedora</option><option value="rb" {{ 'selected' if v.revendedor_id and not v.cobro_vendedor_id }}>Rey Basar</option></select></label>
+      <button class="btn-negro">GUARDAR</button>
+      <small>Si la vendió una vendedora, gana su comisión; si además cobró ella, se suma a lo que le debe a Rey Basar.</small>
+    </form>
+  </details>
+  {% endif %}
   {% if not v.pedido_id %}<form method="post" action="{{ B or '/admin' }}/venta/{{ v.id }}/borrar" onsubmit="return confirm('¿Borrar esta venta? Úsalo solo si la capturaste por error.')"><input type="hidden" name="volver" value="{{ volver }}"><button class="mini rojo" title="Solo si la capturaste por error">Borrar</button></form>{% endif %}
 {% endif %}

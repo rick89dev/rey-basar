@@ -342,6 +342,8 @@ class Venta(Base):
 
     producto: Mapped["Producto | None"] = relationship()
     devoluciones: Mapped[list["Venta"]] = relationship(cascade="all, delete-orphan", single_parent=True)
+    revendedor: Mapped["Vendedor | None"] = relationship(foreign_keys=[revendedor_id])
+    cobrador: Mapped["Vendedor | None"] = relationship(foreign_keys=[cobro_vendedor_id])
 
     @property
     def es_devolucion(self) -> bool:

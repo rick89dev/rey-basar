@@ -313,6 +313,32 @@ def registrar_venta(db: Session, p: Producto, cantidad: int, precio_unitario: in
     return v
 
 
+def comision_vendedora(p: Producto | None, precio_unitario, costo_unitario) -> int:
+    """Comisión por pieza de la vendedora que vendió un producto de Rey Basar, con el precio y costo
+    de ESA venta. Usa la reventa configurada en el producto; si no tiene, 90% de la ganancia
+    (regla del 12-dic-2026: las vendedoras ganan el 90% de la ganancia)."""
+    from .db import dinero
+    tipo, monto = "pct", 90
+    if p is not None and p.reventa and p.reventa_monto:
+        tipo, monto = p.reventa_tipo, p.reventa_monto
+    if tipo == "fijo":
+        return monto
+    if costo_unitario is None:
+        return 0
+    return dinero(max(0, (precio_unitario or 0) - costo_unitario) * monto / 100)
+
+
+def asignar_vendedora(db: Session, v: Venta, vendedora_id: int | None, cobro_ella: bool) -> None:
+    """Indica qué vendedora hizo una venta y quién cobró (ella o Rey Basar). Sin vendedora = Rey Basar.
+    Sus devoluciones se ajustan igual para que la cuenta cuadre."""
+    com = comision_vendedora(v.producto, v.precio_unitario, v.costo_unitario) if vendedora_id else 0
+    for x in [v, *v.devoluciones]:
+        x.revendedor_id = vendedora_id
+        x.comision_reventa = com
+        x.cobro_vendedor_id = vendedora_id if (vendedora_id and cobro_ella) else None
+    db.flush()
+
+
 def registrar_devolucion(db: Session, v: Venta, cantidad: int, monto_por_pieza: int, nota: str = "") -> Venta:
     """Devolución de piezas de una venta: renglón negativo; las piezas regresan al inventario."""
     if v.es_devolucion or cantidad < 1 or cantidad > v.devolvibles:

@@ -604,7 +604,8 @@ def admin_eliminar(pid: int, db=Depends(get_db)):
 
 @app.post("/admin/producto/{pid}/venta", dependencies=[Depends(admin_requerido)])
 def admin_registrar_venta(pid: int, cantidad: str = Form("1"), precio: str = Form(""), nota: str = Form(""),
-                          volver: str = Form(""), db=Depends(get_db)):
+                          volver: str = Form(""), vendedora_id: str = Form(""), cobro: str = Form("ella"),
+                          db=Depends(get_db)):
     p = _o404(db.get(Producto, pid))
     cant = _entero(cantidad, 1) or 1
     destino = {"lista": "/admin/productos", "resumen": "/admin"}.get(volver, f"/admin/producto/{pid}")
@@ -613,9 +614,32 @@ def admin_registrar_venta(pid: int, cantidad: str = Form("1"), precio: str = For
         return RedirectResponse(destino + f"{sep}error=" + quote(
             f"Solo hay {p.disponibles} pieza(s) disponible(s) de {p.sku}."), 303)
     precio_u = _pesos(precio)
-    catalogo.registrar_venta(db, p, cant, p.precio if precio_u is None else precio_u, canal="tienda", nota=nota)
+    venta = catalogo.registrar_venta(db, p, cant, p.precio if precio_u is None else precio_u, canal="tienda", nota=nota)
+    vid = _vendedora_id(db, vendedora_id)
+    if vid:  # la vendió una vendedora: cuenta en su comisión y, si cobró ella, en lo que debe
+        catalogo.asignar_vendedora(db, venta, vid, cobro == "ella")
     db.commit()
     return RedirectResponse(destino + ("" if volver in ("lista", "resumen") else "?ok=venta") + "#ventas", 303)
+
+
+def _vendedora_id(db, valor: str) -> int | None:
+    from .db import Vendedor
+    vid = _entero(valor, 0)
+    return vid if vid and db.get(Vendedor, vid) else None
+
+
+@app.post("/admin/venta/{vid}/vendedora", dependencies=[Depends(admin_requerido)])
+def admin_venta_vendedora(vid: int, vendedora_id: str = Form(""), cobro: str = Form("ella"),
+                          volver: str = Form(""), db=Depends(get_db)):
+    """Cambia qué vendedora hizo una venta por fuera y quién cobró (para corregir ventas ya capturadas)."""
+    from .db import Venta
+    v = _o404(db.get(Venta, vid))
+    if v.es_devolucion or v.pedido_id:
+        raise HTTPException(400)
+    catalogo.asignar_vendedora(db, v, _vendedora_id(db, vendedora_id), cobro == "ella")
+    db.commit()
+    destino = "/admin" if volver == "resumen" else (f"/admin/producto/{v.producto_id}" if v.producto_id else "/admin")
+    return RedirectResponse(destino + ("?ok=vendedora" if volver != "resumen" else "") + "#ventas", 303)
 
 
 @app.post("/admin/venta/{vid}/devolucion", dependencies=[Depends(admin_requerido)])

@@ -4,6 +4,7 @@
 <h1>{% if p %}{{ p.sku }} · {{ p.nombre }}{% else %}Nuevo producto{% endif %}</h1>
 {% if p and p.disponibles and not p.en_revision %}<p><a href="/admin/apartados/nuevo?producto={{ p.id }}" class="btn-negro-borde">APARTAR ESTE PRODUCTO</a></p>{% endif %}
 {% if ok == 'venta' %}<p class="ok">Venta registrada ✓</p>
+{% elif ok == 'vendedora' %}<p class="ok">Listo ✓ Se actualizó quién hizo la venta.</p>
 {% elif ok == 'devolucion' %}<p class="ok">Devolución registrada ✓ La pieza regresó al inventario.</p>
 {% elif ok %}<p class="ok">Guardado ✓ {% if p and p.visible %}<a href="/producto/{{ p.slug }}" target="_blank">Ver en la tienda</a>{% endif %}</p>{% endif %}
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
@@ -49,6 +50,8 @@
     <b>Registrar venta</b>
     <label>Piezas<input name="cantidad" type="number" min="1" max="{{ p.disponibles }}" value="1"></label>
     <label>Precio por pieza<input name="precio" type="number" min="0" step="0.01" value="{{ p.precio }}"></label>
+    <label>¿Quién la vendió?<select name="vendedora_id"><option value="">Rey Basar</option>{% for vd in vendedores or [] %}<option value="{{ vd.id }}">{{ vd.nombre }}</option>{% endfor %}</select></label>
+    <label>¿Quién cobró?<select name="cobro"><option value="ella">La vendedora</option><option value="rb">Rey Basar</option></select></label>
     <label class="crece">Nota<input name="nota" placeholder="Ej. venta en bazar, cliente Juan…"></label>
     <button class="btn-negro">REGISTRAR</button>
   </form>
