@@ -1,44 +1,194 @@
 {% extends "base.html" %}
 {% block titulo %}Caja de ahorro · {{ M.nombre }}{% endblock %}
+{% block meta %}Caja de ahorro Rey Basar: ahorra de enero a diciembre, recibe tu ahorro más intereses en diciembre y pide préstamos como socio.{% endblock %}
 {% block contenido %}
-<section class="legal">
-  <h1>Caja de ahorro Rey Basar</h1>
-  <p class="legal-fecha">Reglas y términos de la caja de ahorro. Última actualización: 15 de diciembre de 2026.</p>
+<style>
+.cja{--o:#f2b630;--o2:#d99a12;--n:#111;--wa:#11823f;--r:#c62828;--b:#e5e7eb;color:#1f2937;font-size:16px;line-height:1.55}
+.cja *{box-sizing:border-box}
+.cja a{color:inherit}
+.cja-hero{position:relative;overflow:hidden;background:radial-gradient(120% 90% at 100% 0%,#3a2a06 0%,#111 55%);color:#fff;padding:40px 18px 34px;text-align:center}
+.cja-hero:after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:linear-gradient(90deg,#ef4444,#f59e0b,#eab308,#22c55e,#3b82f6,#a855f7)}
+.cja-ico{width:64px;height:64px;margin:0 auto 12px;border-radius:50%;background:var(--o);display:flex;align-items:center;justify-content:center;font-size:32px;box-shadow:0 0 0 8px rgba(242,182,48,.18)}
+.cja-hero small{display:inline-block;background:rgba(242,182,48,.15);color:var(--o);border:1px solid rgba(242,182,48,.4);border-radius:99px;padding:3px 12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:12px}
+.cja-hero h1{font-size:30px;line-height:1.15;margin:12px 0 10px;font-weight:800;color:#fff}
+.cja-hero h1 span{color:var(--o)}
+.cja-hero p{max-width:560px;margin:0 auto 20px;color:#d1d5db;font-size:16px}
+.cja-btns{display:flex;flex-direction:column;gap:10px;max-width:360px;margin:0 auto}
+.cja-btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border-radius:12px;font-weight:700;text-decoration:none;font-size:16px;padding:0 18px}
+.cja-btn-o{background:var(--o);color:#111!important}
+.cja-btn-wa{background:var(--wa);color:#fff!important}
+.cja-btn-l{border:2px solid rgba(255,255,255,.35);color:#fff!important}
+.cja-wrap{max-width:960px;margin:0 auto;padding:0 16px}
+.cja-chips{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:-18px auto 0;position:relative;z-index:2}
+.cja-chip{background:#fff;border:1px solid var(--b);border-radius:14px;padding:12px;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.07)}
+.cja-chip b{display:block;font-size:20px;color:#111;line-height:1.2}
+.cja-chip span{font-size:13px;color:#6b7280}
+.cja-sec{margin:34px 0}
+.cja-sec>h2{font-size:24px;margin:0 0 4px;font-weight:800;color:#111;display:flex;align-items:center;gap:10px}
+.cja-sec>h2:before{content:"";width:6px;height:26px;border-radius:3px;background:var(--o)}
+.cja-sec>.cja-sub{color:#6b7280;margin:0 0 16px}
+.cja-pasos{display:grid;gap:12px;counter-reset:p}
+.cja-paso{display:flex;gap:14px;align-items:flex-start;background:#fff;border:1px solid var(--b);border-radius:16px;padding:16px}
+.cja-paso:before{counter-increment:p;content:counter(p);flex:0 0 38px;height:38px;border-radius:50%;background:#111;color:var(--o);font-weight:800;display:flex;align-items:center;justify-content:center;font-size:18px}
+.cja-paso h3{margin:0 0 2px;font-size:17px;color:#111}
+.cja-paso p{margin:0;color:#4b5563;font-size:15px}
+.cja-card{background:#fff;border:1px solid var(--b);border-radius:18px;padding:20px 18px;margin-bottom:14px}
+.cja-card.oro{background:linear-gradient(180deg,#fffbeb,#fff);border-color:#fde68a}
+.cja-card h3{margin:0 0 12px;font-size:20px;color:#111;display:flex;align-items:center;gap:10px}
+.cja-card h3 i{font-style:normal;width:40px;height:40px;border-radius:12px;background:var(--o);display:inline-flex;align-items:center;justify-content:center;font-size:22px}
+.cja-lista{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.cja-lista li{position:relative;padding-left:30px;font-size:15.5px}
+.cja-lista li:before{content:"✓";position:absolute;left:0;top:1px;width:20px;height:20px;border-radius:50%;background:#dcfce7;color:#15803d;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.cja-lista li.no:before{content:"✕";background:#fee2e2;color:var(--r)}
+.cja-ej{background:#111;color:#fff;border-radius:16px;padding:16px;margin-top:16px}
+.cja-ej-t{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--o);font-weight:700;margin-bottom:8px}
+.cja-ej-f{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed rgba(255,255,255,.15);font-size:15px}
+.cja-ej-f:last-child{border-bottom:0}
+.cja-ej-f b{color:var(--o);white-space:nowrap}
+.cja-ej p{margin:10px 0 0;font-size:13px;color:#9ca3af}
+.cja-opc{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 4px}
+.cja-opc div{border-radius:14px;padding:14px 12px;text-align:center;font-weight:700;font-size:15px}
+.cja-opc .si{background:#dcfce7;color:#166534}
+.cja-opc .si small{display:block;font-weight:400;color:#15803d;font-size:13px;margin-top:2px}
+.cja-alerta{display:flex;gap:12px;align-items:flex-start;background:#fef2f2;border:1px solid #fecaca;color:#7f1d1d;border-radius:14px;padding:14px;margin-top:14px;font-size:15px}
+.cja-alerta b{color:var(--r)}
+.cja-alerta span{font-size:22px;line-height:1}
+.cja-linea{position:relative;display:grid;gap:14px;padding-left:28px}
+.cja-linea:before{content:"";position:absolute;left:9px;top:6px;bottom:6px;width:3px;border-radius:2px;background:linear-gradient(180deg,var(--o),#22c55e)}
+.cja-hito{position:relative;background:#fff;border:1px solid var(--b);border-radius:14px;padding:12px 14px}
+.cja-hito:before{content:"";position:absolute;left:-25px;top:16px;width:15px;height:15px;border-radius:50%;background:#fff;border:3px solid var(--o)}
+.cja-hito.fin:before{border-color:#22c55e;background:#22c55e}
+.cja-hito b{display:block;color:#111;font-size:15px}
+.cja-hito span{font-size:14px;color:#4b5563}
+.cja-tyc details{background:#fff;border:1px solid var(--b);border-radius:14px;margin-bottom:10px;overflow:hidden}
+.cja-tyc summary{cursor:pointer;list-style:none;padding:15px 44px 15px 16px;font-weight:700;color:#111;position:relative;font-size:15.5px}
+.cja-tyc summary::-webkit-details-marker{display:none}
+.cja-tyc summary:after{content:"+";position:absolute;right:16px;top:50%;transform:translateY(-50%);width:24px;height:24px;border-radius:50%;background:#f3f4f6;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700}
+.cja-tyc details[open] summary:after{content:"−";background:var(--o)}
+.cja-tyc details p{margin:0;padding:0 16px 16px;color:#4b5563;font-size:15px}
+.cja-fin{background:#111;color:#fff;border-radius:20px;padding:28px 18px;text-align:center;margin:34px 0 40px;position:relative;overflow:hidden}
+.cja-fin h2{color:#fff;font-size:22px;margin:0 0 6px}
+.cja-fin p{color:#d1d5db;margin:0 0 18px}
+.cja-fecha{text-align:center;color:#9ca3af;font-size:13px;margin:-24px 0 30px}
+@media(min-width:720px){
+ .cja-hero{padding:64px 24px 60px}
+ .cja-hero h1{font-size:46px}
+ .cja-hero p{font-size:18px}
+ .cja-btns{flex-direction:row;max-width:none;justify-content:center}
+ .cja-chips{grid-template-columns:repeat(4,1fr);margin-top:-28px}
+ .cja-pasos{grid-template-columns:repeat(2,1fr)}
+ .cja-dos{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+ .cja-linea{grid-template-columns:repeat(4,1fr);padding-left:0;padding-top:28px}
+ .cja-linea:before{left:6px;right:6px;top:9px;bottom:auto;width:auto;height:3px;background:linear-gradient(90deg,var(--o),#22c55e)}
+ .cja-hito:before{left:14px;top:-25px}
+}
+</style>
 
-  <h2>1. Cómo funciona</h2>
-  <ul>
-    <li>Hay <b>una caja por año</b>, de enero a diciembre.</li>
-    <li>Solo pueden participar personas con <b>cuenta en Rey Basar</b> que Rey Basar acepte como socias.</li>
-    <li>Cada socio <b>deposita lo que quiera y pueda</b>, cuando quiera. No hay monto mínimo.</li>
-    <li>Cada depósito lo registra Rey Basar y el socio lo ve en <a href="/cuenta?tab=ahorros">Mi cuenta › Mis ahorros</a>.</li>
-  </ul>
+<div class="cja">
+  <section class="cja-hero">
+    <div class="cja-ico">🐷</div>
+    <small>Caja de ahorro {{ M.nombre }}</small>
+    <h1>Ahorra todo el año,<br><span>recibe más en diciembre</span></h1>
+    <p>Guarda lo que puedas de enero a diciembre. En diciembre te entregamos tu ahorro <b>más tu parte de los intereses</b> de los préstamos.</p>
+    <div class="cja-btns">
+      <a class="cja-btn cja-btn-wa" href="https://wa.me/{{ cfg.WHATSAPP }}?text={{ 'Hola, quiero información de la caja de ahorro'|urlencode }}" target="_blank" rel="noopener">Quiero ser socio</a>
+      <a class="cja-btn cja-btn-l" href="/cuenta?tab=ahorros">Ver mi caja</a>
+    </div>
+  </section>
 
-  <h2>2. Ahorro</h2>
-  <ul>
-    <li>El ahorro es <b>forzoso</b>: <b>no se puede retirar</b> antes de la entrega de diciembre, por ningún motivo.</li>
-    <li>La entrega es en la <b>segunda quincena de diciembre</b>.</li>
-    <li>En la entrega cada socio recibe <b>su ahorro más su parte de los intereses</b> que se cobraron por préstamos durante el año.</li>
-    <li>La parte de intereses es <b>proporcional a lo ahorrado</b>: quien tiene el 25 % del ahorro de la caja recibe el 25 % de los intereses.</li>
-  </ul>
+  <div class="cja-wrap">
+    <div class="cja-chips">
+      <div class="cja-chip"><b>Ene – Dic</b><span>dura un año</span></div>
+      <div class="cja-chip"><b>Sin mínimo</b><span>ahorra lo que puedas</span></div>
+      <div class="cja-chip"><b>10 %</b><span>interés mensual en préstamos</span></div>
+      <div class="cja-chip"><b>Diciembre</b><span>entrega en la 2.ª quincena</span></div>
+    </div>
 
-  <h2>3. Préstamos</h2>
-  <ul>
-    <li>Solo para socios de la caja, sin tope, mientras la caja tenga dinero disponible. El dinero disponible se ve en <a href="/cuenta?tab=prestamos">Mi cuenta › Préstamos</a>.</li>
-    <li>El interés es de <b>10 % mensual</b> y se cobra <b>al recibir el préstamo</b> y luego cada mes, en el mismo día en que se entregó (tu <b>día de corte</b>).<br>Ejemplo: si pides $5,000, desde ese día debes $5,500.</li>
-    <li>Cada mes puedes <b>pagar solo el interés</b> o <b>liquidar el préstamo completo</b>. <b>No se aceptan pagos parciales al préstamo.</b></li>
-    <li>Si liquidas en tu día de corte, ya no se cobra el mes que empieza ese día.</li>
-    <li>El interés atrasado no genera más interés, pero cada mes que pasa sin liquidar se suma un mes más de interés.</li>
-    <li><b>Todos los préstamos deben quedar liquidados a más tardar el 10 de diciembre.</b> En la entrega nadie debe deberle a la caja.</li>
-  </ul>
+    <section class="cja-sec">
+      <h2>Cómo funciona</h2>
+      <p class="cja-sub">Cuatro pasos, sin complicaciones.</p>
+      <div class="cja-pasos">
+        <div class="cja-paso"><div><h3>Crea tu cuenta</h3><p>Necesitas una <b>cuenta en Rey Basar</b>. Rey Basar decide a quién acepta como socio.</p></div></div>
+        <div class="cja-paso"><div><h3>Deposita cuando quieras</h3><p>Deposita <b>lo que quieras y puedas</b>, sin monto mínimo ni cuota fija.</p></div></div>
+        <div class="cja-paso"><div><h3>Revisa desde tu celular</h3><p>Cada depósito se registra y lo ves en <a href="/cuenta?tab=ahorros"><b>Mi cuenta › Mis ahorros</b></a>.</p></div></div>
+        <div class="cja-paso"><div><h3>Recibe en diciembre</h3><p>Tu ahorro <b>más tu parte de los intereses</b>, en la segunda quincena de diciembre.</p></div></div>
+      </div>
+    </section>
 
-  <h2>4. Términos y condiciones</h2>
-  <ul>
-    <li>La participación es voluntaria. Rey Basar decide a quién acepta como socio.</li>
-    <li>Las cantidades que cuentan son las que Rey Basar registra. Si ves un error en tus depósitos o pagos, avísanos por <a href="https://wa.me/{{ cfg.WHATSAPP }}" target="_blank" rel="noopener">WhatsApp</a> lo antes posible.</li>
-    <li>Cada socio ve solo su propia información. Nadie puede ver el ahorro ni los préstamos de otros socios.</li>
-    <li>Rey Basar puede cambiar estas reglas para la caja del año siguiente, avisando antes de que empiece en enero.</li>
-  </ul>
+    <section class="cja-sec">
+      <h2>Tu año en la caja</h2>
+      <p class="cja-sub">Las fechas que debes tener en mente.</p>
+      <div class="cja-linea">
+        <div class="cja-hito"><b>Enero</b><span>Arranca la caja del año.</span></div>
+        <div class="cja-hito"><b>Todo el año</b><span>Depositas y puedes pedir préstamos.</span></div>
+        <div class="cja-hito"><b>10 de diciembre</b><span>Último día para liquidar préstamos.</span></div>
+        <div class="cja-hito fin"><b>2.ª quincena de diciembre</b><span>¡Entrega de ahorros + intereses!</span></div>
+      </div>
+    </section>
 
-  <p>¿Dudas? Escríbenos por <a href="https://wa.me/{{ cfg.WHATSAPP }}" target="_blank" rel="noopener">WhatsApp</a>.</p>
-</section>
+    <div class="cja-dos">
+      <section class="cja-sec">
+        <h2>Tu ahorro</h2>
+        <p class="cja-sub">Ahorro forzoso: así sí se junta.</p>
+        <div class="cja-card oro">
+          <h3><i>💰</i> Lo que debes saber</h3>
+          <ul class="cja-lista">
+            <li>Deposita <b>lo que quieras y cuando quieras</b>.</li>
+            <li>En diciembre recibes <b>tu ahorro + tu parte de los intereses</b> cobrados por préstamos.</li>
+            <li>Tu parte es <b>proporcional a lo que ahorraste</b>: si tienes el 25 % del ahorro de la caja, recibes el 25 % de los intereses.</li>
+            <li class="no"><b>No se puede retirar</b> el ahorro antes de la entrega de diciembre, por ningún motivo.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="cja-sec">
+        <h2>Préstamos</h2>
+        <p class="cja-sub">Solo para socios, mientras la caja tenga dinero.</p>
+        <div class="cja-card">
+          <h3><i>🤝</i> Cómo funcionan</h3>
+          <ul class="cja-lista">
+            <li>Sin tope. El <b>dinero disponible</b> lo ves en <a href="/cuenta?tab=prestamos"><b>Mi cuenta › Préstamos</b></a>.</li>
+            <li>Interés de <b>10 % mensual</b>: se cobra al recibir el préstamo y cada mes en tu <b>día de corte</b> (el mismo día en que lo recibiste).</li>
+            <li>Si liquidas en tu día de corte, <b>ya no se cobra</b> el mes que empieza ese día.</li>
+            <li>El interés atrasado no genera más interés, pero cada mes sin liquidar suma un mes más.</li>
+          </ul>
+          <div class="cja-opc">
+            <div class="si">Pagar el interés<small>del mes</small></div>
+            <div class="si">Liquidar todo<small>préstamo + interés</small></div>
+          </div>
+          <ul class="cja-lista"><li class="no"><b>No se aceptan pagos parciales</b> al préstamo.</li></ul>
+          <div class="cja-ej">
+            <div class="cja-ej-t">Ejemplo: pides $5,000 el día 5</div>
+            <div class="cja-ej-f"><span>Desde ese día debes</span><b>$5,500</b></div>
+            <div class="cja-ej-f"><span>Pagas el interés cada día 5</span><b>$500 al mes</b></div>
+            <div class="cja-ej-f"><span>Liquidas un día 5 (con el mes al corriente)</span><b>$5,000</b></div>
+            <p>Si liquidas justo en tu día de corte no se cobra el mes nuevo.</p>
+          </div>
+          <div class="cja-alerta"><span>⏰</span><div><b>Todos los préstamos deben quedar liquidados a más tardar el 10 de diciembre.</b> En la entrega nadie debe deberle a la caja.</div></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="cja-sec cja-tyc">
+      <h2>Términos y condiciones</h2>
+      <p class="cja-sub">Toca cada punto para leerlo.</p>
+      <details><summary>Participación</summary><p>Hay una caja por año, de enero a diciembre. La participación es voluntaria y solo pueden participar personas con cuenta en Rey Basar. Rey Basar decide a quién acepta como socio.</p></details>
+      <details><summary>Registros oficiales</summary><p>Las cantidades que cuentan son las que Rey Basar registra. Si ves un error en tus depósitos o pagos, avísanos por <a href="https://wa.me/{{ cfg.WHATSAPP }}" target="_blank" rel="noopener">WhatsApp</a> lo antes posible.</p></details>
+      <details><summary>Privacidad</summary><p>Cada socio ve solo su propia información. Nadie puede ver el ahorro ni los préstamos de otros socios; solo se muestran totales de la caja, como el dinero disponible para préstamos.</p></details>
+      <details><summary>Retiros</summary><p>El ahorro es forzoso y no se puede retirar antes de la entrega de la segunda quincena de diciembre, por ningún motivo.</p></details>
+      <details><summary>Préstamos y fecha límite</summary><p>Cada mes se paga el interés o se liquida el préstamo completo; no se aceptan pagos parciales. Todos los préstamos deben quedar liquidados a más tardar el 10 de diciembre.</p></details>
+      <details><summary>Cambios a las reglas</summary><p>Rey Basar puede cambiar estas reglas para la caja del año siguiente, avisando antes de que empiece en enero.</p></details>
+    </section>
+
+    <section class="cja-fin">
+      <h2>¿Te unes a la caja?</h2>
+      <p>Escríbenos y te explicamos todo por WhatsApp.</p>
+      <div class="cja-btns">
+        <a class="cja-btn cja-btn-wa" href="https://wa.me/{{ cfg.WHATSAPP }}?text={{ 'Hola, quiero información de la caja de ahorro'|urlencode }}" target="_blank" rel="noopener">Escribir por WhatsApp</a>
+        <a class="cja-btn cja-btn-o" href="/cuenta?tab=ahorros">Ir a Mi cuenta</a>
+      </div>
+    </section>
+    <p class="cja-fecha">Última actualización: 15 de diciembre de 2026.</p>
+  </div>
+</div>
 {% endblock %}
