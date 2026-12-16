@@ -34,7 +34,8 @@
     propia). No se cuenta a quien trabaja en el admin. En localhost no se manda nada a Google: los eventos
     salen en la consola del navegador. rbEvento() manda cada evento a GA4 (gtag) y al dataLayer de GTM. -#}
 {% set ga_local = request.url.hostname in ('localhost', '127.0.0.1') %}
-{% set medir = ga_local or not staff %}
+{#- Tampoco se cuenta a los aparatos de la familia (cookie no_medir, se pone en /no-contarme). -#}
+{% set medir = (ga_local or not staff) and request.cookies.get('no_medir') != '1' %}
 {% set ga = M.ga if medir else '' %}{% set gtm = M.gtm if medir else '' %}
 {#- Pixel de Meta (Admin › Configuración › Pixel de Meta): solo en Rey Basar. Manda las mismas visitas, carritos y
     compras que GA4, con el SKU (RB-0001) que también usa el catálogo de Facebook. -#}

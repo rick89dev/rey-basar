@@ -824,7 +824,8 @@ _BOT = re.compile(r"bot|crawl|spider|preview|lighthouse|headless", re.I)
 @router_agente.post("/e/wa", include_in_schema=False)
 async def clic_whatsapp(request: Request, db=Depends(get_db)):
     from .auth import usuario_staff
-    if _BOT.search(request.headers.get("user-agent", "")) or usuario_staff(request, db):
+    from .no_medir import sin_medir
+    if _BOT.search(request.headers.get("user-agent", "")) or sin_medir(request.cookies) or usuario_staff(request, db):
         return PlainTextResponse("", 204)
     try:
         d = json.loads((await request.body())[:2000] or b"{}")

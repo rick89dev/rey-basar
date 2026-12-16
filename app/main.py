@@ -24,6 +24,8 @@ app.add_middleware(RutaAdmin)  # dentro de GZip: reescribe el HTML antes de comp
 app.add_middleware(GZipMiddleware, minimum_size=800)
 from .marca import MarcaPorDominio, marca_actual  # noqa: E402
 app.add_middleware(MarcaPorDominio)  # por fuera de todo: decide la marca y el catálogo según el dominio
+from .no_medir import NoMedir  # noqa: E402
+app.add_middleware(NoMedir)  # /no-contarme: los aparatos de la familia no se cuentan en las métricas
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/media", StaticFiles(directory=MEDIA_DIR), name="media")
