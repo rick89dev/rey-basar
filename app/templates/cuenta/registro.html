@@ -17,8 +17,8 @@
     <p class="acceso-pie">¿Ya tienes cuenta? <a href="/cuenta/entrar?siguiente={{ siguiente|urlencode }}">Inicia sesión</a></p>
   </form>
   <aside class="acceso-lado">
-    <h2>Entregas en {{ cfg.ENTREGA_CIUDAD }}</h2>
-    <p>Por ahora entregamos solo en {{ cfg.ENTREGA_CIUDAD }}. El lugar y la hora los acordamos contigo por WhatsApp.</p>
+    <h2>Entregas</h2>
+    <p>En {{ cfg.ENTREGA_CIUDAD }} la entrega es gratis y la acordamos contigo por WhatsApp. Al resto de México enviamos por paquetería (${{ cfg.ENVIO_NACIONAL_COSTO }}, 2 a 5 días hábiles).</p>
   </aside>
 </section>
 {% endblock %}

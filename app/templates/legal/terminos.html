@@ -20,7 +20,7 @@
   <p>Los precios están en pesos mexicanos. Se respeta el precio publicado al momento de hacer tu pedido. El costo de entrega, si aplica, se te informa antes de confirmar.</p>
 
   <h2>4. Tu cuenta</h2>
-  <p>Para pedir necesitas una cuenta con datos verdaderos. Eres responsable de cuidar tu contraseña y de lo que se haga con tu cuenta. Podemos suspender cuentas con datos falsos o uso indebido.</p>
+  <p>Puedes comprar como invitado (con tu correo y teléfono) o crear una cuenta. Si creas una cuenta, usa datos verdaderos; eres responsable de cuidar tu contraseña y de lo que se haga con ella. Podemos suspender cuentas con datos falsos o uso indebido.</p>
 
   <h2>5. Pedidos</h2>
   <ul>
@@ -31,18 +31,20 @@
   </ul>
 
   <h2>6. Pago</h2>
-  <p>Aceptamos transferencia, depósito o efectivo contra entrega, según lo que acordemos por WhatsApp. El sitio no procesa pagos con tarjeta ni guarda datos bancarios.</p>
+  <p>Aceptamos transferencia o depósito en todo México, y efectivo contra entrega solo en {{ cfg.ENTREGA_CIUDAD }}. El sitio no procesa pagos con tarjeta ni guarda datos bancarios.</p>
 
   <h2>7. Entregas</h2>
   <ul>
-    <li>Por ahora entregamos <b>solo en {{ cfg.ENTREGA_CIUDAD }}</b>. No hacemos envíos a otras ciudades.</li>
-    <li>El lugar, día y horario de entrega se acuerdan contigo por WhatsApp. Revisa tu pedido al recibirlo.</li>
+    <li>En <b>{{ cfg.ENTREGA_CIUDAD }}</b> la entrega es <b>gratis</b>. El lugar, día y horario se acuerdan contigo por WhatsApp.</li>
+    <li>Al <b>resto de México</b> enviamos por paquetería. El envío cuesta <b>${{ cfg.ENVIO_NACIONAL_COSTO }}</b> y tarda de <b>2 a 5 días hábiles</b>; el costo se muestra antes de confirmar tu pedido.</li>
+    <li>Revisa tu pedido al recibirlo.</li>
   </ul>
 
   <h2>8. Cambios y devoluciones</h2>
   <ul>
     <li>Si la pieza no corresponde a su descripción o fotos, avísanos dentro de los <b>3 días</b> siguientes a recibirla y te ofrecemos cambio o reembolso.</li>
     <li>La pieza debe regresar en el mismo estado en que la recibiste.</li>
+    <li>El costo de envío de la devolución lo paga el cliente.</li>
     <li>No hay devoluciones por cambio de opinión en ropa interior, trajes de baño ni piezas con descuento final, salvo que tengan un defecto no descrito.</li>
   </ul>
 
