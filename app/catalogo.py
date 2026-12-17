@@ -336,6 +336,7 @@ def asignar_vendedora(db: Session, v: Venta, vendedora_id: int | None, cobro_ell
         x.revendedor_id = vendedora_id
         x.comision_reventa = com
         x.cobro_vendedor_id = vendedora_id if (vendedora_id and cobro_ella) else None
+        x.vendedor_revisado = True
     db.flush()
 
 

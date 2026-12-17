@@ -333,6 +333,9 @@ class Venta(Base):
     # (menos su comisión). Ver cuentas_vendedoras.py.
     cobro_vendedor_id: Mapped[int | None] = mapped_column(ForeignKey("vendedores.id", ondelete="SET NULL"),
                                                           nullable=True, index=True)
+    # Dic 2026: True cuando el admin ya eligió quién la vendió (aunque sea Rey Basar). Las ventas por
+    # fuera viejas sin vendedora quedan en False y salen en rojo en Órdenes hasta que se revisen.
+    vendedor_revisado: Mapped[bool] = mapped_column(Boolean, default=False)
     canal: Mapped[str] = mapped_column(String(10), default="tienda")  # web | tienda
     nota: Mapped[str] = mapped_column(String(250), default="")
     fecha: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)

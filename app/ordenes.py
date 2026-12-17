@@ -51,6 +51,8 @@ class Orden:
     vendedor_ids: set = field(default_factory=set)  # 0 = Rey Basar
     estado_pedido: str = ""
     por_cobrar: bool = False
+    venta_id: int | None = None      # venta por fuera o de apartado (para corregir quién la vendió)
+    sin_vendedora: bool = False      # sin vendedora y nadie ha revisado quién la vendió: sale en rojo
 
     @property
     def tipo_nombre(self) -> str:
@@ -90,6 +92,13 @@ def _ganancia(vt: Venta, v: Vendedor | None) -> int | None:
 def juntar(db, v: Vendedor | None, B: str) -> list[Orden]:
     """Todas las ventas como filas, de la más nueva a la más vieja (v = vendedor: solo lo suyo)."""
     filas: list[Orden] = []
+    # Dic 2026: todo es de Rey Basar, así que la columna Vendedor muestra quién la VENDIÓ (la
+    # revendedora) y no al dueño del producto. Sin vendedora = Rey Basar.
+    nombres = {0: "Rey Basar", **{x.id: x.nombre for x in db.scalars(select(Vendedor))}}
+
+    def quien(revendedor_id: int | None) -> tuple[int, str]:
+        k = revendedor_id or 0
+        return k, nombres.get(k, "—")
 
     # ---- pedidos en línea
     q = select(Pedido).options(selectinload(Pedido.items).selectinload(PedidoItem.producto)
@@ -106,11 +115,7 @@ def juntar(db, v: Vendedor | None, B: str) -> list[Orden]:
         items = [i for i in p.items if _es_mio(v, i.producto, i.revendedor_id)] if v else list(p.items)
         if v and not items and p.tienda_id != v.id:
             continue
-        duenos = {}
-        for i in items:
-            k, n = _dueno(i.producto)
-            if k >= 0:
-                duenos[k] = n
+        duenos = dict(quien(i.revendedor_id) for i in items)
         vts = [x for x in ventas_web.get(p.id, []) if _es_mio(v, x.producto, x.revendedor_id)]
         filas.append(Orden(
             tipo="linea", folio=p.folio, fecha=p.creado, cliente=p.nombre, telefono=p.telefono,
@@ -129,7 +134,7 @@ def juntar(db, v: Vendedor | None, B: str) -> list[Orden]:
     for vt in db.scalars(q):
         if not _es_mio(v, vt.producto, vt.revendedor_id):
             continue
-        k, n = _dueno(vt.producto)
+        k, n = quien(vt.revendedor_id)
         devol = vt.cantidad < 0
         url = f"{B}/producto/{vt.producto_id}#ventas" if vt.producto_id else ""
         if devol and vt.pedido_id:
@@ -142,6 +147,8 @@ def juntar(db, v: Vendedor | None, B: str) -> list[Orden]:
             productos=[vt.nombre + (f" ×{abs(vt.cantidad)}" if abs(vt.cantidad) > 1 else "")],
             vendedores=[n] if k >= 0 else [], vendedor_ids={k} if k >= 0 else set(),
             piezas=vt.cantidad, total=vt.total, ganancia=_ganancia(vt, v),
+            venta_id=None if devol else vt.id,
+            sin_vendedora=not devol and not vt.revendedor_id and not vt.vendedor_revisado,
             estado="cancelado" if devol else "entregado",
             estado_nombre="Devolución" if devol else ("Vendida" if not vt.devueltas else f"{vt.devueltas} devuelta(s)"),
             url=url))
@@ -150,21 +157,24 @@ def juntar(db, v: Vendedor | None, B: str) -> list[Orden]:
     q = select(Apartado).options(selectinload(Apartado.producto).selectinload(Producto.cuenta_vendedor),
                                  selectinload(Apartado.abonos)).where(Apartado.estado == "liquidado")
     aps = list(db.scalars(q))
-    ganancias, revende = {}, {}
+    ganancias, revende, revisada = {}, {}, {}
     ids = [a.venta_id for a in aps if a.venta_id]
     if ids:
         for x in db.scalars(select(Venta).where(Venta.id.in_(ids))):
             ganancias[x.id] = x.ganancia
             revende[x.id] = x.revendedor_id  # dic 2026: la vendedora que vendió/cobró la mercancía de Rey Basar
+            revisada[x.id] = x.vendedor_revisado
     for a in aps:
         if not _es_mio(v, a.producto, revende.get(a.venta_id)):
             continue
-        k, n = _dueno(a.producto)
+        k, n = quien(revende.get(a.venta_id))
         filas.append(Orden(
             tipo="apartado", folio=a.folio, fecha=a.cerrado or a.creado, cliente=a.nombre, telefono=a.telefono,
             productos=[(a.producto_nombre or "Producto") + (f" ×{a.cantidad}" if a.cantidad > 1 else "")],
             vendedores=[n] if k >= 0 else [], vendedor_ids={k} if k >= 0 else set(),
             piezas=a.cantidad, total=a.precio, ganancia=ganancias.get(a.venta_id),
+            venta_id=a.venta_id,
+            sin_vendedora=bool(a.venta_id) and not revende.get(a.venta_id) and not revisada.get(a.venta_id),
             estado="entregado", estado_nombre="Liquidado", nota=f"{len(a.abonos)} abono(s)",
             url=f"{B}/apartados/{a.id}"))
 
@@ -229,7 +239,7 @@ def _pagina(request: Request, db, v: Vendedor | None, B: str, layout: str | None
                   total_filas=len(filas), pagina=pagina, paginas=paginas, params=params, totales=totales,
                   q=q, tipo=tipo, estado=estado, vendedor=vendedor, periodo=periodo, desde=desde, hasta=hasta,
                   tipos=TIPOS, estados=ESTADOS, periodos=PERIODOS, vendedores=vendedores,
-                  B=B, layout=layout, v=v)
+                  B=B, layout=layout, v=v, error=request.query_params.get("error", "")[:200])
 
 
 @router_admin.get("", response_class=HTMLResponse)

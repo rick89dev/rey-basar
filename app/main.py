@@ -629,6 +629,7 @@ def admin_registrar_venta(pid: int, cantidad: str = Form("1"), precio: str = For
             f"Solo hay {p.disponibles} pieza(s) disponible(s) de {p.sku}."), 303)
     precio_u = _pesos(precio)
     venta = catalogo.registrar_venta(db, p, cant, p.precio if precio_u is None else precio_u, canal="tienda", nota=nota)
+    venta.vendedor_revisado = True  # ya se eligió quién la vendió (aunque sea Rey Basar)
     if vid:  # la vendió una vendedora: cuenta en su comisión y, si cobró ella, en lo que debe
         catalogo.asignar_vendedora(db, venta, vid, cobro == "ella")
     db.commit()
@@ -643,12 +644,21 @@ def _vendedora_id(db, valor: str) -> int | None:
 
 @app.post("/admin/venta/{vid}/vendedora", dependencies=[Depends(admin_requerido)])
 def admin_venta_vendedora(vid: int, vendedora_id: str = Form(""), cobro: str = Form("ella"),
-                          volver: str = Form(""), db=Depends(get_db)):
+                          volver: str = Form(""), regreso: str = Form(""), db=Depends(get_db)):
     """Cambia qué vendedora hizo una venta por fuera y quién cobró (para corregir ventas ya capturadas)."""
     from .db import Venta
     v = _o404(db.get(Venta, vid))
     if v.es_devolucion or v.pedido_id:
         raise HTTPException(400)
+    if volver == "ordenes":  # corrección desde Admin › Órdenes: hay que elegir las dos cosas
+        destino = regreso if regreso.startswith("/admin/ordenes") else "/admin/ordenes"
+        if vendedora_id == "" or cobro not in ("ella", "rb"):
+            sep = "&" if "?" in destino else "?"
+            return RedirectResponse(destino + f"{sep}error=" + quote("Elige quién la vendió y quién cobró."), 303)
+        vid_ = None if vendedora_id == "rb" else _vendedora_id(db, vendedora_id)
+        catalogo.asignar_vendedora(db, v, vid_, cobro == "ella")
+        db.commit()
+        return RedirectResponse(destino, 303)
     catalogo.asignar_vendedora(db, v, _vendedora_id(db, vendedora_id), cobro == "ella")
     db.commit()
     destino = "/admin" if volver == "resumen" else (f"/admin/producto/{v.producto_id}" if v.producto_id else "/admin")
