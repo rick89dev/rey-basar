@@ -55,7 +55,7 @@
     <td>{% if p.margen is not none and p.origen not in ('consigna', 'vendedor') %}<span class="{{ 'neg' if p.margen < 0 }}">{{ p.margen|pesos }}</span><br><small>{% if p.margen_pct is not none %}{{ p.margen_pct }}%{% else %}pieza sin costo{% endif %}</small>{% else %}<small>—</small>{% endif %}</td>
     <td><b>{{ p.disponibles }}</b> de {{ p.piezas }}<br><small>{{ p.vendidas }} vendida(s){% if p.apartadas %} · {{ p.apartadas }} apartada(s){% endif %}</small></td>
     <td>{{ p.invertido|pesos if p.invertido else '—' }}</td>
-    <td>{% if p.disponibles %}<form method="post" action="/admin/producto/{{ p.id }}/venta"><input type="hidden" name="volver" value="lista"><button class="mini" title="Registra 1 pieza vendida a {{ p.precio|pesos }}">Vender 1</button></form>
+    <td>{% if p.disponibles %}<a class="mini" style="display:inline-block;text-decoration:none;color:inherit" href="/admin/producto/{{ p.id }}#vender" title="Abre Registrar venta para elegir quién la vendió y quién cobró">Vender 1</a>
       <a href="/admin/producto/{{ p.id }}#vender" class="mini-link">otro precio</a>
       <a href="/admin/apartados/nuevo?producto={{ p.id }}" class="mini-link">apartar</a>{% endif %}</td>
   </tr>

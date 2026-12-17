@@ -606,18 +606,29 @@ def admin_eliminar(pid: int, db=Depends(get_db)):
 
 @app.post("/admin/producto/{pid}/venta", dependencies=[Depends(admin_requerido)])
 def admin_registrar_venta(pid: int, cantidad: str = Form("1"), precio: str = Form(""), nota: str = Form(""),
-                          volver: str = Form(""), vendedora_id: str = Form(""), cobro: str = Form("ella"),
+                          volver: str = Form(""), vendedora_id: str = Form(""), cobro: str = Form(""),
                           db=Depends(get_db)):
     p = _o404(db.get(Producto, pid))
     cant = _entero(cantidad, 1) or 1
     destino = {"lista": "/admin/productos", "resumen": "/admin"}.get(volver, f"/admin/producto/{pid}")
+    # Quién la vendió y quién cobró son obligatorios: una venta sin vendedora cuenta como dinero
+    # que ya cobró Rey Basar (suma a "Dinero recibido"), así que no se da por hecho.
+    vid = None if vendedora_id == "rb" else _vendedora_id(db, vendedora_id)
+    falta = None
+    if vendedora_id != "rb" and not vid:
+        falta = "Elige quién la vendió (Rey Basar o la vendedora)."
+    elif cobro not in ("ella", "rb"):
+        falta = "Elige quién cobró."
+    elif not vid and cobro == "ella":
+        falta = "Si la vendió Rey Basar, el cobro es de Rey Basar: en “¿Quién cobró?” elige Rey Basar."
+    if falta:
+        return RedirectResponse(f"/admin/producto/{pid}?error=" + quote(falta) + "#vender", 303)
     if cant > p.disponibles:
         sep = "&" if "?" in destino else "?"
         return RedirectResponse(destino + f"{sep}error=" + quote(
             f"Solo hay {p.disponibles} pieza(s) disponible(s) de {p.sku}."), 303)
     precio_u = _pesos(precio)
     venta = catalogo.registrar_venta(db, p, cant, p.precio if precio_u is None else precio_u, canal="tienda", nota=nota)
-    vid = _vendedora_id(db, vendedora_id)
     if vid:  # la vendió una vendedora: cuenta en su comisión y, si cobró ella, en lo que debe
         catalogo.asignar_vendedora(db, venta, vid, cobro == "ella")
     db.commit()

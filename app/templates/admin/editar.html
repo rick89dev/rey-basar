@@ -50,8 +50,8 @@
     <b>Registrar venta</b>
     <label>Piezas<input name="cantidad" type="number" min="1" max="{{ p.disponibles }}" value="1"></label>
     <label>Precio por pieza<input name="precio" type="number" min="0" step="0.01" value="{{ p.precio }}"></label>
-    <label>¿Quién la vendió?<select name="vendedora_id"><option value="">Rey Basar</option>{% for vd in vendedores or [] %}<option value="{{ vd.id }}">{{ vd.nombre }}</option>{% endfor %}</select></label>
-    <label>¿Quién cobró?<select name="cobro"><option value="ella">La vendedora</option><option value="rb">Rey Basar</option></select></label>
+    <label>¿Quién la vendió?<select name="vendedora_id" required><option value="" selected disabled>— Elige —</option><option value="rb">Rey Basar</option>{% for vd in vendedores or [] %}<option value="{{ vd.id }}">{{ vd.nombre }}</option>{% endfor %}</select></label>
+    <label>¿Quién cobró?<select name="cobro" required><option value="" selected disabled>— Elige —</option><option value="ella">La vendedora</option><option value="rb">Rey Basar</option></select></label>
     <label class="crece">Nota<input name="nota" placeholder="Ej. venta en bazar, cliente Juan…"></label>
     <button class="btn-negro">REGISTRAR</button>
   </form>
