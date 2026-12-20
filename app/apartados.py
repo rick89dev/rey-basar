@@ -20,7 +20,8 @@ from sqlalchemy.orm import selectinload
 from . import catalogo
 from .admin_extra import solo_admin
 from .cuenta import requiere_usuario
-from .db import dinero, ESTADOS_APARTADO, METODOS_PAGO, SIN_CORREO, Abono, Apartado, Pedido, Producto, Usuario, Venta
+from .db import (dinero, revende_ids, ESTADOS_APARTADO, METODOS_PAGO, SIN_CORREO, Abono, Apartado, Pedido, Producto,
+                 Usuario, Venta)
 from .vendedores import vendedor_requerido
 from .web import get_db, o404, render
 
@@ -63,16 +64,30 @@ def contexto(request: Request, db=Depends(get_db)) -> Ctx:
     return Ctx(base="/admin", layout="admin/base.html", v=None)
 
 
+def _es_suyo(db, c: Ctx, p: Producto | None) -> bool:
+    """Dic 2026: todo es de Rey Basar y las vendedoras venden como revendedoras. La vendedora maneja
+    apartados de sus productos y de los que revende (incluidos uno por uno + lotes que le asignó el admin)."""
+    if not c.v:
+        return True
+    if not p:
+        return False
+    return p.vendedor_id == c.v.id or p.id in set(db.scalars(revende_ids(c.v.id)))
+
+
 def _apartado(db, c: Ctx, aid: int) -> Apartado:
     a = o404(db.get(Apartado, aid))
-    if c.v and (not a.producto or a.producto.vendedor_id != c.v.id):  # el de otro: como si no existiera
+    if not _es_suyo(db, c, a.producto):  # el de otro: como si no existiera
         raise HTTPException(404)
     return a
 
 
+def _cond_suyos(c: Ctx):
+    return or_(Producto.vendedor_id == c.v.id, Producto.id.in_(revende_ids(c.v.id)))
+
+
 def _de_vendedor(consulta, c: Ctx):
     if c.v:
-        consulta = consulta.join(Producto, Producto.id == Apartado.producto_id).where(Producto.vendedor_id == c.v.id)
+        consulta = consulta.join(Producto, Producto.id == Apartado.producto_id).where(_cond_suyos(c))
     return consulta
 
 
@@ -112,10 +127,10 @@ def nuevo_form(request: Request, producto: str = "", cliente: str = "", error: s
                db=Depends(get_db)):
     consulta = select(Producto).where(Producto.vendido.is_(False), Producto.apartado.is_(False))
     if c.v:
-        consulta = consulta.where(Producto.vendedor_id == c.v.id)
+        consulta = consulta.where(_cond_suyos(c))
     disponibles = list(db.scalars(consulta.order_by(Producto.id.desc())))
     elegido = db.get(Producto, int(producto)) if producto.isdigit() else None
-    if elegido and c.v and elegido.vendedor_id != c.v.id:
+    if elegido and not _es_suyo(db, c, elegido):
         elegido = None
     if c.v:  # el vendedor no ve las cuentas de clientes de la tienda: solo nombre y teléfono
         return _ver(c, request, "admin/apartado_nuevo.html", disponibles=disponibles, elegido=elegido,
@@ -193,7 +208,7 @@ def crear(producto: str = Form(...), cliente: str = Form(""), nuevo: str = Form(
         return RedirectResponse(f"{c.base}/apartados/nuevo?error={quote(msg)}", 303)
 
     p = _producto_de(producto, db)
-    if p and c.v and p.vendedor_id != c.v.id:
+    if p and not _es_suyo(db, c, p):
         p = None
     if c.v:
         nuevo = "1"  # el vendedor siempre captura nombre y teléfono
@@ -232,7 +247,7 @@ def crear(producto: str = Form(...), cliente: str = Form(""), nuevo: str = Form(
     db.flush()
     catalogo.recalcular(db, p)
     if a.saldo <= 0:  # pagó todo de una vez
-        _liquidar(db, a)
+        _liquidar(db, a, c.v)
         db.commit()
         return _volver(c, a.id, ok="liquidado")
     db.commit()
@@ -250,7 +265,7 @@ def ver(request: Request, aid: int, ok: str = "", error: str = "", c: Ctx = Depe
         otros = list(db.scalars(select(Apartado).where(Apartado.usuario_id == a.usuario_id, Apartado.id != a.id)
                                 .order_by(Apartado.id.desc())))
     if c.v:
-        otros = [o for o in otros if o.producto and o.producto.vendedor_id == c.v.id]
+        otros = [o for o in otros if _es_suyo(db, c, o.producto)]
     return _ver(c, request, "admin/apartado.html", a=a, metodos=METODOS_PAGO, estados=ESTADOS_APARTADO,
                 destinos=DESTINOS_ABONADO,
                 hoy=datetime.now().strftime("%Y-%m-%d"), wa=f"https://wa.me/{tel}", otros=otros,
@@ -302,7 +317,7 @@ def agregar_abono(aid: int, monto: str = Form(...), metodo: str = Form("efectivo
                           fecha=f or datetime.now(), nota=nota.strip()[:250]))
     db.flush()
     if a.saldo <= 0:  # quedó en $0: se marca vendido solo
-        _liquidar(db, a)
+        _liquidar(db, a, c.v)
         db.commit()
         return _volver(c, aid, ok="liquidado")
     db.commit()
@@ -329,18 +344,25 @@ def liquidar(aid: int, c: Ctx = Depends(contexto), db=Depends(get_db)):
         return _volver(c, aid)
     if a.saldo > 0:
         return _volver(c, aid, error="saldo")
-    _liquidar(db, a)
+    _liquidar(db, a, c.v)
     db.commit()
     return _volver(c, aid, ok="liquidado")
 
 
-def _liquidar(db, a: Apartado) -> None:
-    """Pagado completo: se cierra y se registra la venta (cuenta como vendido en el resumen)."""
+def _liquidar(db, a: Apartado, vendedora=None) -> None:
+    """Pagado completo: se cierra y se registra la venta (cuenta como vendido en el resumen).
+    Si lo liquida una vendedora con un producto que revende (de Rey Basar), la venta queda a su nombre:
+    ella vendió y cobró, gana su comisión y le debe a Rey Basar el resto (igual que "Vender 1")."""
     a.estado, a.cerrado = "liquidado", datetime.now()
     db.flush()
     if a.producto:
-        v = catalogo.registrar_venta(db, a.producto, a.cantidad, dinero(a.precio / (a.cantidad or 1)),
-                                     canal="apartado", nota=f"Apartado {a.folio} · {a.nombre}")
+        p, precio = a.producto, dinero(a.precio / (a.cantidad or 1))
+        extra = {}
+        if vendedora and p.vendedor_id != vendedora.id:
+            extra = dict(revendedor_id=vendedora.id, cobro_vendedor_id=vendedora.id,
+                         comision_reventa=catalogo.comision_vendedora(p, precio, p.costo_real))
+        v = catalogo.registrar_venta(db, p, a.cantidad, precio, canal="apartado",
+                                     nota=f"Apartado {a.folio} · {a.nombre}", **extra)
         a.venta_id = v.id
 
 

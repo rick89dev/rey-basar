@@ -12,7 +12,7 @@
 <div class="pedido-in">
   <div>
     <ul class="carrito-lista ad-blanco">
-      <li><img src="{{ a.producto_foto or '/static/img/conejo-300.webp' }}" alt=""><div><b>{{ a.producto_nombre }}</b><small>{{ a.producto_sku }}{% if a.cantidad > 1 %} · {{ a.cantidad }} piezas{% endif %}{% if a.producto %} · <a href="{{ B }}/producto/{{ a.producto_id }}">ver producto</a>{% else %} · (producto eliminado){% endif %}</small></div><b>{{ a.precio|pesos }}</b></li>
+      <li><img src="{{ a.producto_foto or '/static/img/conejo-300.webp' }}" alt=""><div><b>{{ a.producto_nombre }}</b><small>{{ a.producto_sku }}{% if a.cantidad > 1 %} · {{ a.cantidad }} piezas{% endif %}{% if a.producto %} · <a href="{{ ('/producto/' ~ a.producto.slug) if v and a.producto.vendedor_id != v.id else (B ~ '/producto/' ~ a.producto_id) }}">ver producto</a>{% else %} · (producto eliminado){% endif %}</small></div><b>{{ a.precio|pesos }}</b></li>
     </ul>
     <section class="res-bloque" style="margin-top:14px;padding:16px">
       <h2>Abonos</h2>
