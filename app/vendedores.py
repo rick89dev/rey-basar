@@ -341,7 +341,7 @@ def vendedor_requerido(request: Request, db=Depends(get_db)) -> Vendedor:
 
 
 @router_panel.get("", response_class=HTMLResponse)
-def panel(request: Request, estado: str = "", proveedor: str = "", lote: str = "",
+def panel(request: Request, estado: str = "", proveedor: str = "", lote: str = "", lote_venta: str = "",
           v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
     if estado:  # enlaces viejos: el listado de productos ahora vive en Catálogo
         return RedirectResponse(f"/vendedor/catalogo?estado={estado}", 303)
@@ -356,9 +356,34 @@ def panel(request: Request, estado: str = "", proveedor: str = "", lote: str = "
     lotes = lotes_de(db, v.id, prov.id if prov else None)
     r = _resumen(db, v, prov.id if prov else None, lt.id if lt else None)
     from .cuentas_vendedoras import cuenta
-    return render(request, "vendedor/panel.html", v=v, r=r, prov=prov, lt=lt, lotes=lotes, k=cuenta(db, v),
+    k = cuenta(db, v)
+    fv = _filtro_ventas_lote(db, v, k["filas"], lote_venta)
+    return render(request, "vendedor/panel.html", v=v, r=r, prov=prov, lt=lt, lotes=lotes, k=k, fv=fv,
                   proveedores=proveedores_de_dueno(db, v.id), por_lote=tabla(db, [lt] if lt else lotes),
                   cats=CATEGORIAS_GASTO_VENDEDOR, hoy=datetime.now().strftime("%Y-%m-%d"))
+
+
+def _filtro_ventas_lote(db, v: Vendedor, filas: list, lote_venta: str) -> dict:
+    """Filtro por lote de la tabla "Mis ventas": lotes que el admin le asignó + lotes de lo que ya vendió.
+    Solo filtra la tabla; las tarjetas de su cuenta siguen siendo de todas sus ventas."""
+    from .db import Lote, LoteVendedor
+
+    def lote_de(f):
+        pr = f["venta"].producto
+        return pr.lote_id if pr is not None else None
+
+    ids = set(db.scalars(select(LoteVendedor.lote_id).where(LoteVendedor.vendedor_id == v.id)))
+    ids |= {lote_de(f) for f in filas if lote_de(f)}
+    opciones = list(db.scalars(select(Lote).where(Lote.id.in_(ids)).order_by(Lote.fecha.desc(), Lote.id.desc()))) if ids else []
+    hay_sin_lote = any(not lote_de(f) for f in filas)
+    sel = lote_venta if lote_venta == "sin" or (lote_venta.isdigit() and int(lote_venta) in ids) else ""
+    if sel == "sin":
+        filas = [f for f in filas if not lote_de(f)]
+    elif sel:
+        filas = [f for f in filas if lote_de(f) == int(sel)]
+    return {"sel": sel, "opciones": opciones, "hay_sin_lote": hay_sin_lote, "filas": filas,
+            "piezas": sum(f["venta"].cantidad for f in filas), "total": dinero(sum(f["venta"].total for f in filas)),
+            "parte": dinero(sum(f["parte"] for f in filas)), "debe": dinero(sum(f["debe"] for f in filas))}
 
 
 # ---------------------------------------------------------------- gastos del vendedor
