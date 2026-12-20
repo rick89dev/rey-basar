@@ -342,7 +342,7 @@ def vendedor_requerido(request: Request, db=Depends(get_db)) -> Vendedor:
 
 @router_panel.get("", response_class=HTMLResponse)
 def panel(request: Request, estado: str = "", proveedor: str = "", lote: str = "", lote_venta: str = "",
-          v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+          ok: str = "", error: str = "", v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
     if estado:  # enlaces viejos: el listado de productos ahora vive en Catálogo
         return RedirectResponse(f"/vendedor/catalogo?estado={estado}", 303)
     from .db import proveedor_valido, proveedores_de_dueno
@@ -360,7 +360,8 @@ def panel(request: Request, estado: str = "", proveedor: str = "", lote: str = "
     fv = _filtro_ventas_lote(db, v, k["filas"], lote_venta)
     return render(request, "vendedor/panel.html", v=v, r=r, prov=prov, lt=lt, lotes=lotes, k=k, fv=fv,
                   proveedores=proveedores_de_dueno(db, v.id), por_lote=tabla(db, [lt] if lt else lotes),
-                  cats=CATEGORIAS_GASTO_VENDEDOR, hoy=datetime.now().strftime("%Y-%m-%d"))
+                  cats=CATEGORIAS_GASTO_VENDEDOR, hoy=datetime.now().strftime("%Y-%m-%d"),
+                  ok=ok, error=error, puede_deshacer=lambda x: puede_deshacer(x, v))
 
 
 def _filtro_ventas_lote(db, v: Vendedor, filas: list, lote_venta: str) -> dict:
@@ -601,6 +602,28 @@ def producto_venta(pid: int, cantidad: str = Form("1"), precio: str = Form(""), 
     if volver == "lista":
         return RedirectResponse("/vendedor/catalogo?ok=venta", 303)
     return RedirectResponse(f"/vendedor/producto/{pid}?ok=venta#ventas", 303)
+
+
+def puede_deshacer(vt: Venta, v: Vendedor) -> bool:
+    """Venta por fuera que ELLA registró con "Vender 1" (Productos que revendo) y que se puede deshacer:
+    sin pedido web, sin apartado, sin devoluciones y sin que el admin la haya tocado (las que registra o
+    corrige el admin quedan con vendedor_revisado). Sin límite de tiempo (decidido 20-dic-2026)."""
+    return (vt.revendedor_id == v.id and vt.cobro_vendedor_id == v.id and not vt.pedido_id
+            and vt.canal == "tienda" and not vt.es_devolucion and not vt.devoluciones
+            and not vt.vendedor_revisado and (vt.nota or "").startswith("Venta por fuera de "))
+
+
+@router_panel.post("/venta/{vid}/deshacer")
+def venta_deshacer(vid: int, v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
+    """La vendedora deshace una venta por fuera que capturó por error: se borra la venta, la pieza regresa
+    al inventario y su cuenta (ganancia, cobrado, lo que debe) se recalcula sola porque sale de las ventas."""
+    from . import catalogo
+    vt = db.get(Venta, vid)
+    if not vt or not puede_deshacer(vt, v):
+        return RedirectResponse("/vendedor?error=deshacer#mis-ventas", 303)
+    catalogo.borrar_venta(db, vt)
+    db.commit()
+    return RedirectResponse("/vendedor?ok=deshecha#mis-ventas", 303)
 
 
 @router_panel.post("/venta/{vid}/borrar")

@@ -4,6 +4,8 @@
   <h1>Hola, {{ v.nombre }}</h1>
   <div class="res-acciones"><a href="/vendedor/nuevo" class="btn-negro">+ NUEVO PRODUCTO</a></div>
 </div>
+{% if ok == 'deshecha' %}<p class="ok">Venta deshecha ✓ La pieza regresó a tu lista de productos que revendes y tu cuenta ya se ajustó.</p>
+{% elif error == 'deshacer' %}<p class="error">Esa venta no se puede deshacer desde aquí. Pídele a Rey Basar que la corrija.</p>{% endif %}
 <p class="ad-ayuda">De cada pieza que vendes te quedas con <b>el 90% de la ganancia</b> (precio − lo que costó). Lo demás se lo entregas a Rey Basar.</p>
 
 {# Cuenta con Rey Basar: misma lógica que la ficha del admin (cuentas_vendedoras.cuenta) #}
@@ -58,12 +60,13 @@
   {% endif %}
   {% if fv.filas %}
   <div style="overflow-x:auto"><table class="ad-tabla">
-    <thead><tr><th>Fecha</th><th>Producto</th><th>Piezas</th><th>Precio</th><th>Quién cobró</th><th>Tu ganancia</th><th>Debes</th></tr></thead>
+    <thead><tr><th>Fecha</th><th>Producto</th><th>Piezas</th><th>Precio</th><th>Quién cobró</th><th>Tu ganancia</th><th>Debes</th><th></th></tr></thead>
     <tbody>
     {% for f in fv.filas %}{% set x = f.venta %}
     <tr><td>{{ x.fecha.strftime('%d/%m/%Y') }}</td><td>{{ x.nombre }}<br><small>{{ x.sku }}{% if x.producto and x.producto.lote %} · {{ x.producto.lote.nombre }}{% endif %}{% if x.cantidad < 0 %} · DEVOLUCIÓN{% endif %}</small></td>
       <td>{{ x.cantidad }}</td><td>{{ x.total|pesos }}</td><td>{{ 'Tú' if f.cobro_ella else 'Rey Basar' }}</td>
-      <td>{{ f.parte|pesos }}</td><td>{% if f.debe < 0 %}<small>te debe RB</small> {{ (f.debe|abs)|pesos }}{% else %}<b>{{ f.debe|pesos }}</b>{% endif %}</td></tr>
+      <td>{{ f.parte|pesos }}</td><td>{% if f.debe < 0 %}<small>te debe RB</small> {{ (f.debe|abs)|pesos }}{% else %}<b>{{ f.debe|pesos }}</b>{% endif %}</td>
+      <td>{% if puede_deshacer(x) %}<form method="post" action="/vendedor/venta/{{ x.id }}/deshacer" onsubmit="return confirm('¿Deshacer esta venta? La pieza regresa a tus productos para vender y se quita de tu cuenta.')"><button class="mini rojo">Deshacer venta</button></form>{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
