@@ -53,23 +53,33 @@
       {% for l in fv.opciones %}<option value="{{ l.id }}" {{ 'selected' if fv.sel == l.id|string }}>{{ l.nombre }} ({{ l.fecha.strftime('%d/%m/%Y') }})</option>{% endfor %}
       {% if fv.hay_sin_lote %}<option value="sin" {{ 'selected' if fv.sel == 'sin' }}>Sin lote</option>{% endif %}
     </select>
+    {% if fv.solo %}<input type="hidden" name="solo" value="pendientes">{% endif %}
     <noscript><button class="mini">Filtrar</button></noscript>
     {% if fv.sel %}<a href="/vendedor#mis-ventas">Quitar filtro</a>{% endif %}
   </form>
   {% if fv.sel %}<p class="ad-ayuda">En este lote: <b>{{ fv.piezas }}</b> pieza(s) vendida(s) por <b>{{ fv.total|pesos }}</b> · tu ganancia <b>{{ fv.parte|pesos }}</b>{% if fv.debe > 0 %} · debes de este lote <b>{{ fv.debe|pesos }}</b>{% endif %}. Las tarjetas de arriba siguen siendo de todas tus ventas.</p>{% endif %}
   {% endif %}
+  {% set qlote = ('&lote_venta=' ~ fv.sel) if fv.sel else '' %}
+  <p class="filtro-pagos" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:0 0 10px">
+    {% if fv.solo %}<a href="/vendedor?{{ qlote[1:] }}#mis-ventas">Ver todas</a> · <b>Solo pendientes de pagar</b>
+    {% else %}<b>Todas</b> · <a href="/vendedor?solo=pendientes{{ qlote }}#mis-ventas">Solo pendientes de pagar ({{ fv.n_pend }})</a>{% endif %}
+    {% if fv.n_pend %}<span>Te falta entregar: <b>{{ fv.suma_pend|pesos }}</b></span>{% endif %}
+  </p>
+  <p class="ad-ayuda">Tus entregas se aplican de la venta más vieja a la más nueva: así se marca cada venta como Pagada, Pendiente o Pagada en parte.</p>
   {% if fv.filas %}
   <div style="overflow-x:auto"><table class="ad-tabla">
-    <thead><tr><th>Fecha</th><th>Producto</th><th>Piezas</th><th>Precio</th><th>Quién cobró</th><th>Tu ganancia</th><th>Debes</th><th></th></tr></thead>
+    <thead><tr><th>Fecha</th><th>Producto</th><th>Piezas</th><th>Precio</th><th>Quién cobró</th><th>Tu ganancia</th><th>Debes</th><th>Estado</th><th></th></tr></thead>
     <tbody>
     {% for f in fv.filas %}{% set x = f.venta %}
     <tr><td>{{ x.fecha.strftime('%d/%m/%Y') }}</td><td>{{ x.nombre }}<br><small>{{ x.sku }}{% if x.producto and x.producto.lote %} · {{ x.producto.lote.nombre }}{% endif %}{% if x.cantidad < 0 %} · DEVOLUCIÓN{% endif %}</small></td>
       <td>{{ x.cantidad }}</td><td>{{ x.total|pesos }}</td><td>{{ 'Tú' if f.cobro_ella else 'Rey Basar' }}</td>
       <td>{{ f.parte|pesos }}</td><td>{% if f.debe < 0 %}<small>te debe RB</small> {{ (f.debe|abs)|pesos }}{% else %}<b>{{ f.debe|pesos }}</b>{% endif %}</td>
+      <td>{% if f.estado == 'credito' %}{% else %}{% include "admin/_estado_pago.html" %}{% endif %}</td>
       <td>{% if puede_deshacer(x) %}<form method="post" action="/vendedor/venta/{{ x.id }}/deshacer" onsubmit="return confirm('¿Deshacer esta venta? La pieza regresa a tus productos para vender y se quita de tu cuenta.')"><button class="mini rojo">Deshacer venta</button></form>{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
+  {% elif fv.solo %}<p class="res-vacio">No tienes ventas pendientes de pagar. ¡Estás al corriente!</p>
   {% elif fv.sel %}<p class="res-vacio">No has vendido productos de este lote todavía.</p>
   {% else %}<p class="res-vacio">Todavía no tienes ventas.</p>{% endif %}
 </section>

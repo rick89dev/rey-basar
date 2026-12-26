@@ -341,7 +341,7 @@ def vendedor_requerido(request: Request, db=Depends(get_db)) -> Vendedor:
 
 
 @router_panel.get("", response_class=HTMLResponse)
-def panel(request: Request, estado: str = "", proveedor: str = "", lote: str = "", lote_venta: str = "",
+def panel(request: Request, estado: str = "", proveedor: str = "", lote: str = "", lote_venta: str = "", solo: str = "",
           ok: str = "", error: str = "", v: Vendedor = Depends(vendedor_requerido), db=Depends(get_db)):
     if estado:  # enlaces viejos: el listado de productos ahora vive en Catálogo
         return RedirectResponse(f"/vendedor/catalogo?estado={estado}", 303)
@@ -358,6 +358,10 @@ def panel(request: Request, estado: str = "", proveedor: str = "", lote: str = "
     from .cuentas_vendedoras import cuenta
     k = cuenta(db, v)
     fv = _filtro_ventas_lote(db, v, k["filas"], lote_venta)
+    pend = [f for f in fv["filas"] if f.get("falta", 0) > 0]
+    fv.update(solo=solo if solo == "pendientes" else "", n_pend=len(pend), suma_pend=dinero(sum(f["falta"] for f in pend)))
+    if fv["solo"]:
+        fv["filas"] = pend
     return render(request, "vendedor/panel.html", v=v, r=r, prov=prov, lt=lt, lotes=lotes, k=k, fv=fv,
                   proveedores=proveedores_de_dueno(db, v.id), por_lote=tabla(db, [lt] if lt else lotes),
                   cats=CATEGORIAS_GASTO_VENDEDOR, hoy=datetime.now().strftime("%Y-%m-%d"),

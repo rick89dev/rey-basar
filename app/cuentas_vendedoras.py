@@ -49,12 +49,31 @@ def cuenta(db, v: Vendedor) -> dict:
     entregado = sum(e.monto for e in entregas)
     vendido = cobrado + rb_cobro
     debe = cobrado - su_parte
+    _marcar_pagadas(filas, entregado)
     return {"v": v, "filas": filas, "piezas": sum(x.cantidad for x in ventas),
             "cobrado": dinero(cobrado), "rb_cobro": dinero(rb_cobro), "vendido": dinero(vendido),
             "costo": dinero(costo), "ganancia": dinero(vendido - costo),
             "su_parte": dinero(su_parte), "rb_ganancia": dinero(vendido - costo - su_parte),
             "debe": dinero(debe), "entregado": dinero(entregado), "saldo": dinero(debe - entregado),
             "entregas": entregas, "sin_costo": sin_costo}
+
+
+def _marcar_pagadas(filas: list, entregado) -> None:
+    """Pone a cada venta su estado: pagada, pendiente o parcial (con lo que falta).
+    Las entregas no van ligadas a ventas, así que se aplican de la venta más vieja a la más nueva.
+    Lo que Rey Basar le debe a ella (su comisión de ventas que cobró RB, debe < 0) también cubre ventas,
+    así lo pendiente siempre suma lo mismo que el saldo."""
+    bolsa = dinero(entregado + sum(-f["debe"] for f in filas if f["debe"] < 0))
+    for f in reversed(filas):  # filas viene de la más nueva a la más vieja
+        if f["debe"] < 0:
+            f["estado"], f["falta"] = "credito", 0
+        elif f["debe"] == 0:
+            f["estado"], f["falta"] = "", 0
+        else:
+            cubre = min(bolsa, f["debe"])
+            bolsa = dinero(bolsa - cubre)
+            f["falta"] = dinero(f["debe"] - cubre)
+            f["estado"] = "pagada" if f["falta"] <= 0 else ("pendiente" if cubre <= 0 else "parcial")
 
 
 def todas(db) -> list[dict]:
@@ -69,13 +88,17 @@ def _fecha(v: str) -> datetime:
 
 
 @router.get("/{vid}", response_class=HTMLResponse)
-def ver(request: Request, vid: int, ok: str = "", error: str = "", editar: int = 0,
+def ver(request: Request, vid: int, ok: str = "", error: str = "", editar: int = 0, solo: str = "",
         yo: Usuario = Depends(solo_admin), db=Depends(get_db)):
     v = db.get(Vendedor, vid)
     if not v:
         raise HTTPException(404)
     e = db.get(EntregaVendedor, editar) if editar else None
-    return render(request, "admin/cuenta_vendedora.html", k=cuenta(db, v), ok=ok, error=error,
+    k = cuenta(db, v)
+    pendientes = [f for f in k["filas"] if f.get("falta", 0) > 0]
+    filas = pendientes if solo == "pendientes" else k["filas"]
+    return render(request, "admin/cuenta_vendedora.html", k=k, ok=ok, error=error, filas=filas, solo=solo,
+                  n_pend=len(pendientes), suma_pend=dinero(sum(f["falta"] for f in pendientes)),
                   editar=e if e and e.vendedor_id == v.id else None, hoy=datetime.now().strftime("%Y-%m-%d"))
 
 

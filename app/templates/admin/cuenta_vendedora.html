@@ -43,18 +43,26 @@
 <p class="ad-ayuda">Su comisión sale del % de reventa de cada producto (hoy 90% de la ganancia = precio − costo real con los gastos del lote) y queda guardada en cada venta. Se cambia en el producto, sección Reventa.</p>
 
 <section class="res-bloque">
-  <h2>Ventas <span class="contador">{{ k.filas|length }}</span></h2>
-  {% if k.filas %}
+  <h2>Ventas <span class="contador">{{ filas|length }}</span></h2>
+  <p class="filtro-pagos" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:0 0 10px">
+    {% if solo == 'pendientes' %}<a href="/admin/cuentas-vendedoras/{{ k.v.id }}">Ver todas</a> · <b>Solo pendientes</b>
+    {% else %}<b>Todas</b> · <a href="/admin/cuentas-vendedoras/{{ k.v.id }}?solo=pendientes">Solo pendientes ({{ n_pend }})</a>{% endif %}
+    {% if n_pend %}<span>Pendiente de pago: <b>{{ suma_pend|pesos }}</b></span>{% endif %}
+  </p>
+  <p class="ad-ayuda">Las entregas no dicen qué producto pagan, así que se aplican de la venta más vieja a la más nueva: así se marca cada una como Pagada, Pendiente o Pagada en parte.</p>
+  {% if filas %}
   <div style="overflow-x:auto"><table class="ad-tabla">
-    <thead><tr><th>Fecha</th><th>Producto</th><th>Piezas</th><th>Venta</th><th>Cobró</th><th>Costo real</th><th>Ganancia</th><th>Su comisión</th><th>Total a entregarte</th></tr></thead>
+    <thead><tr><th>Fecha</th><th>Producto</th><th>Piezas</th><th>Venta</th><th>Cobró</th><th>Costo real</th><th>Ganancia</th><th>Su comisión</th><th>Total a entregarte</th><th>Estado</th></tr></thead>
     <tbody>
-    {% for f in k.filas %}{% set x = f.venta %}
+    {% for f in filas %}{% set x = f.venta %}
     <tr><td>{{ x.fecha.strftime('%d/%m/%Y') }}</td><td>{% if x.producto_id %}<a href="/admin/producto/{{ x.producto_id }}">{{ x.nombre }}</a>{% else %}{{ x.nombre }}{% endif %}<br><small>{{ x.sku }}{% if x.cantidad < 0 %} · DEVOLUCIÓN{% endif %}</small></td>
       <td>{{ x.cantidad }}</td><td>{{ x.total|pesos }}</td><td>{{ 'Ella' if f.cobro_ella else 'Tú' }}</td><td>{{ f.costo|pesos }}</td>
-      <td><span class="{{ 'neg' if f.ganancia < 0 }}">{{ f.ganancia|pesos }}</span></td><td>{{ f.parte|pesos }}</td><td><b>{{ f.debe|pesos }}</b></td></tr>
+      <td><span class="{{ 'neg' if f.ganancia < 0 }}">{{ f.ganancia|pesos }}</span></td><td>{{ f.parte|pesos }}</td><td><b>{{ f.debe|pesos }}</b></td>
+      <td>{% include "admin/_estado_pago.html" %}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
+  {% elif solo == 'pendientes' %}<p class="res-vacio">No hay ventas pendientes: {{ k.v.nombre }} está al corriente.</p>
   {% else %}<p class="res-vacio">Todavía no hay ventas con {{ k.v.nombre }}.</p>{% endif %}
 </section>
 {% endblock %}
